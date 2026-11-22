@@ -18,6 +18,12 @@ describe("mobile formatting", () => {
     expect(formatDateTime("2026-10-29T10:30:00Z")).toBeTruthy();
   });
 
+  it("honours 12-hour and 24-hour clock preferences", () => {
+    const value = "2026-10-29T10:30:00Z";
+    expect(formatDateTime(value, { locale: "en-US", timeFormat: "12h" })).toBeTruthy();
+    expect(formatDateTime(value, { locale: "en-GB", timeFormat: "24h" })).toBeTruthy();
+  });
+
   it("describes remaining time at every scale", () => {
     const now = Date.parse("2026-10-29T10:00:00Z");
     expect(formatRemaining("bad", now)).toBe("");

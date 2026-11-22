@@ -159,6 +159,27 @@ def test_restore_nonempty_stock_still_works_without_a_quantity(client, stock, au
     assert response.json()["archived_at"] is None
 
 
+def test_restore_rejects_quantity_below_reserved_and_skips_empty_movement(client, stock, auth, db):
+    stock.archived_at = datetime.now(UTC)
+    stock.reserved = 2
+    db.commit()
+
+    below_reserved = client.post(f"/v1/staff/stock/{stock.id}/restore", json={"quantity": 1}, headers=auth)
+    assert below_reserved.status_code == 409
+    assert below_reserved.json()["detail"] == "Quantity cannot be below the 2 reserved copies"
+
+    unchanged = client.post(f"/v1/staff/stock/{stock.id}/restore", json={"quantity": 3}, headers=auth)
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["on_hand"] == 3
+    assert unchanged.json()["archived_at"] is None
+
+    db.expire_all()
+    row = db.get(models.Stock, stock.id)
+    assert row is not None and row.quantity == 3 and row.archived_at is None
+    movement = db.query(models.StockMovement).filter_by(stock_id=stock.id, reason="restored with quantity").first()
+    assert movement is None
+
+
 def test_legacy_zero_row_is_hidden_even_without_archiving(client, tenant, card, db):
     row = models.Stock(
         id=uuid.uuid4(),

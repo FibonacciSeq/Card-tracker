@@ -31,8 +31,10 @@ export function formatDateTime(value: string | Date, options: DateTimeFormatOpti
 type Translator = (key: string, params?: Record<string, string | number>) => string;
 
 /** English interpolation for callers without a locale translator. */
-const english: Translator = (key, params) =>
+export const interpolateEnglish: Translator = (key, params) =>
   params ? key.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`)) : key;
+
+const english: Translator = interpolateEnglish;
 
 /** Human countdown used on reservation holds. Negative values mean overdue. */
 export function describeRemaining(expiresAt: string, t: Translator = english): { label: string; overdue: boolean } {

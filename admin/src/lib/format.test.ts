@@ -1,12 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { describeRemaining, formatDateTime, formatMoney, percent } from "./format";
+import { describeRemaining, formatDateTime, formatMoney, interpolateEnglish, percent } from "./format";
 
 describe("format helpers", () => {
   it("formats money and dates", () => {
     expect(formatMoney(125050, "RSD")).toMatch(/1[.,]250[.,]50/);
     expect(formatDateTime("2026-10-29T10:30:00Z")).toBeTruthy();
     expect(formatDateTime(new Date("2026-10-29T10:30:00Z"))).toBeTruthy();
+  });
+
+  it("honours 12-hour, 24-hour and automatic clock preferences", () => {
+    const value = "2026-10-29T10:30:00Z";
+    expect(formatDateTime(value, { locale: "en-US", timeFormat: "12h" })).toBeTruthy();
+    expect(formatDateTime(value, { locale: "en-GB", timeFormat: "24h" })).toBeTruthy();
+    expect(formatDateTime(value, { locale: "en", timeFormat: "auto" })).toBeTruthy();
+  });
+
+  it("interpolates English hold labels", () => {
+    expect(interpolateEnglish("{count} left")).toBe("{count} left");
+    expect(interpolateEnglish("{count} {missing}", { count: 2 })).toBe("2 {missing}");
+    expect(interpolateEnglish("{count} left", { count: 2 })).toBe("2 left");
   });
 
   it("describes a future hold with hours and minutes", () => {

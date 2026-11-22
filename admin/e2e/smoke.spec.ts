@@ -151,6 +151,11 @@ test("saves shop settings", async ({ page }) => {
   await expect(page.getByLabel("Hold duration (hours)")).toHaveValue("48");
   await expect(page.getByLabel("Delete archived cards after (days)")).toHaveValue("0");
   await expect(page.getByLabel("Accept special orders for cards that are out of stock")).not.toBeChecked();
+
+  // Restore the seeded setting for the special-order test that follows.
+  await page.getByLabel("Accept special orders for cards that are out of stock").check();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
 });
 
 test("exports the stock template and imports a checked change", async ({ page }) => {
