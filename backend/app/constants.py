@@ -32,6 +32,10 @@ FINISHES: tuple[Finish, ...] = ("nonfoil", "foil", "etched")
 Condition = Literal["NM", "LP", "MP", "HP", "DMG"]
 CONDITIONS: tuple[Condition, ...] = ("NM", "LP", "MP", "HP", "DMG")
 
+# Scryfall color codes; C is the UI shorthand for a colorless card (no colors).
+CardColor = Literal["W", "U", "B", "R", "G", "C"]
+CARD_COLORS: tuple[CardColor, ...] = ("W", "U", "B", "R", "G", "C")
+
 CONDITION_ALIASES: dict[str, Condition] = {
     "near_mint": "NM",
     "lightly_played": "LP",

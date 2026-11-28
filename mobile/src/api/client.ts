@@ -46,14 +46,14 @@ type RequestOptions = {
 };
 
 let unauthorizedHandler: (() => void) | null = null;
-let refreshHandler: (() => Promise<boolean>) | null = null;
+let refreshHandler: (() => Promise<string | null>) | null = null;
 
 /** Lets AuthProvider handle expired customer sessions without forcing a full sign-out. */
 export function setAccountUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
-export function setAccountRefreshHandler(handler: (() => Promise<boolean>) | null): void {
+export function setAccountRefreshHandler(handler: (() => Promise<string | null>) | null): void {
   refreshHandler = handler;
 }
 
@@ -94,7 +94,7 @@ function queryString(params: Record<string, string | number | boolean | null | u
   return entries.length ? `?${entries.join("&")}` : "";
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...options.headers,
@@ -112,15 +112,20 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const payload: unknown = text ? safeJson(text) : null;
 
   if (!response.ok) {
-    if (options.auth && response.status === 401) {
-      if (refreshHandler) {
-        const refreshed = await refreshHandler();
-        if (refreshed) {
-          return request<T>(path, options);
-        }
+    if (options.auth && response.status === 401 && !retried && refreshHandler) {
+      const nextToken = await refreshHandler();
+      if (nextToken) {
+        return request<T>(
+          path,
+          {
+            ...options,
+            headers: { ...options.headers, Authorization: `Bearer ${nextToken}` },
+          },
+          true,
+        );
       }
-      unauthorizedHandler?.();
     }
+    if (options.auth && response.status === 401) unauthorizedHandler?.();
     throw new ApiError(response.status, detailFrom(payload, response.status), payload);
   }
   return payload as T;
@@ -148,6 +153,17 @@ export function getStock(
   return request<StockList>(
     `/v1/shops/${encodeURIComponent(slug)}/stock${queryString({
       query: query.query,
+      set_code: query.setCode,
+      rarity: query.rarity,
+      finish: query.finish,
+      condition: query.condition,
+      language: query.language,
+      colors: query.colors?.join(","),
+      cmc_min: query.cmcMin,
+      cmc_max: query.cmcMax,
+      type_line: query.typeLine,
+      min_price_minor: query.minPriceMinor,
+      max_price_minor: query.maxPriceMinor,
       sort: query.sort ?? "relevance",
       available_only: query.availableOnly ? "true" : undefined,
       cursor: query.cursor,
@@ -234,8 +250,11 @@ export function unsubscribeRestockAlert(
   token: string,
 ): Promise<void> {
   return request<void>(
-    `/v1/shops/${encodeURIComponent(slug)}/restock-alerts/${encodeURIComponent(alertId)}/unsubscribe?token=${encodeURIComponent(token)}`,
-    { method: "POST" },
+    `/v1/shops/${encodeURIComponent(slug)}/restock-alerts/${encodeURIComponent(alertId)}/unsubscribe`,
+    {
+      method: "POST",
+      headers: { "X-Restock-Unsubscribe-Token": token },
+    },
   );
 }
 

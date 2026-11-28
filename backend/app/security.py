@@ -43,8 +43,16 @@ def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID, role: str) -> 
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
-def create_customer_access_token(customer_id: uuid.UUID) -> str:
-    """Issue a global customer session token (no tenant claim)."""
+def create_customer_access_token(
+    customer_id: uuid.UUID,
+    session_id: uuid.UUID | None = None,
+) -> str:
+    """Issue a global customer session token (no tenant claim).
+
+    ``session_id`` links the token to its refresh-token row so logout and
+    bulk revocation invalidate access tokens immediately, not just on expiry.
+    Tokens issued before the claim existed are accepted until they expire.
+    """
     now = datetime.now(UTC)
     payload = {
         "sub": str(customer_id),
@@ -54,6 +62,8 @@ def create_customer_access_token(customer_id: uuid.UUID) -> str:
         "exp": now + timedelta(minutes=settings.customer_access_token_minutes),
         "iss": settings.jwt_issuer,
     }
+    if session_id is not None:
+        payload["sid"] = str(session_id)
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 

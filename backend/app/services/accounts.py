@@ -327,10 +327,10 @@ def _finish_session(
     """Issue a fresh access/refresh pair and build the shared token response."""
     # Keep the response independent of any tenant context left by claiming.
     set_customer_context(db, customer.id)
-    refresh_token = _issue_refresh_token(db, customer.id)
+    refresh_token, session = _issue_refresh_token(db, customer.id)
     db.commit()
     return schemas.CustomerTokenOut(
-        access_token=create_customer_access_token(customer.id),
+        access_token=create_customer_access_token(customer.id, session.id),
         expires_in=settings.customer_access_token_minutes * 60,
         refresh_token=refresh_token,
         refresh_expires_in=settings.customer_refresh_token_minutes * 60,
@@ -659,7 +659,10 @@ def _refresh_token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _issue_refresh_token(db: Session, customer_id: uuid.UUID) -> str:
+def _issue_refresh_token(
+    db: Session,
+    customer_id: uuid.UUID,
+) -> tuple[str, models.CustomerRefreshToken]:
     token = create_customer_refresh_token()
     row = models.CustomerRefreshToken(
         user_id=customer_id,
@@ -669,7 +672,7 @@ def _issue_refresh_token(db: Session, customer_id: uuid.UUID) -> str:
     )
     db.add(row)
     db.flush()
-    return token
+    return token, row
 
 
 def revoke_customer_refresh_tokens(
@@ -719,7 +722,7 @@ def refresh_customer_session(db: Session, refresh_token: str) -> schemas.Custome
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid customer session")
 
     row.revoked_at = models.utcnow()
-    new_refresh = _issue_refresh_token(db, customer.id)
+    new_refresh, new_session = _issue_refresh_token(db, customer.id)
     db.flush()
     row.replaced_by = db.scalar(
         select(models.CustomerRefreshToken.id).where(
@@ -734,7 +737,7 @@ def refresh_customer_session(db: Session, refresh_token: str) -> schemas.Custome
         summary="Customer session refreshed",
     )
     db.commit()
-    access_token = create_customer_access_token(customer.id)
+    access_token = create_customer_access_token(customer.id, new_session.id)
     return schemas.CustomerTokenOut(
         access_token=access_token,
         expires_in=settings.customer_access_token_minutes * 60,

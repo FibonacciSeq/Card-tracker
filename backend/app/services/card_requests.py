@@ -155,7 +155,7 @@ def quote(
 
     row.quote_price_minor = payload.quote_price_minor
     row.quote_currency = tenant.currency
-    row.quote_expires_at = payload.quote_expires_at
+    row.quote_expires_at = quote_expires_at
     row.vendor_note = payload.vendor_note.strip()
     row.status = "QUOTED"
     row.updated_at = models.utcnow()
@@ -302,6 +302,12 @@ def convert(
         )
 
     wanted = quantity if quantity is not None else row.quantity
+    if wanted > row.quantity:
+        raise CardRequestError(
+            "quantity_too_large",
+            f"Cannot convert more than the requested quantity ({row.quantity}).",
+            422,
+        )
     available = stock.quantity - stock.reserved
     if wanted > available:
         raise CardRequestError(

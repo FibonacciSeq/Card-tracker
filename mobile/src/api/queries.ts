@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
   getCardRequest,
+  getFacets,
   getMyCardRequest,
   getMyCardRequests,
   getMyNotifications,
@@ -17,13 +18,20 @@ import {
   getStockItem,
 } from "./client";
 import { ACCOUNT_QUERY_ROOT } from "../lib/accountCache";
-import type { StockSort } from "./types";
+import { normalizeStockFilters } from "../lib/stockFilters";
+import type { StockFilters, StockSort } from "./types";
 
 export const queryKeys = {
   shops: (search: string) => ["shops", search] as const,
   shop: (slug: string) => ["shop", slug] as const,
-  stock: (slug: string, search: string, sort: StockSort, availableOnly: boolean) =>
-    ["stock", slug, search, sort, availableOnly] as const,
+  stock: (
+    slug: string,
+    search: string,
+    sort: StockSort,
+    availableOnly: boolean,
+    filters: StockFilters = {},
+  ) => ["stock", slug, search, sort, availableOnly, normalizeStockFilters(filters)] as const,
+  facets: (slug: string) => ["facets", slug] as const,
   stockItem: (slug: string, stockId: string) => ["stock-item", slug, stockId] as const,
   reservation: (id: string) => ["reservation", id] as const,
   cardRequest: (id: string) => ["card-request", id] as const,
@@ -62,15 +70,30 @@ export function useStock(
   search: string,
   sort: StockSort,
   availableOnly: boolean,
+  filters: StockFilters = {},
 ) {
+  const normalized = normalizeStockFilters(filters);
   return useInfiniteQuery({
-    queryKey: queryKeys.stock(slug, search, sort, availableOnly),
+    queryKey: queryKeys.stock(slug, search, sort, availableOnly, normalized),
     queryFn: ({ pageParam, signal }) =>
-      getStock(slug, { query: search, sort, availableOnly, cursor: pageParam }, signal),
+      getStock(
+        slug,
+        { ...normalized, query: search, sort, availableOnly, cursor: pageParam },
+        signal,
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor,
     enabled: Boolean(slug),
     staleTime: 15_000,
+  });
+}
+
+export function useFacets(slug: string) {
+  return useQuery({
+    queryKey: queryKeys.facets(slug),
+    queryFn: ({ signal }) => getFacets(slug, signal),
+    enabled: Boolean(slug),
+    staleTime: 5 * 60_000,
   });
 }
 

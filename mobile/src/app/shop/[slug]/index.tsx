@@ -13,14 +13,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useStock, useShop, useDebouncedValue } from "../../../api/queries";
-import type { StockItem, StockSort } from "../../../api/types";
+import { useStock, useShop, useFacets, useDebouncedValue } from "../../../api/queries";
+import type { StockFilters, StockItem, StockSort } from "../../../api/types";
 import { CartBar } from "../../../components/CartBar";
 import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState, LoadingState } from "../../../components/LoadingState";
+import { FilterSheet } from "../../../components/FilterSheet";
 import { SearchField } from "../../../components/SearchField";
 import { SortBar } from "../../../components/SortBar";
 import { StockCard } from "../../../components/StockCard";
+import { countActiveFilters } from "../../../lib/stockFilters";
 import { useCart } from "../../../state/cart";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
@@ -35,12 +37,17 @@ export default function ShopScreen() {
   const [search, setSearch] = useState(typeof q === "string" ? q : "");
   const [sortOverride, setSortOverride] = useState<StockSort | null>(null);
   const [availableOnlyOverride, setAvailableOnlyOverride] = useState<boolean | null>(null);
+  const [filters, setFilters] = useState<StockFilters>({});
+  const [sheetOpen, setSheetOpen] = useState(false);
   const sort = sortOverride ?? preferences.shopSortDefault;
   const availableOnly = availableOnlyOverride ?? preferences.shopAvailableOnlyDefault;
   const debouncedSearch = useDebouncedValue(search);
+  const activeFilterCount = countActiveFilters(filters);
+  const hasSearchOrFilters = Boolean(search) || availableOnly || activeFilterCount > 0;
 
   const shopQuery = useShop(slug);
-  const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly);
+  const facetsQuery = useFacets(slug);
+  const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly, filters);
   const cart = useCart();
 
   const shop = shopQuery.data;
@@ -146,6 +153,8 @@ export default function ShopScreen() {
                   onChange={setSortOverride}
                   availableOnly={availableOnly}
                   onToggleAvailable={() => setAvailableOnlyOverride(!availableOnly)}
+                  activeFilterCount={activeFilterCount}
+                  onPressFilters={() => setSheetOpen(true)}
                 />
                 <View style={styles.resultRow}>
                   <Text style={styles.resultLabel}>
@@ -200,13 +209,14 @@ export default function ShopScreen() {
                 icon="search-outline"
                 title={t("No cards found")}
                 body={
-                  debouncedSearch || availableOnly
-                    ? t("Try another search, or turn off the availability filter.")
+                  hasSearchOrFilters
+                    ? t("Try another search, or clear the filters.")
                     : t("This shop has no cards listed right now.")
                 }
-                actionLabel={search || availableOnly ? t("Clear filters") : undefined}
+                actionLabel={hasSearchOrFilters ? t("Clear filters") : undefined}
                 onAction={() => {
                   setSearch("");
+                  setFilters({});
                   setAvailableOnlyOverride(false);
                 }}
               />
@@ -233,6 +243,18 @@ export default function ShopScreen() {
           />
         ) : null}
       </View>
+      {sheetOpen ? (
+        <FilterSheet
+          facets={facetsQuery.data}
+          filters={filters}
+          currency={shop?.currency ?? ""}
+          onApply={(next) => {
+            setFilters(next);
+            setSheetOpen(false);
+          }}
+          onClose={() => setSheetOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

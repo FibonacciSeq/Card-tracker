@@ -564,7 +564,7 @@ def test_change_password_is_rate_limited(client, db, monkeypatch):
     assert first.status_code == 200, first.text
     blocked = client.post(
         "/v1/me/password",
-        headers=headers,
+        headers=_headers(first.json()["access_token"]),
         json={"new_password": "another-password-123"},
     )
     assert blocked.status_code == 429

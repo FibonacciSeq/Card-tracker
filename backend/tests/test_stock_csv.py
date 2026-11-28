@@ -264,6 +264,31 @@ def test_scryfall_rounding_increment_change_reprices_existing_stock(client, tena
     assert db.get(models.Stock, stock.id).price_minor == 23_000
 
 
+def test_unchanged_pricing_settings_do_not_reprice_stock(client, tenant, stock, card, auth, db, monkeypatch):
+    card.scryfall_prices = {"usd": "2.00"}
+    tenant.currency = "RSD"
+    db.commit()
+    monkeypatch.setattr(
+        "app.services.scryfall_pricing.exchange_rates.get_latest_rate",
+        lambda source, target: exchange_rates.ExchangeRate(source, target, Decimal("100"), date(2026, 11, 6)),
+    )
+    payload = {
+        "scryfall_pricing_enabled": True,
+        "scryfall_min_price_minor": 1_000,
+        "scryfall_markup_percent": 10,
+        "scryfall_rounding_increment": 5,
+    }
+    assert client.patch("/v1/staff/settings", headers=auth, json=payload).status_code == 200
+
+    stock.price_minor = 123
+    db.commit()
+    repeated = client.patch("/v1/staff/settings", headers=auth, json=payload)
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["repriced_stock"] is None
+    db.expire_all()
+    assert db.get(models.Stock, stock.id).price_minor == 123
+
+
 def test_scryfall_pricing_settings_reports_stock_without_market_data(client, tenant, stock, auth):
     response = client.patch(
         "/v1/staff/settings",

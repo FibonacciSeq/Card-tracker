@@ -481,7 +481,9 @@ def _release(
         reservation.completed_at = now
     else:
         reservation.status = new_status
-        reservation.cancelled_at = now
+        # Expiry is a system state, not a customer cancellation.
+        if new_status != "EXPIRED":
+            reservation.cancelled_at = now
     reservation.updated_at = now
     if reason:
         reservation.cancel_reason = reason
@@ -789,7 +791,13 @@ def recompute_reserved(db: Session, tenant_id: uuid.UUID) -> list[dict]:
         expected = db.scalar(select(active.c.active).where(active.c.stock_id == stock.id)) or 0
         expected = int(expected)
         if stock.reserved != expected:
-            mismatches.append({"stock_id": str(stock.id), "stored": stock.reserved, "expected": expected})
+            mismatch = {"stock_id": str(stock.id), "stored": stock.reserved, "expected": expected}
+            if expected > stock.quantity:
+                # Never write a value that violates reserved <= quantity. A
+                # negative quantity or a lost delete needs manual inspection.
+                mismatches.append({**mismatch, "action": "skipped_over_reserved"})
+                continue
+            mismatches.append({**mismatch, "action": "corrected"})
             stock.reserved = expected
     if mismatches:
         db.commit()

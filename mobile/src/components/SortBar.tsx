@@ -18,11 +18,15 @@ export function SortBar({
   onChange,
   availableOnly,
   onToggleAvailable,
+  activeFilterCount,
+  onPressFilters,
 }: {
   value: StockSort;
   onChange: (sort: StockSort) => void;
   availableOnly: boolean;
   onToggleAvailable: () => void;
+  activeFilterCount: number;
+  onPressFilters: () => void;
 }) {
   const { t } = useLocale();
   return (
@@ -31,6 +35,23 @@ export function SortBar({
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.content}
     >
+      <Pressable
+        accessibilityLabel={t("Filters")}
+        accessibilityRole="button"
+        accessibilityState={{ selected: activeFilterCount > 0 }}
+        onPress={onPressFilters}
+        style={[styles.chip, activeFilterCount > 0 && styles.activeChip]}
+      >
+        <Ionicons
+          name="options-outline"
+          size={14}
+          color={activeFilterCount > 0 ? colors.white : colors.inkMuted}
+        />
+        <Text style={[styles.label, activeFilterCount > 0 && styles.activeLabel]}>
+          {t("Filters")}
+          {activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
+        </Text>
+      </Pressable>
       {SORTS.map((option) => (
         <Pressable
           accessibilityRole="button"

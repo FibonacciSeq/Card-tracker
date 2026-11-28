@@ -299,6 +299,15 @@ function Details({ item }: { item: StockItem }) {
       <DetailRow label={t("Set")} value={`${item.card.set_name} (${item.card.set_code.toUpperCase()})`} />
       <DetailRow label={t("Collector number")} value={`#${item.card.collector_number}`} />
       <DetailRow label={t("Rarity")} value={t(titleCase(item.card.rarity))} />
+      <DetailRow label={t("Mana value")} value={String(item.card.cmc ?? 0)} />
+      <DetailRow
+        label={t("Colors")}
+        value={
+          (item.card.colors ?? []).length
+            ? (item.card.colors ?? []).join(", ")
+            : t("Colorless")
+        }
+      />
       <DetailRow label={t("Finish")} value={t(titleCase(item.finish))} />
       <DetailRow label={t("Condition")} value={t(item.condition)} />
       <DetailRow label={t("Language")} value={item.language.toUpperCase()} />

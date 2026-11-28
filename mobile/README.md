@@ -21,8 +21,11 @@ persisted in secure device storage, restored on cold launch, and combines
   card shows an in-stock/out-of-stock badge with the lowest available price.
   Cards show the shop's contact address when the owner has chosen to share it.
 - Shop storefront with live stock, search, sort, availability filter, and
-  cursor-based “load more” pagination. The shop header shows the contact address
-  when the owner has made it public.
+  cursor-based “load more” pagination. The **Filters** sheet narrows stock by
+  card colors, type line, mana value, price, set, rarity, finish, condition, and
+  language; the options for the last five come from the shop's `/facets`
+  endpoint. The shop header shows the contact address when the owner has made it
+  public.
 - Local cart persisted on the device, per shop.
 - Guest reservation form with name/email/phone/note validation.
 - Reservation confirmation with reference, countdown, line items, total, and

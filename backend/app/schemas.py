@@ -106,6 +106,8 @@ class CardOut(BaseModel):
     collector_number: str
     rarity: str
     type_line: str
+    cmc: float = 0.0
+    colors: list[str] = Field(default_factory=list)
     image_small: str | None = None
     image_normal: str | None = None
     image_large: str | None = None
@@ -126,6 +128,19 @@ class StockItemOut(BaseModel):
 class StockListOut(BaseModel):
     items: list[StockItemOut]
     next_cursor: str | None = None
+
+
+class FacetValueOut(BaseModel):
+    value: str
+    count: int
+
+
+class FacetsOut(BaseModel):
+    sets: list[FacetValueOut]
+    rarities: list[FacetValueOut]
+    finishes: list[FacetValueOut]
+    conditions: list[FacetValueOut]
+    languages: list[FacetValueOut]
 
 
 class CustomerIn(BaseModel):

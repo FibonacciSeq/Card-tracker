@@ -67,9 +67,15 @@ export default function HomeScreen() {
     : [];
   const accountRequestRows = isAuthenticated ? (accountRequests.data?.items ?? []) : [];
   const accountAlertRows = isAuthenticated ? (accountAlerts.data?.items ?? []) : [];
-  const allReservations = mergeReservations(accountReservationRows, reservations);
-  const allRequests = mergeCardRequests(accountRequestRows, requests);
-  const allAlerts = mergeRestockAlerts(accountAlertRows, alerts);
+  // Device-local guest rows are claimed by the backend on login and then
+  // returned by the account endpoints. Showing them again under a different
+  // signed-in identity would leak the previous account's data.
+  const guestReservations = isAuthenticated ? [] : reservations;
+  const guestRequests = isAuthenticated ? [] : requests;
+  const guestAlerts = isAuthenticated ? [] : alerts;
+  const allReservations = mergeReservations(accountReservationRows, guestReservations);
+  const allRequests = mergeCardRequests(accountRequestRows, guestRequests);
+  const allAlerts = mergeRestockAlerts(accountAlertRows, guestAlerts);
   const accountRefreshing =
     accountReservations.isRefetching ||
     accountRequests.isRefetching ||

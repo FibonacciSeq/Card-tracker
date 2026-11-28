@@ -1,12 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { persistQueryCache } from "./queryCache";
+import { ACCOUNT_QUERY_ROOT, persistQueryCache } from "./queryCache";
 
-/**
- * Every request-scoped account query lives under this root. Guest tokens,
- * public shop data, and device-local guest stores deliberately do not.
- */
-export const ACCOUNT_QUERY_ROOT = "account";
+export { ACCOUNT_QUERY_ROOT };
 
 /**
  * Remove cached account data after an identity change and rewrite the persisted

@@ -38,6 +38,34 @@ def test_settings_require_a_long_secret_outside_development():
         Settings(environment="production", jwt_secret="short")
 
 
+def test_settings_reject_dev_secret_for_non_sqlite_deployments():
+    with pytest.raises(ValueError, match="random value"):
+        Settings(
+            database_url="postgresql+psycopg://app:secret@db:5432/cardtracker",
+            jwt_secret="dev-only-change-me",
+        )
+
+
+def test_settings_allow_dev_secret_for_local_sqlite():
+    settings = Settings(environment="development", jwt_secret="dev-only-change-me")
+    assert settings.jwt_secret == "dev-only-change-me"
+
+
+def test_settings_reject_otp_debug_code_outside_development():
+    with pytest.raises(ValueError, match="OTP_DEBUG_CODE"):
+        Settings(environment="production", jwt_secret="x" * 32, otp_debug_code=True)
+
+
+def test_settings_reject_short_otp_secret_outside_development():
+    with pytest.raises(ValueError, match="OTP signing secret"):
+        Settings(environment="production", jwt_secret="x" * 32, otp_secret="short")
+
+
+def test_settings_reject_short_unsubscribe_secret_outside_development():
+    with pytest.raises(ValueError, match="Unsubscribe secret"):
+        Settings(environment="production", jwt_secret="x" * 32, unsubscribe_secret="short")
+
+
 # ------------------------------------------------------------------- config
 
 
@@ -373,6 +401,8 @@ def test_cli_image_and_card_field_fallbacks():
     assert import_scryfall._images({"image_uris": {"small": "top"}}) == {"small": "top"}
     assert import_scryfall._images({"card_faces": [{"image_uris": {"small": "s"}}]}) == {"small": "s"}
     assert import_scryfall._images({}) == {}
+    assert import_scryfall.card_cmc({"cmc": 2.5}) == 2.5
+    assert import_scryfall.card_cmc({"cmc": "bad"}) == 0.0
     fields = import_scryfall._card_fields(
         {
             "id": "x",
@@ -901,6 +931,19 @@ def test_recompute_reserved_detects_and_repairs_mismatches(db, tenant, stock):
     db.refresh(stock)
     assert stock.reserved == 1
     assert service.recompute_reserved(db, tenant.id) == []
+
+
+def test_recompute_reserved_skips_an_impossible_over_reserved_row(db, tenant, stock):
+    from app.services import reservations as service
+
+    _made_reservation(db, tenant, stock)
+    stock.quantity = 0
+    stock.reserved = 0
+    db.commit()
+    mismatches = service.recompute_reserved(db, tenant.id)
+    assert mismatches and mismatches[0]["action"] == "skipped_over_reserved"
+    db.refresh(stock)
+    assert stock.reserved == 0
 
 
 # -------------------------------------------------------------- card requests

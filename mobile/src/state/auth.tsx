@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -87,6 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [customer, setCustomer] = useState<CustomerAccount | null>(null);
   const [lastClaimed, setLastClaimed] = useState<ClaimedCounts | null>(null);
+  // Handlers installed at module scope must not close over stale tokens: every
+  // 401 retry reads the latest pair from here, and one refresh is shared by
+  // all concurrent requests.
+  const tokensRef = useRef<{ access: string | null; refresh: string | null }>({
+    access: null,
+    refresh: null,
+  });
+  const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
+  const sessionEpochRef = useRef(0);
 
   const persistTokens = useCallback(async (access: string | null, refresh: string | null) => {
     if (access) {
@@ -103,6 +113,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Clear this device without calling the API. */
   const clearLocalSession = useCallback(async () => {
+    sessionEpochRef.current += 1;
+    refreshPromiseRef.current = null;
+    tokensRef.current = { access: null, refresh: null };
     setToken(null);
     setRefreshToken(null);
     setCustomer(null);
@@ -137,45 +150,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearLocalSession();
   }, [clearLocalSession, token]);
 
-  const handleRefreshFailure = useCallback(async () => {
-    await clearLocalSession();
-    return false;
-  }, [clearLocalSession]);
+  /**
+   * Rotate the refresh token once for all concurrent 401s and return the new
+   * access token so the API client can rebuild its Authorization header.
+   */
+  const refreshSession = useCallback(async (): Promise<string | null> => {
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
+    const refresh = tokensRef.current.refresh;
+    if (!refresh) {
+      await clearLocalSession();
+      return null;
+    }
 
-  const handleSessionRefresh = useCallback(async () => {
-    if (!refreshToken) {
-      return false;
-    }
-    try {
-      const next = await refreshCustomerToken(refreshToken);
-      setToken(next.access_token);
-      setRefreshToken(next.refresh_token ?? refreshToken);
-      setCustomer(next.customer);
-      setLastClaimed(next.claimed);
-      await persistTokens(next.access_token, next.refresh_token ?? refreshToken);
-      return true;
-    } catch {
-      await handleRefreshFailure();
-      return false;
-    }
-  }, [handleRefreshFailure, persistTokens, refreshToken]);
+    const epoch = sessionEpochRef.current;
+    const promise = (async () => {
+      try {
+        const next = await refreshCustomerToken(refresh);
+        if (epoch !== sessionEpochRef.current) return null;
+        setToken(next.access_token);
+        setRefreshToken(next.refresh_token ?? refresh);
+        setCustomer(next.customer);
+        setLastClaimed(next.claimed);
+        await persistTokens(next.access_token, next.refresh_token ?? refresh);
+        return next.access_token;
+      } catch {
+        if (epoch === sessionEpochRef.current) await clearLocalSession();
+        return null;
+      } finally {
+        if (epoch === sessionEpochRef.current) refreshPromiseRef.current = null;
+      }
+    })();
+    refreshPromiseRef.current = promise;
+    return promise;
+  }, [clearLocalSession, persistTokens]);
 
   useEffect(() => {
+    tokensRef.current = { access: token, refresh: refreshToken };
+  }, [refreshToken, token]);
+
+  // Never let a request fired during hydration rotate a token that has not
+  // been restored from storage yet.
+  useEffect(() => {
+    if (!hydrated) return;
     setAccountUnauthorizedHandler(() => {
       void clearLocalSession();
     });
-    setAccountRefreshHandler(async () => {
-      if (!refreshToken) {
-        await clearLocalSession();
-        return false;
-      }
-      return handleSessionRefresh();
-    });
+    setAccountRefreshHandler(() => refreshSession());
     return () => {
       setAccountUnauthorizedHandler(null);
       setAccountRefreshHandler(null);
     };
-  }, [clearLocalSession, handleSessionRefresh, refreshToken]);
+  }, [clearLocalSession, hydrated, refreshSession]);
 
   useEffect(() => {
     let active = true;
@@ -240,7 +265,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const applySession = useCallback(
     async (result: CustomerToken) => {
+      sessionEpochRef.current += 1;
+      refreshPromiseRef.current = null;
       await clearAccountCache(queryClient);
+      tokensRef.current = {
+        access: result.access_token,
+        refresh: result.refresh_token ?? null,
+      };
       setToken(result.access_token);
       setRefreshToken(result.refresh_token ?? null);
       setCustomer(result.customer);
@@ -294,20 +325,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshCustomer = useCallback(async () => {
-    if (!refreshToken) {
-      if (token) {
-        const me = await getMe(token);
-        setCustomer(me);
+    if (!tokensRef.current.refresh) {
+      if (tokensRef.current.access) {
+        setCustomer(await getMe(tokensRef.current.access));
       }
       return;
     }
-    const result = await refreshCustomerToken(refreshToken);
-    setToken(result.access_token);
-    setRefreshToken(result.refresh_token ?? refreshToken);
-    setCustomer(result.customer);
-    setLastClaimed(result.claimed);
-    await persistTokens(result.access_token, result.refresh_token ?? refreshToken);
-  }, [persistTokens, refreshToken, token]);
+    await refreshSession();
+  }, [refreshSession]);
 
   const updateProfile = useCallback(
     async (values: {

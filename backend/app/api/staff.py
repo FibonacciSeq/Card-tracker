@@ -565,7 +565,7 @@ def get_stock_import_pricing(
 @router.patch("/stock/import-pricing", response_model=schemas.StockImportPricingOut)
 def update_stock_import_pricing(
     payload: schemas.StockImportPricingIn,
-    user: models.User = Depends(get_current_staff),
+    user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     tenant = _tenant(db, user)
@@ -596,7 +596,7 @@ def update_stock_import_pricing(
 def import_stock_csv(
     file: UploadFile = File(...),
     dry_run: bool = Form(default=True),
-    user: models.User = Depends(get_current_staff),
+    user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     """Import a stock CSV. Defaults to a dry run so a bad file changes nothing."""
@@ -699,10 +699,12 @@ def archive_all_stock(
     tenant_id = _staff_tenant(user)
     rows = list(
         db.scalars(
-            select(models.Stock).where(
+            select(models.Stock)
+            .where(
                 models.Stock.tenant_id == tenant_id,
                 models.Stock.archived_at.is_(None),
             )
+            .with_for_update(of=models.Stock)
         ).all()
     )
     now = models.utcnow()
@@ -764,6 +766,7 @@ def delete_one_archived_stock(
             models.Stock.id == stock_id,
             models.Stock.tenant_id == tenant_id,
         )
+        .with_for_update(of=models.Stock)
     )
     if stock is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stock item not found")
@@ -802,10 +805,12 @@ def _get_stock(
     allow_archived: bool = False,
 ) -> models.Stock:
     stock = db.scalar(
-        select(models.Stock).where(
+        select(models.Stock)
+        .where(
             models.Stock.id == stock_id,
             models.Stock.tenant_id == tenant_id,
         )
+        .with_for_update(of=models.Stock)
     )
     if stock is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stock item not found")
@@ -851,7 +856,8 @@ def create_stock(
     currency = _stock_currency(payload.currency, tenant)
 
     existing = db.scalar(
-        select(models.Stock).where(
+        select(models.Stock)
+        .where(
             models.Stock.tenant_id == _staff_tenant(user),
             models.Stock.card_id == card.id,
             models.Stock.finish == payload.finish,
@@ -859,6 +865,7 @@ def create_stock(
             models.Stock.language == language,
             models.Stock.archived_at.is_not(None),
         )
+        .with_for_update(of=models.Stock)
     )
     if existing is not None:
         if payload.quantity < existing.reserved:
@@ -1096,13 +1103,15 @@ def confirm_all_stale_stock(
     cutoff = models.utcnow() - timedelta(days=settings.dashboard_stale_stock_days)
     rows = list(
         db.scalars(
-            select(models.Stock).where(
+            select(models.Stock)
+            .where(
                 models.Stock.tenant_id == tenant_id,
                 models.Stock.archived_at.is_(None),
                 models.Stock.is_online.is_(True),
                 models.Stock.quantity > 0,
                 models.Stock.updated_at < cutoff,
             )
+            .with_for_update(of=models.Stock)
         ).all()
     )
     now = models.utcnow()
@@ -1619,6 +1628,7 @@ def update_settings(
             "markup_percent": current.get("markup_percent", 0),
             "rounding_increment_minor": current.get("rounding_increment_minor", DEFAULT_ROUNDING_INCREMENT_MINOR),
         }
+        original_pricing = dict(pricing)
         if "scryfall_pricing_enabled" in changes:
             pricing["enabled"] = changes.pop("scryfall_pricing_enabled")
         if "scryfall_min_price_minor" in changes:
@@ -1630,7 +1640,7 @@ def update_settings(
         settings_row.scryfall_pricing = pricing
         changes["scryfall_pricing"] = pricing
 
-        if pricing["enabled"]:
+        if pricing != original_pricing and pricing["enabled"]:
             normalized = scryfall_pricing.pricing_settings(settings_row)
             if normalized is None:
                 raise HTTPException(

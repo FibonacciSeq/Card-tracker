@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -231,6 +232,7 @@ class Card(Base):
     rarity: Mapped[str] = mapped_column(String(40), default="")
     type_line: Mapped[str] = mapped_column(String(300), default="")
     colors: Mapped[list] = mapped_column(JSON, default=list)
+    cmc: Mapped[float] = mapped_column(Float, default=0.0, server_default=text("0"))
     image_small: Mapped[str | None] = mapped_column(Text)
     image_normal: Mapped[str | None] = mapped_column(Text)
     image_large: Mapped[str | None] = mapped_column(Text)

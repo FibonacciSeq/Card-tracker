@@ -21,7 +21,7 @@ export default function RequestsScreen() {
   const accountRequests = useMyCardRequests(token);
   const allRequests = mergeCardRequests(
     isAuthenticated ? (accountRequests.data?.items ?? []) : [],
-    requests,
+    isAuthenticated ? [] : requests,
   );
 
   if (!hydrated || (token && accountRequests.isLoading)) {

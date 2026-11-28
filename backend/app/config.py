@@ -107,9 +107,22 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
 
     @model_validator(mode="after")
-    def _validate_jwt_secret(self) -> "Settings":
-        if self.environment not in ("development", "test") and len(self.jwt_secret) < 32:
+    def _validate_secrets(self) -> "Settings":
+        non_dev = self.environment not in ("development", "test")
+        if non_dev and len(self.jwt_secret) < 32:
             raise ValueError("CARDTRACKER_JWT_SECRET must be at least 32 characters outside development")
+        # A deployment that forgets CARDTRACKER_ENVIRONMENT must not inherit the
+        # built-in development signing key just because the default says dev.
+        if self.jwt_secret == "dev-only-change-me" and not (
+            self.environment in ("development", "test") and self.database_url.startswith("sqlite")
+        ):
+            raise ValueError("Set CARDTRACKER_JWT_SECRET to a random value of at least 32 characters")
+        if non_dev and self.otp_debug_code:
+            raise ValueError("CARDTRACKER_OTP_DEBUG_CODE is only allowed in development or test")
+        if non_dev and len(self.otp_secret or self.jwt_secret) < 32:
+            raise ValueError("OTP signing secret must be at least 32 characters outside development")
+        if non_dev and len(self.unsubscribe_secret or self.jwt_secret) < 32:
+            raise ValueError("Unsubscribe secret must be at least 32 characters outside development")
         return self
 
 

@@ -167,6 +167,25 @@ def test_deliver_push_retries_transient_failures_and_keeps_the_token(db, tenant,
     assert row.sent_at == now.replace(tzinfo=None)
 
 
+def test_deliver_push_treats_unexpected_provider_errors_as_transient(db, tenant, customer):
+    token = _token(db, customer)
+    row = _push_row(db, tenant, customer)
+    now = datetime(2026, 11, 2, tzinfo=UTC)
+    sender = RecordingPushSender({"device-token": RuntimeError("provider exploded")})
+
+    assert worker.deliver_push(db, tenant, sender, now=now) == 0
+
+    db.refresh(row)
+    db.refresh(token)
+    assert row.sent_at is None
+    assert row.attempts == 1
+    assert row.next_attempt_at == (now + timedelta(seconds=60)).replace(tzinfo=None)
+    assert "RuntimeError" in row.error
+    assert token.revoked_at is None
+    assert token.failure_count == 1
+    assert "PushTransientError" in (token.last_error or "")
+
+
 def test_deliver_push_stops_after_the_attempt_limit(db, tenant, customer, monkeypatch):
     _token(db, customer)
     row = _push_row(db, tenant, customer)

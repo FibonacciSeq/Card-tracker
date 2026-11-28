@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { queryClient } from "../api/queryClient";
 import { request, setAccessToken } from "../api/client";
 import type { StaffMe, Token } from "../api/types";
 import { AuthContext, type AuthContextValue } from "./context";
@@ -14,11 +15,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return stored;
   });
 
+  const resetAdminCache = useCallback(async () => {
+    try {
+      await queryClient.cancelQueries();
+    } catch {
+      // Cancellation is best-effort; clear still removes cached tenant data.
+    }
+    queryClient.clear();
+  }, []);
+
   const signOut = useCallback(() => {
+    void resetAdminCache();
     clearSession();
     setAccessToken(null);
     setSession(null);
-  }, []);
+  }, [resetAdminCache]);
 
   // The API client fires this when a request comes back 401.
   useEffect(() => {
@@ -31,6 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: { tenant_slug: tenantSlug.trim(), email: email.trim(), password },
     });
+    // Drop any cached data from the previous tenant before queries for the new
+    // identity can start.
+    await resetAdminCache();
     setAccessToken(token.access_token);
     try {
       const me = await request<StaffMe>("/v1/staff/me");
@@ -42,10 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       saveSession(next);
       setSession(next);
     } catch (error) {
+      await resetAdminCache();
       setAccessToken(null);
       throw error;
     }
-  }, []);
+  }, [resetAdminCache]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ session, signIn, signOut }),

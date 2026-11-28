@@ -11,14 +11,14 @@ from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
-from sqlalchemy import and_, case, func, or_, select, tuple_
+from sqlalchemy import String, and_, case, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas, serializers
 from app.config import settings
-from app.constants import PUBLIC_MAX_PAGE_SIZE, PUBLIC_PAGE_SIZE, TENANT_ACTIVE_STATUSES
-from app.db import get_db
+from app.constants import CARD_COLORS, PUBLIC_MAX_PAGE_SIZE, PUBLIC_PAGE_SIZE, TENANT_ACTIVE_STATUSES
+from app.db import get_db, set_tenant_context
 from app.deps import get_optional_customer, get_tenant_by_slug
 from app.security import hash_guest_token, restock_unsubscribe_token, verify_restock_unsubscribe_token
 from app.services import card_requests as card_request_service
@@ -44,51 +44,80 @@ def _decode_cursor(cursor: str) -> dict:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor") from exc
 
 
+def _color_predicate(raw: str):
+    """Match cards carrying any requested Scryfall color code.
+
+    Colors live in a JSON array, and SQLite and PostgreSQL serialize that array
+    the same way (`["R", "G"]`), so a cast-and-like check stays portable without
+    dialect-specific JSON operators. `C` means colorless (an empty array).
+    """
+    requested = {part.strip().upper() for part in raw.split(",") if part.strip()}
+    invalid = requested - set(CARD_COLORS)
+    if invalid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid color code: {', '.join(sorted(invalid))}",
+        )
+    encoded = func.lower(func.coalesce(func.cast(models.Card.colors, String), "[]"))
+    clauses = [encoded.like(f'%"{code.lower()}"%') for code in sorted(requested - {"C"})]
+    colorless = [encoded == "[]"] if "C" in requested else []
+    return or_(*clauses, *colorless)
+
+
 class _ProductStats(NamedTuple):
     variant_count: int
     available: int
     from_price_minor: int
 
 
-def _product_stats(db: Session, product: str) -> dict[uuid.UUID, _ProductStats]:
+def _product_stats(
+    db: Session,
+    product: str,
+    tenant_ids: list[uuid.UUID],
+) -> dict[uuid.UUID, _ProductStats]:
     """Availability per shop for cards matching a product search.
 
     Empty rows are hidden: once the last copy is gone the variant leaves the
     shop's inventory, so only shops that actually carry the product are listed.
+    The public session has no tenant claim, so enter each tenant explicitly;
+    otherwise Postgres RLS hides every stock row from the directory search.
     """
     needle = f"%{product.lower()}%"
     available_quantity = models.Stock.quantity - models.Stock.reserved
-    rows = db.execute(
-        select(
-            models.Stock.tenant_id,
-            func.count(models.Stock.id),
-            func.sum(available_quantity),
-            func.min(case((available_quantity > 0, models.Stock.price_minor))),
-            func.min(models.Stock.price_minor),
-        )
-        .join(models.Card, models.Card.id == models.Stock.card_id)
-        .where(
-            models.Stock.archived_at.is_(None),
-            models.Stock.is_online.is_(True),
-            models.Stock.quantity > 0,
-            or_(
-                func.lower(models.Card.name).like(needle),
-                func.lower(models.Card.set_name).like(needle),
-                func.lower(models.Card.collector_number).like(needle),
-            ),
-        )
-        .group_by(models.Stock.tenant_id)
-    ).all()
-    return {
-        tenant_id: _ProductStats(
-            variant_count=int(variant_count),
-            available=max(0, int(available or 0)),
-            # Prefer the cheapest variant that can actually be bought; fall back
-            # to the shelf price when every copy is currently on hold.
-            from_price_minor=int(available_price if available_price is not None else overall_price),
-        )
-        for tenant_id, variant_count, available, available_price, overall_price in rows
-    }
+    stats: dict[uuid.UUID, _ProductStats] = {}
+    for tenant_id in tenant_ids:
+        set_tenant_context(db, tenant_id)
+        rows = db.execute(
+            select(
+                func.count(models.Stock.id),
+                func.sum(available_quantity),
+                func.min(case((available_quantity > 0, models.Stock.price_minor))),
+                func.min(models.Stock.price_minor),
+            )
+            .join(models.Card, models.Card.id == models.Stock.card_id)
+            .where(
+                models.Stock.tenant_id == tenant_id,
+                models.Stock.archived_at.is_(None),
+                models.Stock.is_online.is_(True),
+                models.Stock.quantity > 0,
+                or_(
+                    func.lower(models.Card.name).like(needle),
+                    func.lower(models.Card.set_name).like(needle),
+                    func.lower(models.Card.collector_number).like(needle),
+                ),
+            )
+        ).all()
+        for variant_count, available, available_price, overall_price in rows:
+            if not variant_count or overall_price is None:
+                continue
+            stats[tenant_id] = _ProductStats(
+                variant_count=int(variant_count),
+                available=max(0, int(available or 0)),
+                # Prefer the cheapest variant that can actually be bought; fall
+                # back to the shelf price when every copy is on hold.
+                from_price_minor=int(available_price if available_price is not None else overall_price),
+            )
+    return stats
 
 
 def _shop_search_out(
@@ -130,14 +159,13 @@ def list_shops(
                 func.lower(models.Tenant.slug).like(needle),
             )
         )
-    product_stats = _product_stats(db, product) if product is not None else {}
-    if product is not None:
-        stmt = stmt.where(models.Tenant.id.in_(product_stats.keys()))
-
     if product is None:
         tenants = db.scalars(stmt.limit(limit)).all()
         return [_shop_search_out(tenant, None) for tenant in tenants]
+
     tenants = list(db.scalars(stmt).all())
+    product_stats = _product_stats(db, product, [tenant.id for tenant in tenants])
+    tenants = [tenant for tenant in tenants if tenant.id in product_stats]
     tenants.sort(
         key=lambda tenant: (
             product_stats[tenant.id].available <= 0,
@@ -163,6 +191,10 @@ def list_stock(
     finish: str | None = Query(default=None, max_length=20),
     condition: str | None = Query(default=None, max_length=10),
     language: str | None = Query(default=None, max_length=10),
+    colors: str | None = Query(default=None, max_length=20),
+    cmc_min: float | None = Query(default=None, ge=0),
+    cmc_max: float | None = Query(default=None, ge=0),
+    type_line: str | None = Query(default=None, max_length=200),
     min_price_minor: int | None = Query(default=None, ge=0),
     max_price_minor: int | None = Query(default=None, ge=0),
     available_only: bool = Query(default=False),
@@ -203,6 +235,14 @@ def list_stock(
         stmt = stmt.where(models.Stock.condition == condition)
     if language:
         stmt = stmt.where(models.Stock.language == language)
+    if colors and any(part.strip() for part in colors.split(",")):
+        stmt = stmt.where(_color_predicate(colors))
+    if cmc_min is not None:
+        stmt = stmt.where(models.Card.cmc >= cmc_min)
+    if cmc_max is not None:
+        stmt = stmt.where(models.Card.cmc <= cmc_max)
+    if type_line:
+        stmt = stmt.where(func.lower(models.Card.type_line).like(f"%{type_line.lower()}%"))
     if min_price_minor is not None:
         stmt = stmt.where(models.Stock.price_minor >= min_price_minor)
     if max_price_minor is not None:
@@ -285,7 +325,7 @@ def get_stock_item(slug: str, stock_id: uuid.UUID, db: Session = Depends(get_db)
     return serializers.stock_item_out(stock)
 
 
-@router.get("/shops/{slug}/facets")
+@router.get("/shops/{slug}/facets", response_model=schemas.FacetsOut)
 def stock_facets(slug: str, db: Session = Depends(get_db)):
     tenant = get_tenant_by_slug(slug, db)
     base = (
@@ -302,7 +342,7 @@ def stock_facets(slug: str, db: Session = Depends(get_db)):
 
     def group(column):
         rows = db.execute(
-            select(column, func.count()).select_from(base).group_by(column).order_by(func.count().desc())
+            select(column, func.count()).select_from(base).group_by(column).order_by(func.count().desc(), column.asc())
         ).all()
         return [{"value": value, "count": count} for value, count in rows if value]
 
@@ -500,9 +540,11 @@ def unsubscribe_restock_alert(
     alert_id: uuid.UUID,
     payload: schemas.RestockUnsubscribeIn | None = None,
     token: str | None = Query(default=None),
+    header_token: str | None = Header(default=None, alias="X-Restock-Unsubscribe-Token"),
     db: Session = Depends(get_db),
 ):
     tenant = get_tenant_by_slug(slug, db)
+    token = token or header_token
     if token is not None:
         if not verify_restock_unsubscribe_token(tenant.id, alert_id, token):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid unsubscribe token")

@@ -29,6 +29,15 @@ logger = logging.getLogger(__name__)
 INTERVAL_SECONDS = 10
 BACKOFF_BASE_SECONDS = 60
 BACKOFF_MAX_SECONDS = 3600
+# Until per-customer quiet-hours windows are stored, use a conservative
+# overnight window instead of suppressing notifications for the whole day.
+QUIET_HOURS_START_UTC = 22
+QUIET_HOURS_END_UTC = 8
+
+
+def in_quiet_hours(now: datetime | None = None) -> bool:
+    hour = (now or datetime.now(UTC)).hour
+    return hour >= QUIET_HOURS_START_UTC or hour < QUIET_HOURS_END_UTC
 
 
 def customer_notification_allowed(db: Session, *, user_id: uuid.UUID | None, channel: str) -> bool:
@@ -38,7 +47,7 @@ def customer_notification_allowed(db: Session, *, user_id: uuid.UUID | None, cha
     customer = db.get(models.User, user_id)
     if customer is None or not customer.is_active:
         return False
-    if customer.notifications_opt_out or customer.quiet_hours_enabled:
+    if customer.notifications_opt_out or (customer.quiet_hours_enabled and in_quiet_hours()):
         return False
     if channel == "email" and not customer.email_notifications_enabled:
         return False
@@ -340,6 +349,11 @@ def deliver_push(
                 errors.append(f"{type(exc).__name__}: {exc}")
             except push.PushTransientError as exc:
                 record_push_failure(token, exc, now=now)
+                errors.append(f"{type(exc).__name__}: {exc}")
+            except Exception as exc:
+                # One misbehaving provider must not strand the rest of the batch.
+                wrapped = push.PushTransientError(str(exc))
+                record_push_failure(token, wrapped, now=now)
                 errors.append(f"{type(exc).__name__}: {exc}")
             else:
                 successes += 1

@@ -139,6 +139,7 @@ def card(db):
         rarity="common",
         type_line="Instant",
         colors=["R"],
+        cmc=1.0,
         image_small="https://example.test/bolt-small.jpg",
         image_normal="https://example.test/bolt-normal.jpg",
     )

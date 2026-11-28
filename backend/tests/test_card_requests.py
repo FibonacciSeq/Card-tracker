@@ -346,6 +346,16 @@ def test_conversion_refuses_to_overdraw_stock(client, auth, tenant, card, stock)
     assert "Only 3 available" in converted.json()["detail"]
 
 
+def test_conversion_refuses_more_than_the_requested_quantity(client, auth, tenant, card, stock):
+    data = _create(client, tenant, card, quantity=2)
+    _quote(client, auth, data["id"])
+    _accept(client, tenant, data["id"], data["access_token"])
+
+    converted = client.post(f"/v1/staff/card-requests/{data['id']}/convert", headers=auth, json={"quantity": 3})
+    assert converted.status_code == 422
+    assert "Cannot convert more than the requested quantity" in converted.json()["detail"]
+
+
 def test_customer_can_cancel_a_request(client, tenant, card):
     data = _create(client, tenant, card)
     cancelled = client.post(

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError, requestBlob } from "../api/client";
 import {
@@ -857,6 +857,7 @@ function StockEditor({ item, onClose }: { item: StaffStock; onClose: () => void 
 function StockImport({ onClose }: { onClose: () => void }) {
   const { t } = useLocale();
   const [file, setFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [checked, setChecked] = useState(false);
   const [report, setReport] = useState<StockImportReportWithRates | null>(null);
   const mutation = useImportStock();
@@ -873,7 +874,15 @@ function StockImport({ onClose }: { onClose: () => void }) {
       {
         onSuccess: (result) => {
           setReport(result);
-          if (dryRun) setChecked(true);
+          if (dryRun) {
+            setChecked(true);
+          } else {
+            // A successful apply consumes the file; a second click must not
+            // silently reapply the same CSV.
+            setFile(null);
+            setChecked(false);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+          }
         },
       },
     );
@@ -896,6 +905,7 @@ function StockImport({ onClose }: { onClose: () => void }) {
       <div className="inline-form">
         <label htmlFor="import-file">{t("CSV file")}</label>
         <input
+          ref={fileInputRef}
           id="import-file"
           type="file"
           accept=".csv,text/csv"

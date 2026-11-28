@@ -29,7 +29,7 @@ export default function AlertsScreen() {
   const accountAlerts = useMyRestockAlerts(token);
   const allAlerts = mergeRestockAlerts(
     isAuthenticated ? (accountAlerts.data?.items ?? []) : [],
-    alerts,
+    isAuthenticated ? [] : alerts,
   );
   const [confirming, setConfirming] = useState<AlertListItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);

@@ -116,4 +116,39 @@ describe("queryCache", () => {
     await hydrateQueryClient(client);
     expect(client.getQueryCache().findAll()).toHaveLength(0);
   });
+
+  it("never persists account or guest-token query keys", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["shops", ""], ["public"]);
+    client.setQueryData(["account", "me"], { access_token: "account-secret" });
+    client.setQueryData(["reservation", "r1", "guest-secret"], {
+      access_token: "guest-secret",
+    });
+    client.setQueryData(["card-request", "r2", "guest-secret"], {
+      access_token: "guest-secret",
+    });
+
+    await persistQueryCache(client);
+
+    const raw = await AsyncStorage.getItem(QUERY_CACHE_STORAGE_KEY);
+    expect(JSON.parse(raw ?? "{}")).toEqual({
+      [JSON.stringify(["shops", ""])]: ["public"],
+    });
+  });
+
+  it("ignores stale account and guest-token entries during hydration", async () => {
+    await AsyncStorage.setItem(
+      QUERY_CACHE_STORAGE_KEY,
+      JSON.stringify({
+        [JSON.stringify(["account", "me"])]: { access_token: "stale" },
+        [JSON.stringify(["reservation", "r1", "old-token"])]: { access_token: "stale" },
+        [JSON.stringify(["card-request", "r2", "old-token"])]: { access_token: "stale" },
+      }),
+    );
+
+    const client = new QueryClient();
+    await hydrateQueryClient(client);
+
+    expect(client.getQueryCache().findAll()).toHaveLength(0);
+  });
 });

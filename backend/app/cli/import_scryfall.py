@@ -25,6 +25,14 @@ def _images(obj: dict[str, Any]) -> dict[str, str]:
     return images or {}
 
 
+def card_cmc(obj: dict[str, Any]) -> float:
+    """Scryfall's mana value; cards without a usable value are treated as 0."""
+    try:
+        return float(obj.get("cmc") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _card_fields(obj: dict[str, Any], store_raw: bool) -> dict[str, Any]:
     images = _images(obj)
     faces = obj.get("card_faces") or []
@@ -40,7 +48,8 @@ def _card_fields(obj: dict[str, Any], store_raw: bool) -> dict[str, Any]:
         "collector_number": str(obj.get("collector_number") or ""),
         "rarity": str(obj.get("rarity") or ""),
         "type_line": str(obj.get("type_line") or ""),
-        "colors": colors or [],
+        "colors": [str(code).upper() for code in colors or []],
+        "cmc": card_cmc(obj),
         "image_small": images.get("small"),
         "image_normal": images.get("normal"),
         "image_large": images.get("large"),

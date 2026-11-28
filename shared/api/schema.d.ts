@@ -1399,6 +1399,13 @@ export interface components {
             rarity: string;
             /** Type Line */
             type_line: string;
+            /**
+             * Cmc
+             * @default 0
+             */
+            cmc: number;
+            /** Colors */
+            colors?: string[];
             /** Image Small */
             image_small?: string | null;
             /** Image Normal */
@@ -1729,6 +1736,26 @@ export interface components {
             rate: string;
             /** Rate Date */
             rate_date: string;
+        };
+        /** FacetValueOut */
+        FacetValueOut: {
+            /** Value */
+            value: string;
+            /** Count */
+            count: number;
+        };
+        /** FacetsOut */
+        FacetsOut: {
+            /** Sets */
+            sets: components["schemas"]["FacetValueOut"][];
+            /** Rarities */
+            rarities: components["schemas"]["FacetValueOut"][];
+            /** Finishes */
+            finishes: components["schemas"]["FacetValueOut"][];
+            /** Conditions */
+            conditions: components["schemas"]["FacetValueOut"][];
+            /** Languages */
+            languages: components["schemas"]["FacetValueOut"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3093,6 +3120,10 @@ export interface operations {
                 finish?: string | null;
                 condition?: string | null;
                 language?: string | null;
+                colors?: string | null;
+                cmc_min?: number | null;
+                cmc_max?: number | null;
+                type_line?: string | null;
                 min_price_minor?: number | null;
                 max_price_minor?: number | null;
                 available_only?: boolean;
@@ -3177,7 +3208,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FacetsOut"];
                 };
             };
             /** @description Validation Error */
@@ -3424,7 +3455,9 @@ export interface operations {
             query?: {
                 token?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Restock-Unsubscribe-Token"?: string | null;
+            };
             path: {
                 slug: string;
                 alert_id: string;

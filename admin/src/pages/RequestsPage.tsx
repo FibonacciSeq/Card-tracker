@@ -439,7 +439,7 @@ function ConvertForm({ item, onDone }: { item: StaffCardRequest; onDone: () => v
   const convert = useConvertCardRequest();
   const [quantity, setQuantity] = useState(String(item.quantity));
   const value = Number(quantity);
-  const valid = Number.isInteger(value) && value >= 1 && value <= 999;
+  const valid = Number.isInteger(value) && value >= 1 && value <= item.quantity;
 
   return (
     <form
@@ -464,7 +464,7 @@ function ConvertForm({ item, onDone }: { item: StaffCardRequest; onDone: () => v
           id={`convert-qty-${item.id}`}
           type="number"
           min={1}
-          max={999}
+          max={item.quantity}
           value={quantity}
           onChange={(event) => setQuantity(event.target.value)}
         />

@@ -161,6 +161,10 @@ def test_public_shop_query_and_stock_filters(client, tenant, card, stock):
             "finish": "nonfoil",
             "condition": "NM",
             "language": "en",
+            "colors": "r",
+            "cmc_min": 1,
+            "cmc_max": 2,
+            "type_line": "instant",
             "min_price_minor": 1,
             "max_price_minor": 999999,
             "available_only": "true",
@@ -168,7 +172,64 @@ def test_public_shop_query_and_stock_filters(client, tenant, card, stock):
         },
     )
     assert response.status_code == 200, response.text
-    assert response.json()["items"][0]["stock_id"] == str(stock.id)
+    item = response.json()["items"][0]
+    assert item["stock_id"] == str(stock.id)
+    assert item["card"]["cmc"] == 1.0
+    assert item["card"]["colors"] == ["R"]
+
+
+def test_public_colors_and_card_specific_filters(client, db, tenant, stock):
+    colorless = models.Card(
+        provider_card_id="scryfall-sol-ring",
+        name="Sol Ring",
+        set_code="LEB",
+        set_name="Limited Edition Beta",
+        collector_number="200",
+        rarity="uncommon",
+        type_line="Artifact",
+        colors=[],
+        cmc=1.0,
+    )
+    db.add(colorless)
+    db.flush()
+    db.add(
+        models.Stock(
+            tenant_id=tenant.id,
+            card_id=colorless.id,
+            finish="nonfoil",
+            condition="NM",
+            language="en",
+            quantity=2,
+            price_minor=5000,
+            currency="RSD",
+            is_online=True,
+        )
+    )
+    db.commit()
+
+    url = f"/v1/shops/{tenant.slug}/stock"
+
+    def names(**params):
+        response = client.get(url, params=params)
+        assert response.status_code == 200, response.text
+        return {item["card"]["name"] for item in response.json()["items"]}
+
+    assert names(colors="R") == {"Lightning Bolt"}
+    assert names(colors="C") == {"Sol Ring"}
+    assert names(colors="r,c") == {"Lightning Bolt", "Sol Ring"}
+    assert names(cmc_min=1, cmc_max=1) == {"Lightning Bolt", "Sol Ring"}
+    assert names(cmc_min=2) == set()
+    assert names(type_line="artifact") == {"Sol Ring"}
+    assert client.get(url, params={"colors": "X"}).status_code == 400
+
+
+def test_public_facets_response_shape(client, tenant, stock):
+    response = client.get(f"/v1/shops/{tenant.slug}/facets")
+    assert response.status_code == 200, response.text
+    facets = response.json()
+    assert facets["sets"] == [{"value": "LEB", "count": 1}]
+    assert facets["finishes"] == [{"value": "nonfoil", "count": 1}]
+    assert facets["conditions"] == [{"value": "NM", "count": 1}]
 
 
 def test_public_cursor_errors_and_variants(client, tenant, stock):
@@ -261,6 +322,13 @@ def test_restock_unsubscribe_validation_paths(client, tenant, card):
         params={"token": "bad"},
     )
     assert bad_token.status_code == 400
+
+    alert_id = uuid.uuid4()
+    header_token = client.post(
+        f"/v1/shops/{tenant.slug}/restock-alerts/{alert_id}/unsubscribe",
+        headers={"X-Restock-Unsubscribe-Token": restock_unsubscribe_token(tenant.id, alert_id)},
+    )
+    assert header_token.status_code == 204
 
 
 def test_restock_unsubscribe_pages_for_missing_rows(client, tenant):

@@ -13,6 +13,7 @@ from app import models
 from app.constants import STAFF_ROLES, TENANT_ACTIVE_STATUSES
 from app.db import get_db, set_customer_context, set_tenant_context
 from app.security import decode_access_token
+from app.timeutils import as_utc
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -30,6 +31,15 @@ def _resolve_customer(
         if "tenant_id" in payload:
             raise ValueError("customer token must not have a tenant")
         customer_id = uuid.UUID(payload["sub"])
+        session_claim = payload.get("sid")
+        if session_claim is not None:
+            session_id = uuid.UUID(session_claim)
+            session = db.get(models.CustomerRefreshToken, session_id)
+            if session is None or session.user_id != customer_id or session.revoked_at is not None:
+                raise ValueError("session is no longer active")
+            expires_at = as_utc(session.expires_at)
+            if expires_at is None or expires_at <= models.utcnow():
+                raise ValueError("session expired")
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
 

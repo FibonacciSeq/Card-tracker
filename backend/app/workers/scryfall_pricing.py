@@ -70,14 +70,17 @@ def update_catalog_prices(db, source: BinaryIO) -> int:
         provider_id = str(obj["id"])
         if provider_id in new_provider_ids:
             continue
-        prices = obj.get("prices")
-        normalized_prices = prices if isinstance(prices, dict) else {}
         card_id = card_ids.get(provider_id)
         if card_id is None:
             creates.append(models.Card(**_card_fields(obj, store_raw=False)))
             new_provider_ids.add(provider_id)
         else:
-            updates.append({"id": card_id, "scryfall_prices": normalized_prices})
+            # Keep catalog metadata in sync too; colors/type_line/cmc feed the
+            # storefront filters. Never wipe a previously stored raw payload.
+            fields = _card_fields(obj, store_raw=False)
+            fields.pop("raw", None)
+            fields.pop("provider_card_id", None)
+            updates.append({"id": card_id, **fields})
 
         processed += 1
         if processed % BATCH_SIZE == 0:

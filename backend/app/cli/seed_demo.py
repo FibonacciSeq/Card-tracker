@@ -74,6 +74,7 @@ def main() -> None:
                 "common",
                 "Instant",
                 ["R"],
+                1.0,
                 125000,
             ),
             (
@@ -85,6 +86,7 @@ def main() -> None:
                 "common",
                 "Instant",
                 ["U"],
+                2.0,
                 90000,
             ),
             (
@@ -96,10 +98,11 @@ def main() -> None:
                 "rare",
                 "Artifact",
                 [],
+                0.0,
                 95000000,
             ),
         ]
-        for provider_id, name, set_code, set_name, number, rarity, type_line, colors, price in samples:
+        for provider_id, name, set_code, set_name, number, rarity, type_line, colors, cmc, price in samples:
             card = Card(
                 provider_card_id=provider_id,
                 name=name,
@@ -109,6 +112,7 @@ def main() -> None:
                 rarity=rarity,
                 type_line=type_line,
                 colors=colors,
+                cmc=cmc,
             )
             db.add(card)
             db.flush()

@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import models
 from app.config import settings
-from app.security import derive_otp_code
+from app.security import create_customer_access_token, derive_otp_code
 from app.services import accounts
 from app.workers import notifications as worker
 
@@ -380,7 +380,13 @@ def test_refresh_tokens_rotate_and_logout_revokes_all_sessions(client, db):
     assert rotated_body["refresh_token"] != old_refresh
     assert rotated_body["refresh_expires_in"] == 604800
 
-    logout = client.post("/v1/auth/logout", headers=_headers(old_access))
+    # Rotating the refresh token also retires the access token bound to it.
+    assert client.get("/v1/me", headers=_headers(old_access)).status_code == 401
+    logout = client.post(
+        "/v1/auth/logout",
+        headers=_headers(rotated_body["access_token"]),
+        json={"refresh_token": rotated_body["refresh_token"]},
+    )
     assert logout.status_code == 204, logout.text
 
     revoked = client.post("/v1/auth/refresh", json={"refresh_token": old_refresh})
@@ -847,6 +853,46 @@ def test_customer_audit_covers_profile_refresh_and_session_actions(client, db, m
     assert actions.count("account.logout") == 1
 
 
+def test_logout_and_revoke_all_invalidate_access_tokens(client, db):
+    _request_code(client)
+    first = _verify(client, db).json()
+    _request_code(client, "second@example.com")
+    second = _verify(client, db, "second@example.com").json()
+
+    assert client.get("/v1/me", headers=_headers(first["access_token"])).status_code == 200
+    logout = client.post(
+        "/v1/auth/logout",
+        headers=_headers(first["access_token"]),
+        json={"refresh_token": first["refresh_token"]},
+    )
+    assert logout.status_code == 204
+    assert client.get("/v1/me", headers=_headers(first["access_token"])).status_code == 401
+    assert client.get("/v1/me", headers=_headers(second["access_token"])).status_code == 200
+
+    revoked = client.post("/v1/me/sessions/revoke-all", headers=_headers(second["access_token"]))
+    assert revoked.status_code == 204
+    assert client.get("/v1/me", headers=_headers(second["access_token"])).status_code == 401
+
+
+def test_access_token_rejects_an_expired_refresh_session(client, db):
+    _request_code(client)
+    customer_id = uuid.UUID(_verify(client, db).json()["customer"]["id"])
+    now = datetime.now(UTC)
+    session = models.CustomerRefreshToken(
+        user_id=customer_id,
+        token_hash=accounts._refresh_token_hash("expired-session-token"),
+        issued_at=now - timedelta(days=2),
+        expires_at=now - timedelta(days=1),
+    )
+    db.add(session)
+    db.commit()
+
+    token = create_customer_access_token(customer_id, session.id)
+    response = client.get("/v1/me", headers=_headers(token))
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token"
+
+
 def test_delete_account_revokes_sessions_and_records_audit(client, db):
     _request_code(client)
     signed_in = _verify(client, db)
@@ -930,6 +976,14 @@ def test_refresh_rejects_unknown_tokens_and_non_customer_rows(client, db, tenant
     )
     assert event is not None
     assert event.data == {"token_count": 1, "single_token": True}
+
+
+def test_quiet_hours_only_suppresses_the_overnight_window():
+    from datetime import UTC, datetime
+
+    assert worker.in_quiet_hours(datetime(2026, 1, 1, 23, tzinfo=UTC)) is True
+    assert worker.in_quiet_hours(datetime(2026, 1, 1, 7, tzinfo=UTC)) is True
+    assert worker.in_quiet_hours(datetime(2026, 1, 1, 12, tzinfo=UTC)) is False
 
 
 def test_notification_allowed_rejects_inactive_unknown_and_disabled_channels(db):

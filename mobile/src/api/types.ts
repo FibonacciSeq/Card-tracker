@@ -47,7 +47,22 @@ export type PushTokenList = Schemas["PushTokenListOut"];
 
 export type StockSort = "relevance" | "name" | "price_asc" | "price_desc" | "newest";
 
-export type StockQuery = {
+/** Card-specific filters shared by the search field and the filter sheet. */
+export type StockFilters = {
+  setCode?: string;
+  rarity?: string;
+  finish?: Finish;
+  condition?: Condition;
+  language?: string;
+  colors?: string[];
+  cmcMin?: number;
+  cmcMax?: number;
+  typeLine?: string;
+  minPriceMinor?: number;
+  maxPriceMinor?: number;
+};
+
+export type StockQuery = StockFilters & {
   query?: string;
   sort?: StockSort;
   availableOnly?: boolean;
@@ -55,15 +70,8 @@ export type StockQuery = {
   limit?: number;
 };
 
-export type FacetValue = { value: string; count: number };
-
-export type Facets = {
-  sets: FacetValue[];
-  rarities: FacetValue[];
-  finishes: FacetValue[];
-  conditions: FacetValue[];
-  languages: FacetValue[];
-};
+export type FacetValue = Schemas["FacetValueOut"];
+export type Facets = Schemas["FacetsOut"];
 
 export type SavedReservation = Omit<Reservation, "access_token">;
 
