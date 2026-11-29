@@ -78,6 +78,8 @@ jobs:
 
       - name: Migration is reversible
         env:
+          CARDTRACKER_ENVIRONMENT: test
+          CARDTRACKER_JWT_SECRET: ci-secret-ci-secret-ci-secret-32
           CARDTRACKER_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cardtracker_test
         run: |
           alembic downgrade base
