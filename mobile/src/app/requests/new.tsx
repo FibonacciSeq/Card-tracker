@@ -29,6 +29,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Errors = {
   customerName?: string;
   email?: string;
+  phone?: string;
   cardName?: string;
   quantity?: string;
   targetPrice?: string;
@@ -97,6 +98,7 @@ export default function NewRequestScreen() {
     const next: Errors = {};
     if (!customerName.trim()) next.customerName = t("Enter your name.");
     if (!token && !EMAIL.test(contactEmail)) next.email = t("Enter a valid email address.");
+    if (!phone.trim()) next.phone = t("Enter a phone number.");
     if (!cardName.trim()) next.cardName = t("Which card are you looking for?");
     const parsedQuantity = Number.parseInt(quantity, 10);
     if (!Number.isFinite(parsedQuantity) || parsedQuantity < 1 || parsedQuantity > 999) {
@@ -306,8 +308,9 @@ export default function NewRequestScreen() {
           <Field
             autoCapitalize="none"
             autoComplete="tel"
+            error={errors.phone}
             keyboardType="phone-pad"
-            label={t("Phone (optional)")}
+            label={t("Phone")}
             onChangeText={setPhone}
             placeholder={t("For quote questions")}
             textContentType="telephoneNumber"

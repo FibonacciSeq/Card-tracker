@@ -239,9 +239,11 @@ The existing notification worker process gets one extra global pass:
 Using the challenge row as the outbox means no separate auth email table and no
 plaintext code in an outbox payload.
 
-Development: `CARDTRACKER_OTP_DEBUG_CODE=true` returns `debug_code` in the
-request response only when `environment` is `development` or `test`. Production
-never returns it. `CARDTRACKER_NOTIFICATION_BACKEND=none` leaves challenges
+Development and test return `debug_code` in the request response regardless of
+the email backend, because console delivery cannot reach a mailbox and local
+SMTP may be accepted without reaching the inbox. Production never returns it.
+`CARDTRACKER_OTP_DEBUG_CODE` is kept for backward compatibility but is no
+longer needed locally. `CARDTRACKER_NOTIFICATION_BACKEND=none` leaves challenges
 unsent, same as the existing outbox behavior.
 
 ### 4.4 Verify
@@ -534,6 +536,38 @@ DELETE /v1/me/restock-alerts/{id}
 
 The signed guest unsubscribe endpoints and `manage_token` behavior stay as they
 are.
+
+```http
+POST /v1/me/favorite-shops
+{ "slugs": [{ "slug": "bolt-shop" }] }
+
+201 {
+  "items": [
+    { "slug": "bolt-shop", "name": "Bolt Shop", "created_at": "..." }
+  ]
+}
+```
+
+Idempotently subscribe the customer to the given shops. Unknown or inactive shop
+slugs return 404. The app keeps the visible favorites on the device and calls
+this endpoint when a signed-in customer adds a heart, removes one, or restores a
+session; favorites made while signed out stay local-only.
+
+```http
+GET /v1/me/favorite-shops
+DELETE /v1/me/favorite-shops/{slug}
+204
+```
+
+`DELETE` is a safe no-op for a shop the customer has not favorited, including a
+shop that no longer exists. Each `favorite_shops` row is unique per shop and
+customer; Postgres RLS allows account requests by `user_id` and staff stock
+writes by `tenant_id`.
+
+When a stock row gains available stock, the stock-changing transaction enqueues
+`FAVORITE_SHOP_STOCK` in-app + push rows for that shop's followers, with a card
+deep link and one notice per stock row. Guests have no backend favorite
+subscription and receive no remote notice.
 
 ```http
 GET /v1/me/notifications?limit=50&cursor=123

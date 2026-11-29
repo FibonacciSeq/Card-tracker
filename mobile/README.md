@@ -21,11 +21,18 @@ persisted in secure device storage, restored on cold launch, and combines
   card shows an in-stock/out-of-stock badge with the lowest available price.
   Cards show the shop's contact address when the owner has chosen to share it.
 - Shop storefront with live stock, search, sort, availability filter, and
-  cursor-based “load more” pagination. The **Filters** sheet narrows stock by
-  card colors, type line, mana value, price, set, rarity, finish, condition, and
-  language; the options for the last five come from the shop's `/facets`
+  cursor-based “load more” pagination. The **Filters** drawer slides in from the
+  left and narrows stock by card colors, type line, mana value, price, set,
+  rarity, finish, condition, and language; set, rarity, finish, condition, and
+  language open as searchable dropdowns backed by the shop's `/facets`
   endpoint. The shop header shows the contact address when the owner has made it
   public.
+- Favorite shops saved on the device. Tap the heart on a shop card or storefront,
+  then open **Favorites** from the home shortcut to revisit or remove saved
+  shops. Favorites work for guests and signed-in customers on the same device.
+  The visible list stays device-local; while signed in, the same shops are also
+  registered as account subscriptions so a stock arrival triggers an in-app and
+  push notification with a card deep link. Guest favorites stay device-only.
 - Local cart persisted on the device, per shop.
 - Guest reservation form with name/email/phone/note validation.
 - Reservation confirmation with reference, countdown, line items, total, and
@@ -58,7 +65,8 @@ persisted in secure device storage, restored on cold launch, and combines
 - Optional email OTP account. Signing in claims unowned guest reservations,
   restock alerts, and special orders with the same verified email, then shows
   account data across shops and devices. Signed-in create forms use the
-  account email and still work with the existing guest response.
+  account email and still work with the existing guest response. Account
+  settings require a phone number before the profile can be saved.
 - Guest tokens are stored with Expo SecureStore on native platforms. Customer
   access and refresh tokens are persisted the same way (AsyncStorage on web), so
   a cold launch restores the session and rotates the access token through the
@@ -105,18 +113,17 @@ cd backend
 The local development database currently contains `bolt-shop` with three
 stock rows. It is git-ignored.
 
-For account sign-in, also run the notification worker (the OTP email is queued
-through the existing outbox). In development, enable the debug code so the app
-can display it without SMTP:
+For account sign-in, run the notification worker to drain the OTP outbox:
 
 ```bash
 cd backend
-CARDTRACKER_OTP_DEBUG_CODE=true ../.venv/bin/python -m app.workers.notifications
+../.venv/bin/python -m app.workers.notifications
 ```
 
-The default `console` notification backend logs only the subject, never the OTP
-or recipient. Use `CARDTRACKER_OTP_DEBUG_CODE=true` only in development/test;
-the API never returns the code in production.
+Development and test return `debug_code` in every OTP response, so the app shows
+the code inline even when SMTP is not delivering to the inbox. The `console`
+backend logs only the subject, never the OTP or recipient. Production never
+returns the code and requires a configured SMTP backend.
 
 Start the app:
 
@@ -153,6 +160,18 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 4. Fill in a name and email and tap **Request this hold**.
 5. The confirmation screen shows the public reference and expiry.
 6. Tap **Cancel this hold** to release the stock.
+
+### Favorites
+
+1. Tap the heart on any shop card in the directory, or the heart in a shop
+   storefront header.
+2. Open **Favorites** from the home screen to see saved shops.
+3. Open a favorite shop to browse it again, or tap its heart to remove it.
+   Favorites stay on this device after sign-out.
+4. While signed in with native push enabled, new stock at a favorite shop also
+   appears in **Notifications** and arrives as a push with a card deep link.
+   The account copy is only a delivery subscription; the visible list remains
+   device-local. Guest favorites do not receive remote notifications.
 
 ### Restock alerts and special orders
 
@@ -287,6 +306,7 @@ npm run api:types
 src/
   app/                         Expo Router routes
     index.tsx                  shop directory + combined holds/requests
+    favorites.tsx              device-local favorite shops
     account.tsx                email OTP sign-in / signed-in account
     scan.tsx                   QR scanner + manual code entry
     shop/[slug]/index.tsx      storefront
@@ -301,7 +321,7 @@ src/
   api/                         generated schema, client, query hooks
   components/                  reusable UI
   lib/                         config, deeplink parser, formatting, account merge, timers
-  state/                       auth (persisted session), push, cart, reservations, alerts, requests
+  state/                       auth (persisted session), push, cart, favorites, reservations, alerts, requests
   theme.ts                     colours, spacing, type scale
 ```
 
@@ -311,7 +331,7 @@ Current local verification:
 
 - `npm run typecheck` — clean
 - `npm run lint` — clean
-- `npm run test:coverage` — **42 tests, 100% statements/branches/functions/lines**
+- `npm run test:coverage` — **67 tests, 100% statements/branches/functions/lines**
   for `src/lib/**` (excluding the `useNow` timer hook)
 - `npm run export:web` — production web bundle builds
 - `npm run doctor` — 20/20 checks
@@ -345,9 +365,9 @@ exercises the manual-entry fallback. Device E2E is still not wired up.
   SecureStore; the web preview falls back to AsyncStorage because SecureStore
   has no web implementation. Do not treat the web preview as a production
   customer channel.
-- The development OTP debug code is returned by the API only when
-  `environment` is `development`/`test` and `CARDTRACKER_OTP_DEBUG_CODE=true`.
-  Never enable it on a production API.
+- The development OTP debug code is returned by the API in `development` and
+  `test` environments so sign-in can be verified without email delivery.
+  Production never returns the code and requires a configured SMTP backend.
 - The app sends an `Idempotency-Key` on reservation creation and reuses it
   while a submission is retried, preventing duplicate holds after a lost
   response.

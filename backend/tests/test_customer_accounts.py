@@ -112,14 +112,27 @@ def test_otp_request_is_generic_and_stores_no_code(client, db):
     response = _request_code(client, "Ana@Example.com")
 
     body = response.json()
-    assert body == {"expires_in": 600, "resend_after": 60, "debug_code": None}
+    assert body["expires_in"] == 600
+    assert body["resend_after"] == 60
+    assert body["debug_code"]
     assert response.headers["cache-control"] == "no-store"
 
     challenge = _latest_challenge(db)
     assert challenge.email == "ana@example.com"
     assert challenge.consumed_at is None
     assert challenge.email_sent_at is None
+    assert body["debug_code"] == derive_otp_code(challenge.id, "ana@example.com")
     assert not hasattr(challenge, "code")
+
+
+def test_otp_request_hides_debug_code_outside_dev_test(client, db, monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "email_domain_check_enabled", False)
+
+    response = _request_code(client)
+
+    assert response.status_code == 202, response.text
+    assert response.json()["debug_code"] is None
 
 
 def test_request_cooldown_and_new_code_invalidates_the_old_one(client, db):
@@ -272,7 +285,7 @@ def test_signed_in_creates_attach_customer_and_use_account_email(client, db, ten
         f"/v1/shops/{tenant.slug}/reservations",
         headers=_headers(token),
         json={
-            "customer": {"name": "Ana", "email": "someone-else@example.com", "phone": ""},
+            "customer": {"name": "Ana", "email": "someone-else@example.com", "phone": "+381601234567"},
             "items": [{"stock_id": str(stock.id), "quantity": 1}],
         },
     )
@@ -291,7 +304,7 @@ def test_signed_in_creates_attach_customer_and_use_account_email(client, db, ten
         f"/v1/shops/{tenant.slug}/card-requests",
         headers=_headers(token),
         json={
-            "customer": {"name": "Ana", "email": "someone-else@example.com"},
+            "customer": {"name": "Ana", "email": "someone-else@example.com", "phone": "+381601234567"},
             "card_id": str(card.id),
             "quantity": 1,
         },
@@ -781,6 +794,32 @@ def test_login_and_email_change_challenges_are_independent(client, db, monkeypat
     login_code = derive_otp_code(new_login.id, target)
     logged_in = client.post("/v1/auth/otp/verify", json={"email": target, "code": login_code})
     assert logged_in.status_code == 200, logged_in.text
+
+
+def test_customer_profile_phone_is_required_and_trimmed(client, db):
+    _request_code(client)
+    verified = _verify(client, db)
+    body = verified.json()
+    headers = _headers(body["access_token"])
+    customer_id = uuid.UUID(body["customer"]["id"])
+
+    for phone in ("", "   "):
+        response = client.patch("/v1/me", headers=headers, json={"phone": phone})
+        assert response.status_code == 422, response.text
+        assert any("phone" in error["loc"] for error in response.json()["detail"])
+
+    response = client.patch("/v1/me", headers=headers, json={"phone": " +381600000000 "})
+    assert response.status_code == 200, response.text
+    assert response.json()["phone"] == "+381600000000"
+
+    unchanged = client.patch("/v1/me", headers=headers, json={"phone": None})
+    assert unchanged.status_code == 200, unchanged.text
+    assert unchanged.json()["phone"] == "+381600000000"
+
+    db.expire_all()
+    customer = db.get(models.User, customer_id)
+    assert customer is not None
+    assert customer.phone == "+381600000000"
 
 
 def test_customer_audit_covers_profile_refresh_and_session_actions(client, db, monkeypatch):

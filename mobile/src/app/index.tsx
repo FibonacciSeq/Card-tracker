@@ -28,6 +28,7 @@ import { SearchField } from "../components/SearchField";
 import { ShopCard } from "../components/ShopCard";
 import { mergeCardRequests, mergeReservations, mergeRestockAlerts } from "../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../lib/config";
+import { useFavorites } from "../state/favorites";
 import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useReservations } from "../state/reservations";
@@ -55,6 +56,7 @@ export default function HomeScreen() {
   const { hydrated, reservations } = useReservations();
   const { hydrated: alertsHydrated, alerts } = useRestockAlerts();
   const { hydrated: requestsHydrated, requests } = useSpecialOrders();
+  const favorites = useFavorites();
   const accountReservations = useMyReservations(token);
   const accountRequests = useMyCardRequests(token);
   const accountAlerts = useMyRestockAlerts(token);
@@ -166,6 +168,12 @@ export default function HomeScreen() {
               label={t("restockAlerts")}
               onPress={() => router.push("/alerts")}
             />
+            <QuickAction
+              count={favorites.hydrated ? favorites.favorites.length : 0}
+              icon="heart-outline"
+              label={t("favorites")}
+              onPress={() => router.push("/favorites")}
+            />
           </View>
 
           {listsHydrated && allReservations.length > 0 ? (
@@ -264,6 +272,8 @@ export default function HomeScreen() {
                 <ShopCard
                   key={shop.slug}
                   shop={shop}
+                  favorite={favorites.isFavorite(shop.slug)}
+                  onToggleFavorite={() => favorites.toggleShop(shop)}
                   onPress={() =>
                     router.push(
                       debouncedSearch
@@ -422,9 +432,11 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     gap: spacing.xl,
   },
-  quickRow: { flexDirection: "row", gap: spacing.sm },
+  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   quickCard: {
-    flex: 1,
+    flexBasis: "48%",
+    flexGrow: 1,
+    minWidth: 150,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,

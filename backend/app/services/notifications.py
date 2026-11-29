@@ -23,6 +23,7 @@ from app.constants import (
     CARD_REQUEST_DECLINED,
     CARD_REQUEST_EXPIRED,
     CARD_REQUEST_QUOTED,
+    FAVORITE_SHOP_STOCK,
     RESERVATION_CANCELLED,
     RESERVATION_COMPLETED,
     RESERVATION_CONFIRMED,
@@ -348,6 +349,17 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         body = (
             f"The card you asked for is in and reserved under {payload.get('reservation_ref', '')}.\n"
             f"Please collect it before {_when(payload.get('expires_at'))}."
+        )
+        return subject, body
+
+    if kind == FAVORITE_SHOP_STOCK:
+        name = payload.get("name", "a card")
+        subject = f"New stock at {shop}: {name}"
+        link = app_card_url(tenant, payload)
+        body = (
+            f"{name} is now in stock at {shop}.\n\n"
+            f"Price: {_money(payload.get('price_minor'), payload.get('currency'))}\n"
+            f"Open it in the app: {link}\n"
         )
         return subject, body
 

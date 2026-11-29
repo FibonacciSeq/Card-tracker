@@ -30,6 +30,7 @@ import { colors, radii, spacing, type } from "../../../theme";
 type Errors = {
   name?: string;
   email?: string;
+  phone?: string;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -66,6 +67,7 @@ export default function CartScreen() {
     if (!token && !EMAIL.test(contactEmail)) {
       nextErrors.email = t("Enter a valid email address.");
     }
+    if (!phone.trim()) nextErrors.phone = t("Enter a phone number.");
     setErrors(nextErrors);
     setApiError(null);
     if (Object.keys(nextErrors).length > 0) return;
@@ -231,8 +233,9 @@ export default function CartScreen() {
           <Field
             autoCapitalize="none"
             autoComplete="tel"
+            error={errors.phone}
             keyboardType="phone-pad"
-            label={t("Phone (optional)")}
+            label={t("Phone")}
             onChangeText={setPhone}
             placeholder={t("For pickup questions")}
             returnKeyType="next"

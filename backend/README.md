@@ -42,6 +42,11 @@ desktop app is unchanged and still uses its own SQLite database.
 - Restock alerts fire automatically when a variant returns to stock (manual
   adjust, PATCH, create, CSV import, offline → online toggle, or reservation
   release).
+- Favorite-shop subscriptions send in-app + push notices when any stock row at
+  a signed-in customer's favorite shop gains available stock. The mobile app
+  registers the same shop slugs against the account when the customer signs in
+  or toggles a heart; device-local guest favorites have no backend identity and
+  receive no remote notices. One notice is queued per stock row per follower.
 - Notification outbox delivery worker with retry/backoff, console and SMTP
   backends, per-tenant RLS iteration, and quote-expiry handling in the expiry
   worker. The same worker drains global OTP challenges; OTP codes are derived
@@ -257,8 +262,8 @@ SELECT set_config('app.customer_id', '<customer uuid>', true);
 ```
 
 A customer token is global (no tenant claim). Permissive `*_customer_own`
-policies let `/v1/me` read reservations, special orders, restock alerts, and
-notification delivery rows across shops without weakening the existing
+policies let `/v1/me` read reservations, special orders, restock alerts,
+favorite-shop subscriptions, and notification delivery rows across shops without weakening the existing
 tenant-isolation policies. Reservation lines stay tenant-only: account detail
 resolves the owned reservation first, then sets the tenant context before
 loading lines. `notifications` keeps its tenant policy and gains a read-only
@@ -341,13 +346,13 @@ cd backend
 ../.venv/bin/python -m pytest --cov=app --cov-branch --cov-report=term-missing
 ```
 
-The current local result is **265 passed, 13 PostgreSQL tests skipped, 100%
+The current local result is **458 passed, 13 PostgreSQL tests skipped, 100%
 line and branch coverage**. The coverage floor is 100% in `pyproject.toml`, so
 any new uncovered line or branch fails the command.
 
 With the Postgres URLs exported, the same run includes the isolation,
-customer-account, notification, and locking tests and reports **278 passed,
-100% coverage** (277 before the added per-device logout test).
+customer-account, notification, and locking tests and reports **471 passed,
+100% coverage**.
 The repository helper starts the portable server and applies the URLs for you:
 
 ```bash
@@ -421,6 +426,8 @@ refresh are public):
 - `POST /v1/me/card-requests/{id}/cancel`
 - `GET /v1/me/restock-alerts`
 - `DELETE /v1/me/restock-alerts/{id}`
+- `GET|POST /v1/me/favorite-shops`
+- `DELETE /v1/me/favorite-shops/{slug}`
 - `GET|POST /v1/me/push-tokens`
 - `DELETE /v1/me/push-tokens/{token}`
 - `GET /v1/me/notifications?limit=50&cursor=...`

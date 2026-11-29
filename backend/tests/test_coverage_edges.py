@@ -56,6 +56,16 @@ def test_settings_reject_otp_debug_code_outside_development():
         Settings(environment="production", jwt_secret="x" * 32, otp_debug_code=True)
 
 
+def test_settings_reject_console_email_outside_development():
+    with pytest.raises(ValueError, match="NOTIFICATION_BACKEND"):
+        Settings(environment="production", jwt_secret="x" * 32, notification_backend="console")
+
+
+def test_settings_require_smtp_host_for_smtp_backend():
+    with pytest.raises(ValueError, match="SMTP_HOST"):
+        Settings(notification_backend="smtp", smtp_host="")
+
+
 def test_settings_reject_short_otp_secret_outside_development():
     with pytest.raises(ValueError, match="OTP signing secret"):
         Settings(environment="production", jwt_secret="x" * 32, otp_secret="short")
@@ -985,7 +995,7 @@ def test_card_request_create_validation(db, tenant):
 
     payload = schemas.CardRequestCreateIn.model_validate(
         {
-            "customer": {"name": "A", "email": "a@example.com"},
+            "customer": {"name": "A", "email": "a@example.com", "phone": "+381601234567"},
             "card_id": str(uuid.uuid4()),
             "quantity": 1,
         }
@@ -996,7 +1006,7 @@ def test_card_request_create_validation(db, tenant):
 
     payload = schemas.CardRequestCreateIn.model_validate(
         {
-            "customer": {"name": "A", "email": "a@example.com"},
+            "customer": {"name": "A", "email": "a@example.com", "phone": "+381601234567"},
             "requested_name": "",
             "quantity": 1,
         }

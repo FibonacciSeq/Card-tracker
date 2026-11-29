@@ -13,6 +13,18 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     scanShopCode: "Scan a shop code",
     specialOrders: "Special orders",
     restockAlerts: "Restock alerts",
+    favorites: "Favorites",
+    Favorites: "Favorites",
+    "No favorite shops yet": "No favorite shops yet",
+    "Tap the heart on a shop to keep it here for quick access.":
+      "Tap the heart on a shop to keep it here for quick access.",
+    "Browse shops": "Browse shops",
+    "Add {name} to favorites": "Add {name} to favorites",
+    "Remove {name} from favorites": "Remove {name} from favorites",
+    "Loading favorites…": "Loading favorites…",
+    "Saved on this device for guest and signed-in use.":
+      "Saved on this device for guest and signed-in use.",
+    "Opens this favorite shop's storefront": "Opens this favorite shop's storefront",
     yourHolds: "Your holds",
     shopsOnCardTracker: "Shops on Card Tracker",
     loginTitle: "Your card list, secured.",

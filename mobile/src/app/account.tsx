@@ -677,6 +677,7 @@ function ProfileCard({
   const { t } = useLocale();
   const [displayName, setDisplayName] = useState(customer.display_name ?? "");
   const [phone, setPhone] = useState(customer.phone ?? "");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [pushEnabled, setPushEnabled] = useState(customer.push_notifications_enabled ?? true);
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(customer.quiet_hours_enabled ?? false);
   const [notificationsOptOut, setNotificationsOptOut] = useState(
@@ -685,11 +686,17 @@ function ProfileCard({
   const [saving, setSaving] = useState(false);
 
   async function save() {
+    const trimmedPhone = phone.trim();
+    if (!trimmedPhone) {
+      setPhoneError(t("Enter a phone number."));
+      return;
+    }
+    setPhoneError(null);
     setSaving(true);
     try {
       await onSave({
         display_name: displayName.trim() || null,
-        phone: phone.trim() || null,
+        phone: trimmedPhone,
         push_notifications_enabled: pushEnabled,
         quiet_hours_enabled: quietHoursEnabled,
         notifications_opt_out: notificationsOptOut,
@@ -710,9 +717,13 @@ function ProfileCard({
       />
       <Field
         autoComplete="tel"
+        error={phoneError}
         keyboardType="phone-pad"
         label={t("Phone")}
-        onChangeText={setPhone}
+        onChangeText={(value) => {
+          setPhone(value);
+          if (phoneError) setPhoneError(null);
+        }}
         placeholder={t("+381600000000")}
         textContentType="telephoneNumber"
         value={phone}

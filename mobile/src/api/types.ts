@@ -23,7 +23,7 @@ export type Customer = Schemas["CustomerIn"];
 export type CustomerAccount = Schemas["CustomerOut"];
 export type CustomerProfileUpdate = {
   display_name?: string | null;
-  phone?: string | null;
+  phone?: string;
   push_notifications_enabled?: boolean | null;
   email_notifications_enabled?: boolean | null;
   quiet_hours_enabled?: boolean | null;
@@ -44,6 +44,8 @@ export type AccountNotificationList = Schemas["MeNotificationListOut"];
 export type PushToken = Schemas["PushTokenOut"];
 export type PushTokenCreate = Schemas["PushTokenIn"];
 export type PushTokenList = Schemas["PushTokenListOut"];
+export type FavoriteShopRecord = Schemas["FavoriteShopOut"];
+export type FavoriteShopList = Schemas["FavoriteShopListOut"];
 
 export type StockSort = "relevance" | "name" | "price_asc" | "price_desc" | "newest";
 

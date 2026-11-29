@@ -10,6 +10,7 @@ import type {
   CustomerProfileUpdate,
   CustomerToken,
   Facets,
+  FavoriteShopList,
   OtpRequestResult,
   PushToken,
   PushTokenCreate,
@@ -38,7 +39,7 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -471,6 +472,23 @@ export function unregisterPushToken(token: string, deviceToken: string): Promise
 
 export function getMyPushTokens(token: string): Promise<PushTokenList> {
   return request<PushTokenList>("/v1/me/push-tokens", {
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
+export function addFavoriteShops(token: string, slugs: string[]): Promise<FavoriteShopList> {
+  return request<FavoriteShopList>("/v1/me/favorite-shops", {
+    method: "POST",
+    body: { slugs: slugs.map((slug) => ({ slug })) },
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
+export function removeFavoriteShop(token: string, slug: string): Promise<void> {
+  return request<void>(`/v1/me/favorite-shops/${encodeURIComponent(slug)}`, {
+    method: "DELETE",
     headers: bearer(token),
     auth: true,
   });

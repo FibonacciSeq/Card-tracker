@@ -415,11 +415,11 @@ def main() -> None:
         settings.notification_backend,
         settings.push_backend,
     )
-    sender = default_sender()
-    push_sender = push.default_sender()
     while True:
         try:
-            delivered = run_once(sender=sender, push_sender=push_sender)
+            # Resolve senders inside the guard so a bad backend config logs and
+            # retries instead of killing the worker before it can deliver.
+            delivered = run_once()
             if delivered:
                 logger.info("Delivered %s notification(s)", delivered)
         except Exception:

@@ -213,7 +213,7 @@ def test_special_order_events_notify_staff(client, auth, tenant, card, owner, db
     second = client.post(
         f"/v1/shops/{tenant.slug}/card-requests",
         json={
-            "customer": {"name": "Ana Ilic", "email": "ana@example.com"},
+            "customer": {"name": "Ana Ilic", "email": "ana@example.com", "phone": "+38160111222"},
             "requested_name": "Mox Pearl",
         },
     ).json()

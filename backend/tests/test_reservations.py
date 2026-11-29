@@ -31,6 +31,25 @@ def test_create_reservation_holds_stock(client, tenant, stock, reservation_paylo
     assert stock_response["items"][0]["available"] == 1
 
 
+def test_phone_is_required_for_holds(client, tenant, stock, reservation_payload):
+    for phone in ("", "   "):
+        payload = {
+            **reservation_payload,
+            "customer": {**reservation_payload["customer"], "phone": phone},
+        }
+        response = _create(client, tenant, payload)
+        assert response.status_code == 422, response.text
+        assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+    payload = {
+        **reservation_payload,
+        "customer": {key: value for key, value in reservation_payload["customer"].items() if key != "phone"},
+    }
+    response = _create(client, tenant, payload)
+    assert response.status_code == 422, response.text
+    assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+
 def test_rejects_more_than_available(client, tenant, stock, reservation_payload):
     reservation_payload["items"][0]["quantity"] = 4
     response = _create(client, tenant, reservation_payload)

@@ -38,11 +38,31 @@ def _deliverable_email(value: str) -> str:
         raise PydanticCustomError("email_not_deliverable", str(exc)) from exc
 
 
+def _required_phone(value: str) -> str:
+    phone = value.strip()
+    if not phone:
+        raise PydanticCustomError("phone_required", "Phone number is required.")
+    return phone
+
+
+def _optional_required_phone(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _required_phone(value)
+
+
 # Input addresses that must point at a domain able to receive mail. Login and
 # OTP-verification payloads deliberately keep plain EmailStr: an existing
 # account must still be able to sign in if its DNS records are temporarily
 # unavailable, and OTP verification already proves control of the mailbox.
 DeliverableEmail = Annotated[EmailStr, AfterValidator(_deliverable_email)]
+
+# Both order forms (holds and special orders) share CustomerIn, so a non-empty
+# phone is required for every customer order.
+RequiredPhone = Annotated[str, Field(min_length=1, max_length=50), AfterValidator(_required_phone)]
+
+# Account PATCHes stay partial, but a phone that is sent cannot clear the field.
+OptionalRequiredPhone = Annotated[str | None, Field(max_length=50), AfterValidator(_optional_required_phone)]
 
 
 class Money(BaseModel):
@@ -146,7 +166,7 @@ class FacetsOut(BaseModel):
 class CustomerIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     email: DeliverableEmail
-    phone: str = Field(default="", max_length=50)
+    phone: RequiredPhone
 
 
 class ReservationItemIn(BaseModel):
@@ -313,7 +333,7 @@ class CustomerOut(BaseModel):
 
 class CustomerProfileUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=200)
-    phone: str | None = Field(default=None, max_length=50)
+    phone: OptionalRequiredPhone = None
     push_notifications_enabled: bool | None = None
     email_notifications_enabled: bool | None = None
     quiet_hours_enabled: bool | None = None
@@ -357,6 +377,26 @@ class PushTokenOut(BaseModel):
 
 class PushTokenListOut(BaseModel):
     items: list[PushTokenOut]
+
+
+class FavoriteShopIn(BaseModel):
+    slug: str = Field(min_length=1, max_length=100)
+
+
+class FavoriteShopsIn(BaseModel):
+    slugs: list[FavoriteShopIn] = Field(default_factory=list, max_length=200)
+
+
+class FavoriteShopOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    slug: str
+    name: str
+    created_at: datetime
+
+
+class FavoriteShopListOut(BaseModel):
+    items: list[FavoriteShopOut]
 
 
 class MeNotificationOut(BaseModel):

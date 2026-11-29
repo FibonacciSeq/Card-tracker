@@ -1,6 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  Animated,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Facets, StockFilters } from "../api/types";
@@ -12,11 +22,14 @@ import {
   toMinorUnits,
 } from "../lib/stockFilters";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, shadow, spacing, type } from "../theme";
 import { Field } from "./Field";
 import { PrimaryButton } from "./PrimaryButton";
 
 type SingleKey = "setCode" | "rarity" | "finish" | "condition" | "language";
+
+const DRAWER_MAX_WIDTH = 420;
+const DRAWER_WIDTH_RATIO = 0.88;
 
 const COLOR_LABELS: Record<StockColor, string> = {
   W: "White",
@@ -44,6 +57,9 @@ export function FilterSheet({
 }) {
   const { t } = useLocale();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const drawerWidth = Math.min(Math.round(width * DRAWER_WIDTH_RATIO), DRAWER_MAX_WIDTH);
+  const [slide] = useState(() => new Animated.Value(-DRAWER_MAX_WIDTH));
   const [draft, setDraft] = useState<StockFilters>(() => ({
     ...filters,
     colors: filters.colors ? [...filters.colors] : undefined,
@@ -53,6 +69,24 @@ export function FilterSheet({
   const [minCmc, setMinCmc] = useState(filters.cmcMin === undefined ? "" : String(filters.cmcMin));
   const [maxCmc, setMaxCmc] = useState(filters.cmcMax === undefined ? "" : String(filters.cmcMax));
   const [typeLine, setTypeLine] = useState(filters.typeLine ?? "");
+
+  useEffect(() => {
+    const animation = Animated.timing(slide, {
+      toValue: 0,
+      duration: 220,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [slide]);
+
+  function closeSheet() {
+    Animated.timing(slide, {
+      toValue: -drawerWidth,
+      duration: 180,
+      useNativeDriver: true,
+    }).start(onClose);
+  }
 
   function toggleColor(code: StockColor) {
     setDraft((current) => {
@@ -66,8 +100,8 @@ export function FilterSheet({
     });
   }
 
-  function toggleSingle<K extends SingleKey>(key: K, value: StockFilters[K]) {
-    setDraft((current) => ({ ...current, [key]: current[key] === value ? undefined : value }));
+  function selectSingle<K extends SingleKey>(key: K, value: StockFilters[K] | undefined) {
+    setDraft((current) => ({ ...current, [key]: value }));
   }
 
   function clearAll() {
@@ -77,7 +111,7 @@ export function FilterSheet({
     setMinCmc("");
     setMaxCmc("");
     setTypeLine("");
-    // Apply immediately: closing the sheet with X/back must not restore the
+    // Apply immediately: closing the drawer with X/back must not restore the
     // filters the user just cleared.
     onApply({});
   }
@@ -91,6 +125,7 @@ export function FilterSheet({
       cmcMax: parseDecimal(maxCmc),
       typeLine: typeLine.trim() || undefined,
     });
+    closeSheet();
   }
 
   const priceLabel = currency ? t("Price ({currency})", { currency }) : t("Price");
@@ -121,18 +156,27 @@ export function FilterSheet({
   }));
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType="fade" transparent onRequestClose={closeSheet}>
       <View style={styles.overlay}>
-        <Pressable accessibilityLabel={t("Close filters")} onPress={onClose} style={styles.backdrop} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-          <View style={styles.handle} />
+        <Pressable accessibilityLabel={t("Close filters")} onPress={closeSheet} style={styles.backdrop} />
+        <Animated.View
+          style={[
+            styles.drawer,
+            {
+              width: drawerWidth,
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom,
+              transform: [{ translateX: slide }],
+            },
+          ]}
+        >
           <View style={styles.header}>
             <Text style={styles.title}>{t("Filters")}</Text>
             <Pressable
               accessibilityLabel={t("Close filters")}
               accessibilityRole="button"
               hitSlop={8}
-              onPress={onClose}
+              onPress={closeSheet}
               style={styles.closeButton}
             >
               <Ionicons name="close" size={22} color={colors.inkMuted} />
@@ -210,35 +254,40 @@ export function FilterSheet({
                 </View>
               </View>
             </View>
-            <ChipGroup
+            <SelectField
               title={t("Set")}
               options={setOptions}
-              isSelected={(value) => draft.setCode === value}
-              onToggle={(value) => toggleSingle("setCode", value)}
+              value={draft.setCode}
+              placeholder={t("Any set")}
+              onSelect={(value) => selectSingle("setCode", value)}
             />
-            <ChipGroup
+            <SelectField
               title={t("Rarity")}
               options={rarityOptions}
-              isSelected={(value) => draft.rarity === value}
-              onToggle={(value) => toggleSingle("rarity", value)}
+              value={draft.rarity}
+              placeholder={t("Any rarity")}
+              onSelect={(value) => selectSingle("rarity", value)}
             />
-            <ChipGroup
+            <SelectField
               title={t("Finish")}
               options={finishOptions}
-              isSelected={(value) => draft.finish === value}
-              onToggle={(value) => toggleSingle("finish", value as StockFilters["finish"])}
+              value={draft.finish}
+              placeholder={t("Any finish")}
+              onSelect={(value) => selectSingle("finish", value as StockFilters["finish"])}
             />
-            <ChipGroup
+            <SelectField
               title={t("Condition")}
               options={conditionOptions}
-              isSelected={(value) => draft.condition === value}
-              onToggle={(value) => toggleSingle("condition", value as StockFilters["condition"])}
+              value={draft.condition}
+              placeholder={t("Any condition")}
+              onSelect={(value) => selectSingle("condition", value as StockFilters["condition"])}
             />
-            <ChipGroup
+            <SelectField
               title={t("Language")}
               options={languageOptions}
-              isSelected={(value) => draft.language === value}
-              onToggle={(value) => toggleSingle("language", value)}
+              value={draft.language}
+              placeholder={t("Any language")}
+              onSelect={(value) => selectSingle("language", value)}
             />
           </ScrollView>
           <View style={styles.footer}>
@@ -250,7 +299,7 @@ export function FilterSheet({
             />
             <PrimaryButton label={t("Show results")} onPress={apply} style={styles.footerButton} />
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -276,7 +325,7 @@ function ChipGroup({
           const active = isSelected(option.value);
           return (
             <Pressable
-              accessibilityLabel={`${option.label}${option.count === undefined ? "" : `, ${option.count}`}`}
+              accessibilityLabel={optionText(option)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               key={option.value}
@@ -284,8 +333,7 @@ function ChipGroup({
               style={[styles.chip, active && styles.activeChip]}
             >
               <Text style={[styles.chipLabel, active && styles.activeChipLabel]}>
-                {option.label}
-                {option.count === undefined ? "" : ` (${option.count})`}
+                {optionText(option)}
               </Text>
             </Pressable>
           );
@@ -295,6 +343,127 @@ function ChipGroup({
   );
 }
 
+function SelectField({
+  title,
+  options,
+  value,
+  placeholder,
+  onSelect,
+}: {
+  title: string;
+  options: ChipOption[];
+  value?: string;
+  placeholder: string;
+  onSelect: (value: string | undefined) => void;
+}) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  if (options.length === 0) return null;
+
+  const selected = options.find((option) => option.value === value);
+  const needle = query.trim().toLowerCase();
+  const visibleOptions = needle
+    ? options.filter(
+        (option) =>
+          option.label.toLowerCase().includes(needle) ||
+          option.value.toLowerCase().includes(needle),
+      )
+    : options;
+
+  function choose(next: string | undefined) {
+    onSelect(next);
+    setOpen(false);
+    setQuery("");
+  }
+
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Pressable
+        accessibilityLabel={`${title}: ${selected ? optionText(selected) : placeholder}`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          setOpen(!open);
+          setQuery("");
+        }}
+        style={[styles.selectButton, open && styles.selectButtonOpen]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.selectValue, !selected && styles.selectPlaceholder]}
+        >
+          {selected ? optionText(selected) : placeholder}
+        </Text>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={colors.inkMuted}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.dropdown}>
+          <TextInput
+            accessibilityLabel={t("Search {title}", { title })}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={setQuery}
+            placeholder={t("Search")}
+            placeholderTextColor={colors.inkMuted}
+            style={styles.dropdownSearch}
+            value={query}
+          />
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator
+            style={styles.dropdownList}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: value === undefined }}
+              onPress={() => choose(undefined)}
+              style={styles.dropdownOption}
+            >
+              <Text style={[styles.dropdownOptionLabel, value === undefined && styles.selectedOptionLabel]}>
+                {t("Any")}
+              </Text>
+            </Pressable>
+            {visibleOptions.map((option) => {
+              const active = option.value === value;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  key={option.value}
+                  onPress={() => choose(option.value)}
+                  style={[styles.dropdownOption, active && styles.activeDropdownOption]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.dropdownOptionLabel, active && styles.selectedOptionLabel]}
+                  >
+                    {optionText(option)}
+                  </Text>
+                  {active ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
+                </Pressable>
+              );
+            })}
+            {visibleOptions.length === 0 ? (
+              <Text style={styles.noMatches}>{t("No matches")}</Text>
+            ) : null}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function optionText(option: ChipOption): string {
+  return `${option.label}${option.count === undefined ? "" : ` (${option.count})`}`;
+}
+
 function titleCase(value: string): string {
   return value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : value;
 }
@@ -302,7 +471,6 @@ function titleCase(value: string): string {
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    justifyContent: "flex-end",
     backgroundColor: colors.overlay,
   },
   backdrop: {
@@ -312,26 +480,23 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
   },
-  sheet: {
-    maxHeight: "88%",
+  drawer: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.lg,
     borderTopRightRadius: radii.lg,
-    paddingTop: spacing.sm,
-  },
-  handle: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-    alignSelf: "center",
-    marginBottom: spacing.sm,
+    borderBottomRightRadius: radii.lg,
+    overflow: "hidden",
+    ...shadow.card,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.md,
   },
   title: {
@@ -340,12 +505,12 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   closeButton: { padding: spacing.sm },
+  scroll: { flexShrink: 1 },
   content: {
     gap: spacing.lg,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.lg,
   },
-  scroll: { flexShrink: 1 },
   section: { gap: spacing.sm },
   sectionTitle: {
     color: colors.ink,
@@ -375,6 +540,71 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   activeChipLabel: { color: colors.white },
+  selectButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+  },
+  selectButtonOpen: { borderColor: colors.primary },
+  selectValue: {
+    flex: 1,
+    color: colors.ink,
+    fontSize: type.body,
+    fontWeight: "700",
+  },
+  selectPlaceholder: {
+    color: colors.inkMuted,
+    fontWeight: "500",
+  },
+  dropdown: {
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    padding: spacing.sm,
+  },
+  dropdownSearch: {
+    minHeight: 40,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    color: colors.ink,
+    fontSize: type.small,
+  },
+  dropdownList: { maxHeight: 240 },
+  dropdownOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    minHeight: 38,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+  },
+  activeDropdownOption: { backgroundColor: colors.primarySoft },
+  dropdownOptionLabel: {
+    flex: 1,
+    color: colors.ink,
+    fontSize: type.small,
+    fontWeight: "600",
+  },
+  selectedOptionLabel: { color: colors.primary, fontWeight: "800" },
+  noMatches: {
+    color: colors.inkMuted,
+    fontSize: type.small,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.md,
+  },
   fieldRow: { flexDirection: "row", gap: spacing.md },
   field: { flex: 1 },
   footer: {

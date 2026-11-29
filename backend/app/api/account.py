@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session, joinedload
 from app import models, schemas, serializers
 from app.constants import ACCOUNT_MAX_PAGE_SIZE, ACCOUNT_PAGE_SIZE, MAX_ACCOUNT_ROWS
 from app.db import get_db, set_tenant_context
-from app.deps import get_current_customer
-from app.services import accounts, audit, notifications
+from app.deps import get_current_customer, get_tenant_by_slug
+from app.services import accounts, audit, favorite_shops, notifications
 from app.services import card_requests as card_request_service
 from app.services import reservations as reservation_service
 
@@ -191,7 +191,7 @@ def update_me(
         customer.display_name = payload.display_name.strip() or None
         changed.append("display_name")
     if payload.phone is not None:
-        customer.phone = payload.phone.strip() or None
+        customer.phone = payload.phone.strip()
         changed.append("phone")
     if payload.push_notifications_enabled is not None:
         customer.push_notifications_enabled = payload.push_notifications_enabled
@@ -273,6 +273,65 @@ def list_my_push_tokens(
         .limit(MAX_ACCOUNT_ROWS)
     ).all()
     return schemas.PushTokenListOut(items=[schemas.PushTokenOut.model_validate(row) for row in rows])
+
+
+@router.post(
+    "/me/favorite-shops",
+    response_model=schemas.FavoriteShopListOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_favorite_shops(
+    payload: schemas.FavoriteShopsIn,
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    tenants = [get_tenant_by_slug(item.slug.strip(), db) for item in payload.slugs]
+    rows = favorite_shops.add(db, customer, tenants)
+    shops = {tenant.id: tenant for tenant in tenants}
+    return schemas.FavoriteShopListOut(
+        items=[
+            schemas.FavoriteShopOut(
+                slug=shops[row.tenant_id].slug,
+                name=shops[row.tenant_id].name,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ]
+    )
+
+
+@router.get("/me/favorite-shops", response_model=schemas.FavoriteShopListOut)
+def list_my_favorite_shops(
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(models.FavoriteShop, models.Tenant)
+        .join(models.Tenant, models.Tenant.id == models.FavoriteShop.tenant_id)
+        .where(models.FavoriteShop.user_id == customer.id)
+        .order_by(models.FavoriteShop.created_at.desc())
+        .limit(MAX_ACCOUNT_ROWS)
+    ).all()
+    return schemas.FavoriteShopListOut(
+        items=[
+            schemas.FavoriteShopOut(
+                slug=tenant.slug,
+                name=tenant.name,
+                created_at=row.created_at,
+            )
+            for row, tenant in rows
+        ]
+    )
+
+
+@router.delete("/me/favorite-shops/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_favorite_shop(
+    slug: str,
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    favorite_shops.remove(db, customer, slug)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/notifications", response_model=schemas.MeNotificationListOut)

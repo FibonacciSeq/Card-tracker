@@ -572,6 +572,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/favorite-shops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Favorite Shops */
+        get: operations["list_my_favorite_shops_v1_me_favorite_shops_get"];
+        put?: never;
+        /** Add Favorite Shops */
+        post: operations["add_favorite_shops_v1_me_favorite_shops_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/favorite-shops/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Favorite Shop */
+        delete: operations["remove_favorite_shop_v1_me_favorite_shops__slug__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/notifications": {
         parameters: {
             query?: never;
@@ -1574,10 +1609,7 @@ export interface components {
              * Format: email
              */
             email: string;
-            /**
-             * Phone
-             * @default
-             */
+            /** Phone */
             phone: string;
         };
         /**
@@ -1756,6 +1788,33 @@ export interface components {
             conditions: components["schemas"]["FacetValueOut"][];
             /** Languages */
             languages: components["schemas"]["FacetValueOut"][];
+        };
+        /** FavoriteShopIn */
+        FavoriteShopIn: {
+            /** Slug */
+            slug: string;
+        };
+        /** FavoriteShopListOut */
+        FavoriteShopListOut: {
+            /** Items */
+            items: components["schemas"]["FavoriteShopOut"][];
+        };
+        /** FavoriteShopOut */
+        FavoriteShopOut: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** FavoriteShopsIn */
+        FavoriteShopsIn: {
+            /** Slugs */
+            slugs?: components["schemas"]["FavoriteShopIn"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4201,6 +4260,88 @@ export interface operations {
             header?: never;
             path: {
                 token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_favorite_shops_v1_me_favorite_shops_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteShopListOut"];
+                };
+            };
+        };
+    };
+    add_favorite_shops_v1_me_favorite_shops_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteShopsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteShopListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_favorite_shop_v1_me_favorite_shops__slug__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
             };
             cookie?: never;
         };

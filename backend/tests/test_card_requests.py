@@ -399,11 +399,26 @@ def test_requests_are_rejected_when_the_shop_has_no_settings(client, tenant, car
     assert rejected.json()["code"] == "backorders_disabled"
 
 
+def test_phone_is_required_for_special_orders(client, tenant, card):
+    for phone in ("", "   "):
+        payload = _payload(card)
+        payload["customer"]["phone"] = phone
+        response = client.post(f"/v1/shops/{tenant.slug}/card-requests", json=payload)
+        assert response.status_code == 422, response.text
+        assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+    payload = _payload(card)
+    payload["customer"].pop("phone")
+    response = client.post(f"/v1/shops/{tenant.slug}/card-requests", json=payload)
+    assert response.status_code == 422, response.text
+    assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+
 def test_free_text_requests_do_not_need_a_catalog_card(client, tenant):
     response = client.post(
         f"/v1/shops/{tenant.slug}/card-requests",
         json={
-            "customer": {"name": "Ana", "email": "ana@example.com"},
+            "customer": {"name": "Ana", "email": "ana@example.com", "phone": "+381601234567"},
             "requested_name": "Mox Pearl",
             "set_code": "LEA",
             "collector_number": "259",

@@ -131,7 +131,10 @@ def _request_challenge(
     db.refresh(challenge)
 
     debug_code = None
-    if settings.otp_debug_code and settings.environment in ("development", "test"):
+    if settings.environment in ("development", "test"):
+        # Dev/test email providers are not reliable delivery channels (console
+        # only logs a subject; SMTP may be accepted without reaching the
+        # inbox). Return the derived code so local sign-in always works.
         debug_code = derive_otp_code(challenge.id, email)
 
     return schemas.OtpRequestOut(

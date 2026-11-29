@@ -33,6 +33,7 @@ import { readAuthToken, removeAuthToken, writeAuthToken } from "../lib/tokenStor
 import type {
   ClaimedCounts,
   CustomerAccount,
+  CustomerProfileUpdate,
   CustomerToken,
   OtpRequestResult,
 } from "../api/types";
@@ -61,14 +62,7 @@ type AuthContextValue = {
     newPassword: string,
   ) => Promise<CustomerToken>;
   refreshCustomer: () => Promise<void>;
-  updateProfile: (values: {
-    display_name?: string | null;
-    phone?: string | null;
-    push_notifications_enabled?: boolean | null;
-    email_notifications_enabled?: boolean | null;
-    quiet_hours_enabled?: boolean | null;
-    notifications_opt_out?: boolean | null;
-  }) => Promise<CustomerAccount>;
+  updateProfile: (values: CustomerProfileUpdate) => Promise<CustomerAccount>;
   requestEmailChange: (email: string) => Promise<OtpRequestResult>;
   verifyEmailChange: (email: string, code: string) => Promise<CustomerToken>;
   deleteAccount: () => Promise<void>;
@@ -335,14 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshSession]);
 
   const updateProfile = useCallback(
-    async (values: {
-      display_name?: string | null;
-      phone?: string | null;
-      push_notifications_enabled?: boolean | null;
-      email_notifications_enabled?: boolean | null;
-      quiet_hours_enabled?: boolean | null;
-      notifications_opt_out?: boolean | null;
-    }) => {
+    async (values: CustomerProfileUpdate) => {
       if (!token) throw new Error("Not signed in.");
       const next = await updateMe(token, values);
       setCustomer(next);

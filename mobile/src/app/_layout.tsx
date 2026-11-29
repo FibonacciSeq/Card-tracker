@@ -8,6 +8,7 @@ import { hydrateQueryClient, persistQueryCache } from "../lib/queryCache";
 import { colors, type } from "../theme";
 import { AuthProvider, useAuth } from "../state/auth";
 import { CartProvider } from "../state/cart";
+import { FavoritesProvider } from "../state/favorites";
 import { LocaleProvider, useLocale } from "../state/locale";
 import { PreferencesProvider, usePreferences } from "../state/preferences";
 import { PushProvider } from "../state/push";
@@ -40,14 +41,16 @@ export default function RootLayout() {
             <AuthProvider>
               <PushProvider>
                 <CartProvider>
-                  <ReservationsProvider>
-                    <RestockAlertsProvider>
-                      <SpecialOrdersProvider>
-                        <ThemedStatusBar />
-                        <RootNavigator />
-                      </SpecialOrdersProvider>
-                    </RestockAlertsProvider>
-                  </ReservationsProvider>
+                  <FavoritesProvider>
+                    <ReservationsProvider>
+                      <RestockAlertsProvider>
+                        <SpecialOrdersProvider>
+                          <ThemedStatusBar />
+                          <RootNavigator />
+                        </SpecialOrdersProvider>
+                      </RestockAlertsProvider>
+                    </ReservationsProvider>
+                  </FavoritesProvider>
                 </CartProvider>
               </PushProvider>
             </AuthProvider>
@@ -95,6 +98,7 @@ function RootNavigator() {
     >
       <Stack.Protected guard={canEnter} redirectTo={loginRedirect}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="favorites" options={{ title: t("Favorites") }} />
         <Stack.Screen name="account" options={{ title: t("Your account") }} />
         <Stack.Screen name="scan" options={{ title: t("Scan a code"), presentation: "modal" }} />
         <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />

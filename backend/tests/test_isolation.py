@@ -152,7 +152,7 @@ def test_stock_is_scoped_to_shop(client, tenant, other_tenant, stock, db):
 def test_reservation_cannot_use_another_shops_stock(client, tenant, other_tenant, stock, db):
     other_stock = _make_other_stock(db, other_tenant)
     payload = {
-        "customer": {"name": "Test", "email": "test@example.com", "phone": ""},
+        "customer": {"name": "Test", "email": "test@example.com", "phone": "+381601234567"},
         "items": [{"stock_id": str(other_stock.id), "quantity": 1}],
     }
     response = client.post(f"/v1/shops/{tenant.slug}/reservations", json=payload)
@@ -223,7 +223,7 @@ def test_unknown_shop_returns_404(client):
     response = client.post(
         "/v1/shops/nope/reservations",
         json={
-            "customer": {"name": "Test", "email": "test@example.com", "phone": ""},
+            "customer": {"name": "Test", "email": "test@example.com", "phone": "+381601234567"},
             "items": [{"stock_id": str(uuid.uuid4()), "quantity": 1}],
         },
     )

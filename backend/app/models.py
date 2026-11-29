@@ -198,6 +198,30 @@ class PushToken(Base):
     )
 
 
+class FavoriteShop(Base):
+    """A shop a signed-in customer wants stock updates about.
+
+    The customer app keeps the visible favorites on the device; these rows are
+    the account-linked notification subscriptions synced from it.
+    """
+
+    __tablename__ = "favorite_shops"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Dedupe marker: one notification per stock row per follower.
+    last_notified_stock_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("stock.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_favorite_shops_subscription"),
+        Index("ix_favorite_shops_user_created", "user_id", "created_at"),
+    )
+
+
 class CustomerRefreshToken(Base):
     """A refresh token used to reissue a customer access token without a new OTP."""
 

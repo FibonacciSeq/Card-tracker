@@ -929,6 +929,10 @@ Implementation and QA task list (in order):
   the first restock after signing in fires them. Alert links prefer the
   canonical public app URL while remaining compatible with the custom-scheme
   fallback.
+- Favorite-shop stock notices are account-backed delivery subscriptions synced
+  from the device-local hearts when the customer signs in. Each stock row
+  triggers one in-app + push notice per follower with a card deep link; guests
+  keep their visible favorites locally but receive no remote notification.
 - OTP and guest-create rate limiting is in-process, so it assumes a single API
   worker; the per-email challenge cooldown is also database-backed.
 - The PostgreSQL-only tests skip locally unless the two test URLs are set;

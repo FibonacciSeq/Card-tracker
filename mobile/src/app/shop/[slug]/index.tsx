@@ -24,6 +24,7 @@ import { SortBar } from "../../../components/SortBar";
 import { StockCard } from "../../../components/StockCard";
 import { countActiveFilters } from "../../../lib/stockFilters";
 import { useCart } from "../../../state/cart";
+import { useFavorites } from "../../../state/favorites";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
 import { colors, radii, spacing, type } from "../../../theme";
@@ -49,8 +50,10 @@ export default function ShopScreen() {
   const facetsQuery = useFacets(slug);
   const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly, filters);
   const cart = useCart();
+  const favorites = useFavorites();
 
   const shop = shopQuery.data;
+  const isFavorite = Boolean(shop && favorites.isFavorite(slug));
   const items = stockQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const cartLines = cart.linesFor(slug);
   const cartCount = cart.countFor(slug);
@@ -64,15 +67,36 @@ export default function ShopScreen() {
         options={{
           title,
           headerRight: () => (
-            <Pressable
-              accessibilityLabel={t("Scan a shop or card code")}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => router.push("/scan")}
-              style={({ pressed }) => pressed && styles.headerPressed}
-            >
-              <Ionicons name="qr-code-outline" size={22} color={colors.primary} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              {shop ? (
+                <Pressable
+                  accessibilityLabel={
+                    isFavorite
+                      ? t("Remove {name} from favorites", { name: title })
+                      : t("Add {name} to favorites", { name: title })
+                  }
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => favorites.toggleShop(shop)}
+                  style={({ pressed }) => pressed && styles.headerPressed}
+                >
+                  <Ionicons
+                    name={isFavorite ? "heart" : "heart-outline"}
+                    size={22}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityLabel={t("Scan a shop or card code")}
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => router.push("/scan")}
+                style={({ pressed }) => pressed && styles.headerPressed}
+              >
+                <Ionicons name="qr-code-outline" size={22} color={colors.primary} />
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -248,10 +272,7 @@ export default function ShopScreen() {
           facets={facetsQuery.data}
           filters={filters}
           currency={shop?.currency ?? ""}
-          onApply={(next) => {
-            setFilters(next);
-            setSheetOpen(false);
-          }}
+          onApply={setFilters}
           onClose={() => setSheetOpen(false)}
         />
       ) : null}
@@ -337,6 +358,7 @@ function StockRow({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   headerPressed: { opacity: 0.6 },
   hero: {
     margin: spacing.lg,
