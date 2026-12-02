@@ -52,25 +52,6 @@ export function StockCard({
         <Text numberOfLines={2} style={styles.name}>
           {item.card.name}
         </Text>
-        {onToggleWishlist ? (
-          <Pressable
-            accessibilityLabel={
-              wishlisted
-                ? t("Remove {name} from wishlist", { name: item.card.name })
-                : t("Add {name} to wishlist", { name: item.card.name })
-            }
-            accessibilityRole="button"
-            hitSlop={6}
-            onPress={onToggleWishlist}
-            style={({ pressed }) => [styles.wishlistButton, pressed && styles.pressed]}
-          >
-            <Ionicons
-              name={wishlisted ? "heart" : "heart-outline"}
-              size={17}
-              color={colors.primary}
-            />
-          </Pressable>
-        ) : null}
         <Text style={styles.price}>{formatMoney(item.price, locale)}</Text>
       </View>
       <Text style={styles.setLine}>
@@ -98,18 +79,39 @@ export function StockCard({
         image
       )}
       <View style={styles.body}>
-        {onPress ? (
-          <Pressable
-            accessibilityLabel={t("View details for {name}", { name: item.card.name })}
-            accessibilityRole="button"
-            onPress={onPress}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            {summary}
-          </Pressable>
-        ) : (
-          summary
-        )}
+        <View style={styles.summaryRow}>
+          {onPress ? (
+            <Pressable
+              accessibilityLabel={t("View details for {name}", { name: item.card.name })}
+              accessibilityRole="button"
+              onPress={onPress}
+              style={({ pressed }) => [styles.summaryTarget, pressed && styles.pressed]}
+            >
+              {summary}
+            </Pressable>
+          ) : (
+            <View style={styles.summaryTarget}>{summary}</View>
+          )}
+          {onToggleWishlist ? (
+            <Pressable
+              accessibilityLabel={
+                wishlisted
+                  ? t("Remove {name} from wishlist", { name: item.card.name })
+                  : t("Add {name} to wishlist", { name: item.card.name })
+              }
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={onToggleWishlist}
+              style={({ pressed }) => [styles.wishlistButton, pressed && styles.pressed]}
+            >
+              <Ionicons
+                name={wishlisted ? "heart" : "heart-outline"}
+                size={17}
+                color={colors.primary}
+              />
+            </Pressable>
+          ) : null}
+        </View>
         <View style={styles.bottomRow}>
           <Text style={[styles.available, soldOut && styles.soldOut]}>
             {soldOut ? t("Sold out") : t("{count} available", { count: item.available })}
@@ -183,6 +185,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   body: { flex: 1, gap: 3 },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+  },
+  summaryTarget: { flex: 1 },
   summary: { gap: 3 },
   titleRow: {
     flexDirection: "row",
