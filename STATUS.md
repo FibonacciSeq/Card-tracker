@@ -588,7 +588,7 @@ public HTTPS domain are configured but not yet validated in production.
 | Admin Playwright suite | **9 passed** including owner notifications, unread badge, mark-all-read, card thumbnails, and the archive flows |
 | Generated API snapshot/types | `admin/openapi.json` and the shared `shared/api/schema.d.ts` regenerated; wishlist and cancellation-policy endpoints/schemas present, no manual type edits |
 | Mobile TypeScript / ESLint | Clean |
-| Mobile Vitest suite | **73 passed**, including cancellation request bodies and reason helpers |
+| Mobile Vitest suite | **74 passed**, including cancellation request bodies and reason helpers |
 | Mobile `expo-doctor` | **20/20** |
 | Mobile production web export | Passed |
 | Mobile browser smoke test (local API) | **2 passed**: forced sign-in, and protected-route redirect |
@@ -795,10 +795,10 @@ Latest cancellation-policy validation (2026-12-02):
   fast-refresh warnings.
 - Mobile has `can_cancel`-driven actions, a six-option reason sheet with a note
   for `OTHER`, and updated hold/cart copy. TypeScript and ESLint are clean;
-  Vitest is **73 passed**.
+  Vitest is **74 passed**.
 - Final full sweep on 2026-12-02: backend SQLite suite exit 0, admin production
   build plus Playwright **9 passed**, mobile TypeScript/ESLint/Vitest
-  (**73 passed**)/web export/`expo-doctor` (**20/20**), and root suite
+  (**74 passed**)/web export/`expo-doctor` (**20/20**), and root suite
   **351 passed**.
 
 The Python coverage floors are 100% line and branch for both the root and
