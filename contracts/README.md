@@ -13,6 +13,9 @@ running backend. Do not edit either file by hand.
 From the repository root:
 
 ```bash
+make contracts
+
+# or run the steps directly
 cd backend
 python scripts/dump_openapi.py > ../contracts/openapi.json
 
@@ -25,10 +28,10 @@ app can regenerate the shared types after the snapshot changes.
 
 ## Drift check
 
-CI runs the same generation steps and fails if `contracts/` changes:
+CI runs the same generation steps and fails if either generated file changes:
 
 ```bash
-git diff --exit-code -- contracts/
+git diff --exit-code -- contracts/openapi.json contracts/schema.d.ts
 ```
 
 If the generated files change, commit them with the backend change that caused

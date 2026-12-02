@@ -38,7 +38,7 @@ client/server stack side by side:
 
 | Part | Location | Status |
 | --- | --- | --- |
-| Legacy Tkinter desktop shop (customer + owner + collection tool) | root `*.py`, `ui/`, `services/`, `database/` | Working; frozen fallback (critical fixes only) |
+| Legacy Tkinter desktop shop (customer + owner + collection tool) | `legacy/*.py`, `legacy/ui/`, `legacy/services/`, `legacy/database/` | Working; frozen fallback (critical fixes only) |
 | Multi-vendor platform API | `backend/` | Implemented through Step 4 + audit hardening, plus Step 5 accounts |
 | Vendor web admin | `admin/` | Implemented through Step 4 + audit hardening |
 | Customer mobile app | `mobile/` | Password accounts with forced sign-in (Step 5 in progress) |
@@ -659,7 +659,7 @@ Latest stock-archive validation (2026-11-08):
   archive confirmation and archived-view navigation.
 - Mobile TypeScript and ESLint: clean; Vitest **49 passed**, 100%
   statements/branches/functions/lines.
-- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and the generated `contracts/schema.d.ts` were regenerated
   from the running app; no manual API type edits.
 
 Latest archive deletion/retention validation (2026-11-09):
@@ -680,7 +680,7 @@ Latest archive deletion/retention validation (2026-11-09):
   confirmation and the retention field round-trip.
 - Mobile TypeScript and ESLint: clean; Vitest **49 passed**, 100%
   statements/branches/functions/lines.
-- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and the generated `contracts/schema.d.ts` were regenerated
   from the app; no manual API type edits.
 
 Latest staff notification validation (2026-11-13):
@@ -698,7 +698,7 @@ Latest staff notification validation (2026-11-13):
 - Mobile TypeScript and ESLint: clean; Vitest **54 passed**, 100%
   statements/branches/functions/lines.
 - Root Ruff lint/format and mypy: clean.
-- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and the generated `contracts/schema.d.ts` were regenerated
   from the running app; the staff notification endpoints and schemas are
   present with no manual API type edits.
 
@@ -714,7 +714,7 @@ Latest customer password auth validation (2026-11-13):
   (server default `login`) and `ix_otp_email_purpose_created`. Responses expose
   `CustomerOut.has_password`; no new password column was needed because
   `users.password_hash` already existed for staff accounts.
-- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and the generated `contracts/schema.d.ts` were regenerated
   from the running app; the login/signup/reset/change endpoints and the
   `has_password` field are present with no manual API type edits.
 - Alembic head is now `0014_customer_auth_purposes`.
@@ -848,12 +848,14 @@ applies the URLs. Without those variables the SQLite run reports 14
 PostgreSQL-test skips; with the local server and both URLs exported it reports
 498 passed, including 14 PostgreSQL-only tests. CI supplies a real non-owner role.
 
-CI runs four workflows: legacy (`ci.yml`), backend (`backend.yml`), admin
-(`admin.yml`), and mobile (`mobile.yml`). The legacy workflow now includes the
-root 100% branch-coverage gate and a disposable SQL Server job; the backend
-workflow runs SQLite and PostgreSQL coverage, migration round trip, and a
-per-table RLS assertion. Admin runs unit coverage, build, and Playwright; mobile
-runs unit coverage, lint, typecheck, and the production web export.
+CI runs five workflows: legacy (`legacy.yml`), backend (`backend.yml`), admin
+(`admin.yml`), mobile (`mobile.yml`), and contracts (`contracts.yml`). The
+legacy workflow now includes the 100% branch-coverage gate and a disposable SQL
+Server job; the backend workflow runs SQLite and PostgreSQL coverage, migration
+round trip, and a per-table RLS assertion. Admin runs unit coverage, build, and
+Playwright; mobile runs unit coverage, lint, typecheck, and the production web
+export. Contracts regenerates the OpenAPI snapshot and TypeScript types and
+fails on drift.
 
 ---
 

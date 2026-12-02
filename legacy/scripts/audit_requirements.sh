@@ -14,6 +14,8 @@ if [[ -n "${PYTHON:-}" ]]; then
   python="$PYTHON"
 elif [[ -x .venv/bin/python ]]; then
   python=.venv/bin/python
+elif [[ -x ../.venv/bin/python ]]; then
+  python=../.venv/bin/python
 else
   python=python3
 fi

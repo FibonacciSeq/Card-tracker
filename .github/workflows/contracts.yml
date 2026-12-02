@@ -55,4 +55,4 @@ jobs:
         working-directory: admin
         run: npm run api:types
       - name: Check for drift
-        run: git diff --exit-code -- contracts/
+        run: git diff --exit-code -- contracts/openapi.json contracts/schema.d.ts

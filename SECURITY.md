@@ -16,7 +16,7 @@ are applied to the latest release and to `main`.
 Please **do not open a public issue** for a security problem. Use GitHub's
 private vulnerability reporting:
 
-<https://github.com/aleksacvele/card-tracker/security/advisories/new>
+<https://github.com/FibonacciSeq/Card-tracker/security/advisories/new>
 
 Include:
 
@@ -43,7 +43,7 @@ order notes, and order history. It is intentionally excluded from Git.
 - Delete customer data when it is no longer needed, and follow applicable local
   privacy rules.
 
-The SQL Server schema in `database/` stores the same kind of data in a
+The SQL Server schema in `legacy/database/` stores the same kind of data in a
 multi-user deployment. Apply the same access control, backup, and retention
 rules there.
 
@@ -164,7 +164,7 @@ and set it to `0`. `CARDTRACKER_MSSQL_ENCRYPT` defaults to `1`.
   download cannot leave a partial file in place.
 - SQL values are parameterized. The few statically assembled SQL fragments are
   built from fixed tuples; Bandit's `B608` heuristic is explicitly skipped
-  after review, with the rationale recorded in `pyproject.toml`.
+  after review, with the rationale recorded in `legacy/pyproject.toml`.
 - Shop input is trimmed and bounded; e-mail addresses receive basic format
   validation.
 - The local shop schema records a `user_version`; a database created by a
@@ -178,7 +178,7 @@ database and any spreadsheet imports as sensitive input.
 ## Dependency and code checks
 
 Every pull request runs the checks for the parts it touches. The legacy
-desktop workflow runs:
+desktop workflow runs these from `legacy/`:
 
 ```bash
 ruff check .
@@ -197,5 +197,6 @@ component READMEs for the exact commands.
 
 Dependabot checks Python dependencies and GitHub Actions monthly. If you add a
 dependency, pin a lower bound that contains the current security fixes and
-update `pyproject.toml` (the single dev-dependency source). `requirements.txt`
-remains the runtime-only install list for the legacy desktop app.
+update `legacy/pyproject.toml` (the single dev-dependency source).
+`legacy/requirements.txt` remains the runtime-only install list for the legacy
+desktop app.

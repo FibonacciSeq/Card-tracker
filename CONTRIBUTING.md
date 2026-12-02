@@ -11,13 +11,15 @@ truth for the web and mobile clients.
 The legacy desktop app requires Python 3.10–3.14 and Tkinter.
 
 ```bash
-git clone https://github.com/aleksacvele/card-tracker.git
-cd card-tracker
+git clone https://github.com/FibonacciSeq/Card-tracker.git
+cd Card-tracker
 
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
+cd legacy
 pip install -r requirements-dev.txt
+cd ..
 pre-commit install
 ```
 
@@ -25,9 +27,10 @@ Make targets automatically use `.venv/bin/python` when the virtualenv exists,
 so they work even if the shell has not activated it. Activating the virtualenv
 is still recommended for direct `python`, `pytest`, and `tox` commands.
 
-Run the legacy apps:
+Run the legacy apps from `legacy/`:
 
 ```bash
+cd legacy
 python owner_app.py       # add stock first
 python customer_app.py    # browse stock and submit an order
 python main.py            # original combined collection app
@@ -44,11 +47,12 @@ The platform components have separate setup instructions:
 
 ## Legacy desktop app is frozen
 
-The root Tkinter app (`main.py`, `customer_app.py`, `owner_app.py`, `services/`,
-`ui/`, `models/`, and `database/`) is kept as a fallback for the original
-single-shop workflow. It receives critical fixes only. Do not refactor or
-modernize it as part of platform work; new features belong in `backend/`,
-`admin/`, or `mobile/`.
+The legacy Tkinter app (`legacy/main.py`, `legacy/customer_app.py`,
+`legacy/owner_app.py`, `legacy/services/`, `legacy/ui/`, `legacy/models/`, and
+`legacy/database/`) is kept as a fallback for the original single-shop
+workflow. It receives critical fixes only. Do not refactor or modernize it as
+part of platform work; new features belong in `backend/`, `admin/`, or
+`mobile/`.
 
 ## Quality gates
 
@@ -95,9 +99,10 @@ any missing interpreters first (for example,
 `uv python install 3.10 3.11 3.12 3.13`) and run `make test-matrix`; tox skips
 interpreters that are not installed.
 
-The individual legacy commands are:
+The individual legacy commands are run from `legacy/`:
 
 ```bash
+cd legacy
 ruff check .
 ruff format --check .
 mypy .
@@ -106,7 +111,7 @@ bandit -q -c pyproject.toml -r .
 ./scripts/audit_requirements.sh
 ```
 
-Coverage is branch-aware with a 100% minimum for the root Python modules and
+Coverage is branch-aware with a 100% minimum for the legacy desktop modules and
 the backend. Admin and mobile keep their pure logic/API-client coverage at
 100%; screen flows are exercised by Playwright. Add tests for behaviour
 changes, especially order-state transitions, stock reservations, contact
@@ -114,7 +119,8 @@ validation, and database migrations.
 
 ## Code guidelines
 
-- Keep the service layer free of Tkinter imports; UI code lives under `ui/`.
+- Keep the service layer free of Tkinter imports; UI code lives under
+  `legacy/ui/`.
 - Never call Tk widgets or `widget.after` from a worker thread. Use
   `ui.dispatch.TkDispatcher` (it queues work onto the Tk main thread).
 - Keep SQL parameterized. Static SQL fragments assembled from fixed tuples are
@@ -138,7 +144,8 @@ Do not commit:
 - `node_modules/`, `mobile/.expo/`, `mobile/dist/`
 
 These paths are already in `.gitignore`. If you need sample data, use
-`examples/sample_collection.json` or create synthetic fixtures in `tests/`.
+`legacy/examples/sample_collection.json` or create synthetic fixtures in the
+relevant `tests/` directory.
 
 ## Pull requests
 

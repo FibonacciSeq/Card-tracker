@@ -20,18 +20,19 @@ repos:
     rev: v0.17.2
     hooks:
       - id: ruff-check
-        args: [--fix]
-        exclude: ^backend/
+        args: [--fix, --config, legacy/pyproject.toml]
+        files: ^legacy/
       - id: ruff-format
-        exclude: ^backend/
+        args: [--config, legacy/pyproject.toml]
+        files: ^legacy/
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v2.4.0
     hooks:
       - id: mypy
-        args: [--config-file=pyproject.toml]
+        args: [--config-file=legacy/pyproject.toml]
         additional_dependencies: ["Pillow>=10.0.0"]
-        exclude: ^backend/
+        files: ^legacy/
 
   - repo: local
     hooks:
@@ -40,5 +41,5 @@ repos:
         entry: bandit
         language: python
         additional_dependencies: ["bandit>=1.7"]
-        args: [-q, -c, pyproject.toml, -r, .]
+        args: [-q, -c, legacy/pyproject.toml, -r, legacy]
         pass_filenames: false

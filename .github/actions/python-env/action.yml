@@ -18,6 +18,10 @@ inputs:
     description: Install python3-tk for the legacy Tkinter app.
     required: false
     default: "false"
+  working-directory:
+    description: Directory containing the requirements file.
+    required: false
+    default: "."
 
 runs:
   using: composite
@@ -33,4 +37,5 @@ runs:
       run: sudo apt-get update && sudo apt-get install -y python3-tk
     - name: Install dependencies
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       run: pip install -r "${{ inputs.requirements }}"

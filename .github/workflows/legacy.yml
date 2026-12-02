@@ -1,17 +1,31 @@
-name: CI
+name: Legacy desktop
 
 on:
   push:
     branches: ["main"]
+    paths:
+      - "legacy/**"
+      - "Makefile"
+      - ".github/workflows/legacy.yml"
+      - ".github/actions/python-env/**"
   pull_request:
+    paths:
+      - "legacy/**"
+      - "Makefile"
+      - ".github/workflows/legacy.yml"
+      - ".github/actions/python-env/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: legacy-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: legacy
 
 jobs:
   lint:
@@ -22,9 +36,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/python-env
         with:
+          working-directory: legacy
           cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
+            legacy/requirements-dev.txt
+            legacy/pyproject.toml
       - name: ruff check
         run: ruff check --output-format=github .
       - name: ruff format --check
@@ -38,9 +53,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/python-env
         with:
+          working-directory: legacy
           cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
+            legacy/requirements-dev.txt
+            legacy/pyproject.toml
       - name: mypy
         run: mypy .
 
@@ -52,9 +68,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/python-env
         with:
+          working-directory: legacy
           cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
+            legacy/requirements-dev.txt
+            legacy/pyproject.toml
       - name: bandit
         run: bandit -q -c pyproject.toml -r .
       - name: pip-audit
@@ -73,9 +90,10 @@ jobs:
       - uses: ./.github/actions/python-env
         with:
           python-version: ${{ matrix.python-version }}
+          working-directory: legacy
           cache-dependency-path: |
-            requirements-dev.txt
-            pyproject.toml
+            legacy/requirements-dev.txt
+            legacy/pyproject.toml
           install-tk: "true"
       - name: Run tests
         run: pytest --cov --cov-branch --cov-report=term-missing
@@ -99,8 +117,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/python-env
         with:
+          working-directory: legacy
           requirements: requirements.txt
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: legacy/requirements.txt
           install-tk: "true"
       - name: Every module imports
         run: |
