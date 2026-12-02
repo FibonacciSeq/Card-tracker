@@ -586,7 +586,7 @@ public HTTPS domain are configured but not yet validated in production.
 | Admin Vitest logic/API-client coverage | **31 passed, 100% statements/branches/functions/lines** |
 | Admin production source maps | **0** `.map` files in `dist/` |
 | Admin Playwright suite | **9 passed** including owner notifications, unread badge, mark-all-read, card thumbnails, and the archive flows |
-| Generated API snapshot/types | `admin/openapi.json` and the shared `shared/api/schema.d.ts` regenerated; wishlist and cancellation-policy endpoints/schemas present, no manual type edits |
+| Generated API snapshot/types | `contracts/openapi.json` and the generated `contracts/schema.d.ts` regenerated; wishlist and cancellation-policy endpoints/schemas present, no manual type edits |
 | Mobile TypeScript / ESLint | Clean |
 | Mobile Vitest suite | **74 passed**, including cancellation request bodies and reason helpers |
 | Mobile `expo-doctor` | **20/20** |
@@ -659,7 +659,7 @@ Latest stock-archive validation (2026-11-08):
   archive confirmation and archived-view navigation.
 - Mobile TypeScript and ESLint: clean; Vitest **49 passed**, 100%
   statements/branches/functions/lines.
-- `admin/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
   from the running app; no manual API type edits.
 
 Latest archive deletion/retention validation (2026-11-09):
@@ -680,7 +680,7 @@ Latest archive deletion/retention validation (2026-11-09):
   confirmation and the retention field round-trip.
 - Mobile TypeScript and ESLint: clean; Vitest **49 passed**, 100%
   statements/branches/functions/lines.
-- `admin/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
   from the app; no manual API type edits.
 
 Latest staff notification validation (2026-11-13):
@@ -698,7 +698,7 @@ Latest staff notification validation (2026-11-13):
 - Mobile TypeScript and ESLint: clean; Vitest **54 passed**, 100%
   statements/branches/functions/lines.
 - Root Ruff lint/format and mypy: clean.
-- `admin/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
   from the running app; the staff notification endpoints and schemas are
   present with no manual API type edits.
 
@@ -714,7 +714,7 @@ Latest customer password auth validation (2026-11-13):
   (server default `login`) and `ix_otp_email_purpose_created`. Responses expose
   `CustomerOut.has_password`; no new password column was needed because
   `users.password_hash` already existed for staff accounts.
-- `admin/openapi.json` and both generated `schema.d.ts` files were regenerated
+- `contracts/openapi.json` and both generated `schema.d.ts` files were regenerated
   from the running app; the login/signup/reset/change endpoints and the
   `has_password` field are present with no manual API type edits.
 - Alembic head is now `0014_customer_auth_purposes`.
@@ -748,7 +748,7 @@ Latest wishlist and platform-polish validation (2026-11-30):
   payloads, unavailable stock, and rendered notification titles.
 - Backend Ruff lint/format and mypy: clean. Alembic upgrades through
   `0023_wishlist_items` verified on both SQLite and PostgreSQL.
-- `admin/openapi.json` and `shared/api/schema.d.ts` were regenerated from the
+- `contracts/openapi.json` and `contracts/schema.d.ts` were regenerated from the
   FastAPI app; the wishlist endpoints and schemas are present with no manual
   type edits.
 - Admin Vitest: **31 passed, 100% statements/branches/functions/lines**; admin
@@ -789,7 +789,7 @@ Latest cancellation-policy validation (2026-12-02):
 - Ruff lint/format and mypy: clean. Alembic `0024_cancellation_policy` was
   verified with downgrade/upgrade on both SQLite and PostgreSQL; RLS remains
   enabled and forced on all tenant tables that use it.
-- `admin/openapi.json` and `shared/api/schema.d.ts` were regenerated. Admin has
+- `contracts/openapi.json` and `contracts/schema.d.ts` were regenerated. Admin has
   a reason picker, cancellation detail, internal reliability summary, and the
   owner opt-in; TypeScript and lint are clean apart from the two pre-existing
   fast-refresh warnings.

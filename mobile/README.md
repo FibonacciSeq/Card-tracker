@@ -308,7 +308,7 @@ npm run lint          # expo lint
 npm audit --audit-level=high  # dependency advisories
 npm run test:coverage # Vitest + 100% line/branch/function gate
 npm run web           # browser preview
-npm run api:types     # regenerate ../shared/api/schema.d.ts from ../admin/openapi.json
+npm run api:types     # regenerate ../contracts/schema.d.ts from ../contracts/openapi.json
 npm run doctor        # expo-doctor
 ```
 
@@ -318,13 +318,15 @@ Expo dependencies while keeping the public package names and APIs used by the
 Expo CLI.
 
 The API types are generated from the same committed OpenAPI snapshot as the
-admin and live in `../shared/api/schema.d.ts`, so both apps consume one file.
-Regenerate the snapshot in `admin/` first if the backend contract changed, then
+admin and live in `../contracts/schema.d.ts`, so both apps consume one file.
+Regenerate the snapshot from the backend first if the contract changed, then
 run the generator once:
 
 ```bash
-cd admin
-npm run api:dump
+cd backend
+python scripts/dump_openapi.py > ../contracts/openapi.json
+
+cd ../admin
 npm run api:types
 ```
 
