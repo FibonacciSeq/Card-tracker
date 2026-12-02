@@ -33,6 +33,7 @@ from app.constants import (
     RESERVATION_UPDATED,
     RESTOCK_AVAILABLE,
     STAFF_ROLES,
+    WISHLIST_STOCK,
     NotificationStatus,
 )
 from app.security import restock_unsubscribe_token
@@ -260,7 +261,8 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         subject = f"Reservation {ref} confirmed"
         body = (
             f"Good news — your reservation {ref} at {shop} is confirmed.\n"
-            f"Please collect it before {_when(payload.get('expires_at'))}."
+            f"Please collect it before {_when(payload.get('expires_at'))}.\n"
+            f"The shop has seen the order, so cancel it directly with the shop."
         )
         return subject, body
 
@@ -275,6 +277,8 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
     if kind == RESERVATION_CANCELLED:
         subject = f"Reservation {ref} cancelled"
         body = f"Reservation {ref} at {shop} has been cancelled and the cards released."
+        if payload.get("reason"):
+            body += f" Reason: {payload['reason']}."
         return subject, body
 
     if kind == RESERVATION_EXPIRED:
@@ -360,6 +364,18 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
             f"{name} is now in stock at {shop}.\n\n"
             f"Price: {_money(payload.get('price_minor'), payload.get('currency'))}\n"
             f"Open it in the app: {link}\n"
+        )
+        return subject, body
+
+    if kind == WISHLIST_STOCK:
+        name = payload.get("name", "a card")
+        subject = f"Wishlist card in stock at {shop}: {name}"
+        link = app_card_url(tenant, payload)
+        body = (
+            f"{name} from your wishlist is now in stock at {shop}.\n\n"
+            f"Price: {_money(payload.get('price_minor'), payload.get('currency'))}\n"
+            f"Open it in the app: {link}\n\n"
+            f"Manage your wishlist in the app."
         )
         return subject, body
 

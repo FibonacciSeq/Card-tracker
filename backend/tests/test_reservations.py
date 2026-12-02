@@ -15,6 +15,24 @@ def _create(client: TestClient, tenant, payload, headers=None):
     return client.post(f"/v1/shops/{tenant.slug}/reservations", json=payload, headers=headers or {})
 
 
+def _signed_in_customer(db) -> models.User:
+    user = models.User(
+        tenant_id=None,
+        email="marko@example.com",
+        role="customer",
+        is_active=True,
+        email_verified_at=datetime.now(UTC),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _customer_headers(user: models.User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_customer_access_token(user.id)}"}
+
+
 def test_create_reservation_holds_stock(client, tenant, stock, reservation_payload):
     response = _create(client, tenant, reservation_payload)
     assert response.status_code == 201, response.text
@@ -127,6 +145,7 @@ def test_cancel_releases_stock(client, tenant, stock, reservation_payload):
 
     response = client.post(
         f"/v1/reservations/{created['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Reservation-Token": token, "X-Shop-Slug": tenant.slug},
     )
     assert response.status_code == 200, response.text
@@ -140,6 +159,7 @@ def test_cancel_requires_token(client, tenant, stock, reservation_payload):
     created = _create(client, tenant, reservation_payload).json()
     response = client.post(
         f"/v1/reservations/{created['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Shop-Slug": tenant.slug},
     )
     assert response.status_code == 403
@@ -204,3 +224,100 @@ def test_movement_ledger_created(client, tenant, stock, reservation_payload, db)
     assert movement.kind == "RESERVE"
     assert movement.reserved_delta == 2
     assert movement.on_hand_delta == 0
+
+
+def test_guest_can_delete_cancelled_hold(client, tenant, stock, reservation_payload, db):
+    created = _create(client, tenant, reservation_payload).json()
+    headers = {"X-Shop-Slug": tenant.slug, "X-Reservation-Token": created["access_token"]}
+    cancelled = client.post(
+        f"/v1/reservations/{created['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
+        headers=headers,
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    deleted = client.delete(f"/v1/reservations/{created['id']}", headers=headers)
+    assert deleted.status_code == 204, deleted.text
+
+    db.expire_all()
+    row = db.get(models.Reservation, uuid.UUID(created["id"]))
+    assert row is not None
+    assert row.status == "CANCELLED"
+    assert row.customer_deleted_at is not None
+    assert client.get(f"/v1/reservations/{created['id']}", headers=headers).status_code == 404
+    assert (
+        client.get(
+            f"/v1/shops/{tenant.slug}/reservations/{created['public_ref']}",
+            headers={"X-Reservation-Token": created["access_token"]},
+        ).status_code
+        == 404
+    )
+
+    # A repeat delete is harmless: the hold is already hidden from this customer.
+    assert client.delete(f"/v1/reservations/{created['id']}", headers=headers).status_code == 204
+
+
+def test_active_hold_cannot_be_deleted(client, tenant, stock, reservation_payload, db):
+    created = _create(client, tenant, reservation_payload).json()
+    headers = {"X-Shop-Slug": tenant.slug, "X-Reservation-Token": created["access_token"]}
+
+    response = client.delete(f"/v1/reservations/{created['id']}", headers=headers)
+    assert response.status_code == 409
+    assert response.json()["code"] == "invalid_state"
+
+    db.expire_all()
+    row = db.get(models.Reservation, uuid.UUID(created["id"]))
+    assert row is not None
+    assert row.customer_deleted_at is None
+
+
+def test_account_delete_hides_hold_but_keeps_shop_history(client, tenant, stock, reservation_payload, auth, db):
+    created = _create(client, tenant, reservation_payload).json()
+    customer = _signed_in_customer(db)
+    headers = _customer_headers(customer)
+
+    row = db.get(models.Reservation, uuid.UUID(created["id"]))
+    assert row is not None
+    row.customer_id = customer.id
+    db.commit()
+
+    cancelled = client.post(
+        f"/v1/me/reservations/{created['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
+        headers=headers,
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert len(client.get("/v1/me/reservations", headers=headers).json()["items"]) == 1
+
+    deleted = client.delete(f"/v1/me/reservations/{created['id']}", headers=headers)
+    assert deleted.status_code == 204, deleted.text
+    assert client.get("/v1/me/reservations", headers=headers).json()["items"] == []
+    assert client.get(f"/v1/me/reservations/{created['id']}", headers=headers).status_code == 404
+
+    db.expire_all()
+    row = db.get(models.Reservation, uuid.UUID(created["id"]))
+    assert row is not None
+    assert row.customer_deleted_at is not None
+    assert row.customer_id == customer.id
+    assert any(item["id"] == created["id"] for item in client.get("/v1/staff/reservations", headers=auth).json())
+
+
+def test_completed_hold_can_be_deleted(client, tenant, stock, reservation_payload, auth, db):
+    created = _create(client, tenant, reservation_payload).json()
+    completed = client.post(
+        f"/v1/staff/reservations/{created['id']}/complete",
+        json={},
+        headers=auth,
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "COMPLETED"
+
+    headers = {"X-Shop-Slug": tenant.slug, "X-Reservation-Token": created["access_token"]}
+    deleted = client.delete(f"/v1/reservations/{created['id']}", headers=headers)
+    assert deleted.status_code == 204, deleted.text
+
+    db.expire_all()
+    row = db.get(models.Reservation, uuid.UUID(created["id"]))
+    assert row is not None
+    assert row.status == "COMPLETED"
+    assert row.customer_deleted_at is not None

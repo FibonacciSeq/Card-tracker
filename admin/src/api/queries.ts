@@ -2,6 +2,9 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { request } from "./client";
 import type {
   AuditEvent,
+  AuditLogCleanup,
+  CancellationReason,
+  CustomerReliability,
   CompleteIn,
   ConvertIn,
   DeclineIn,
@@ -37,6 +40,7 @@ export const queryKeys = {
     ["stock", query, onlyOnline, stale, archived] as const,
   reservations: (status: string) => ["reservations", status] as const,
   reservation: (id: string) => ["reservation", id] as const,
+  reliability: (id: string) => ["reservation", id, "reliability"] as const,
   settings: ["settings"] as const,
   team: ["team"] as const,
   audit: (action: string) => ["audit", action] as const,
@@ -211,13 +215,38 @@ export function useReservation(id: string | null) {
   });
 }
 
+export function useCustomerReliability(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.reliability(id ?? "none"),
+    enabled: id !== null,
+    queryFn: () => request<CustomerReliability>(`/v1/staff/reservations/${id}/customer-reliability`),
+  });
+}
+
 export function useUpdateReservationStatus() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status, reason }: { id: string; status: StatusUpdate["status"]; reason?: string }) =>
+    mutationFn: ({
+      id,
+      status,
+      reason,
+      reason_code,
+      note,
+    }: {
+      id: string;
+      status: StatusUpdate["status"];
+      reason?: string;
+      reason_code?: CancellationReason;
+      note?: string;
+    }) =>
       request<StaffReservation>(`/v1/staff/reservations/${id}/status`, {
         method: "POST",
-        body: { status, ...(reason ? { reason } : {}) } satisfies StatusUpdate,
+        body: {
+          status,
+          ...(reason ? { reason } : {}),
+          ...(reason_code ? { reason_code } : {}),
+          note: note ?? "",
+        } satisfies StatusUpdate,
       }),
     onSuccess: () => refreshReservations(client),
   });
@@ -248,6 +277,16 @@ export function useUpdateSettings() {
       client.setQueryData(queryKeys.settings, shop);
       client.invalidateQueries({ queryKey: queryKeys.dashboard });
       client.invalidateQueries({ queryKey: ["stock"] });
+    },
+  });
+}
+
+export function useCleanupAuditLog() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<AuditLogCleanup>("/v1/staff/settings/audit-cleanup", { method: "POST" }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["audit"] });
     },
   });
 }

@@ -10,6 +10,8 @@ export type StockItem = Schemas["StockItemOut"];
 export type StockList = Schemas["StockListOut"];
 export type Reservation = Schemas["ReservationOut"];
 export type ReservationCreate = Schemas["ReservationCreate"];
+export type ReservationCancel = Schemas["ReservationCancelIn"];
+export type CancellationReason = ReservationCancel["reason"];
 export type ReservationLine = Schemas["ReservationLineOut"];
 export type RestockAlert = Schemas["RestockAlertOut"];
 export type RestockAlertCreate = Schemas["RestockAlertCreateIn"];
@@ -46,6 +48,8 @@ export type PushTokenCreate = Schemas["PushTokenIn"];
 export type PushTokenList = Schemas["PushTokenListOut"];
 export type FavoriteShopRecord = Schemas["FavoriteShopOut"];
 export type FavoriteShopList = Schemas["FavoriteShopListOut"];
+export type WishlistItem = Schemas["WishlistItemOut"];
+export type WishlistList = Schemas["WishlistListOut"];
 
 export type StockSort = "relevance" | "name" | "price_asc" | "price_desc" | "newest";
 

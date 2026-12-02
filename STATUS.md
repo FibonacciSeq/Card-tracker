@@ -1,12 +1,14 @@
 # Card Tracker platform — status
 
-Last updated: **2026-11-13**
+Last updated: **2026-12-02**
 Latest commit: see `git log -1`
 Working tree: customer password authentication, a forced mobile sign-in gate,
 and email authenticity checks; owner/staff in-app notification inbox,
 account lifecycle/session-safety work,
-offline/cache safety, Scryfall market-based stock pricing, and stock archiving
-are implemented and verified. Customers sign in with email + password; OTP
+offline/cache safety, Scryfall market-based stock pricing, stock archiving,
+customer wishlists with card-level stock alerts, a cancellation policy that
+protects confirmed holds, and recent hold/search/dashboard polish are implemented
+and verified. Customers sign in with email + password; OTP
 codes are reserved for signup verification, password reset, and email change.
 All business-event updates are in-app notifications plus optional push for
 signed-in customers, and owners/staff get a per-user inbox in the admin app.
@@ -166,12 +168,91 @@ frozen and receives critical fixes only.
   Downgrading removes detached reservation lines because the older schema
   cannot represent them.
 
+### Activity log retention — 2026-11-30
+
+- Shop Settings has an **Activity log** field: delete activity entries after a
+  number of days (`0` keeps the full history, maximum 3650). Existing shops
+  start at 90 days.
+- The 60-second expiry worker removes expired `audit_events` for every shop and
+  records an `audit.cleanup` event. Owners can also press **Clear old activity
+  now** in Settings to run the same cleanup immediately; staff receive 403.
+- Cleanup is tenant-scoped. The audit entry created by a cleanup is newer than
+  the cutoff, so the most recent activity always explains what was removed.
+- Migration `0022_audit_log_retention` adds
+  `tenant_settings.audit_log_retention_days` with a validation check.
+
+### Card search matching — 2026-11-30
+
+- Card search now trims input and treats whitespace-separated words as
+  independent terms. All terms must match the card name, set name, or collector
+  number, so mid-word fragments, padded input, and reversed word order work in
+  the admin stock search, the shop directory, and the mobile storefront.
+- `%`, `_`, and `\` in search text are escaped, so they are matched literally
+  instead of acting as SQL `LIKE` wildcards.
+
+### Dashboard sales total — 2026-11-30
+
+- The dashboard now shows a money total beside the sold-today copy count.
+- App sales use the price captured on the reservation line; in-store sales use
+  the current stock price because their stock movements do not store a price.
+- Both totals use the shop's local day boundary and the existing sale movement
+  kinds, so they stay consistent with the copy count.
+
+### Reservation completion — 2026-11-30
+
+- The owner can tick **Not found** for a card in the completion table. Its
+  remaining held copies are released back to stock, while the found copies are
+  sold and the reservation can still complete.
+- The order summary shows completed and cancelled/not-found quantities after
+  the counter step.
+
+### Customer wishlist — 2026-11-30
+
+- Customers can tap the heart on any stock row or card detail to save a card to
+  a new **Wishlist** screen, also available from the home shortcut. The list is
+  device-local first, so guests can build it without an account.
+- When a signed-in customer saves, removes, or restores the wishlist, the card
+  IDs sync to `GET|POST /v1/me/wishlist` and
+  `DELETE /v1/me/wishlist/{card_id}`. Local guest entries are pushed to the
+  account on sign-in; the account copy restores the list on another device.
+- A card is wishlisted once across all shops, not per shop/variant. When any
+  online, non-archived stock row for that card gains available quantity, the
+  stock-arrival service queues one `WISHLIST_STOCK` in-app + push notice per
+  customer and stock row, with shop, card, variant, price, and a card deep link.
+- Wishlist rows are customer/card scoped. Migration `0023_wishlist_items` adds
+  the table, indexes, unique `(user_id, card_id)` constraint, and Postgres RLS
+  for the owning customer plus the trusted wishlist worker context.
+- The wishlist screen explains whether in-stock alerts are on, links to account
+  notification settings, and opens a card search across shops when a saved card
+  is tapped. Guests keep the list on the device but receive no remote notice
+  until they sign in.
+
+### Cancellation policy — 2026-12-01
+
+- A customer or guest can cancel only while the hold is `REQUESTED`. Once a
+  shop confirms it, cancellation moves to the shop; the customer sees a message
+  to contact the shop instead of a cancel button.
+- The shop owner may opt into `allow_customer_cancel_after_confirm` in settings
+  (default off), which lets customers cancel `CONFIRMED` or `READY` holds too.
+- Every customer/guest cancellation requires a reason code; `OTHER` also
+  requires a short note. Staff cancellations choose the same reason from the
+  reservation detail. Reasons and notes are stored on the reservation and
+  included in cancellation notices.
+- Staff see an internal, shop-scoped reliability summary for the last 30 days:
+  counts plus `NEW`, `RELIABLE`, `SOME_CANCELLATIONS`, or
+  `FREQUENT_CANCELLATIONS`. It is derived from reservation history, never shown
+  to customers, and never counts expiries before confirmation or staff
+  cancellations against the customer.
+- Migration `0024_cancellation_policy` adds cancellation metadata, confirmation
+  timestamps, the tenant-customer index, and the settings flag.
+
 ### Step 3 — staff, audit, and rate limits
 
 - Owner staff management: add, promote/demote, deactivate, reset password;
   last-active-owner and self-deactivation guards.
-- Append-only audit trail for stock, imports, reservations, settings, team,
-  and special-order actions, exposed with action filters in the admin.
+- Append-only audit trail between retention cleanups for stock, imports,
+  reservations, settings, team, and special-order actions, exposed with action
+  filters in the admin.
 - In-process sliding-window rate limits on staff login, reservation creation,
   restock subscriptions, and special-order creation.
 - Migration `0002_audit_and_user_status`.
@@ -270,7 +351,7 @@ Pages:
 | Route | Purpose |
 | --- | --- |
 | `/login` | Shop slug + email + password |
-| `/` | Dashboard: pending holds, active holds, special orders, sold today, low/stale stock |
+| `/` | Dashboard: pending holds, active holds, special orders, sold today (copies and money total), low/stale stock |
 | `/stock` | Search, counts, price/visibility, adjustments, in-store sales, CSV import/export, archive-all, archived-view restore/delete, retention-aware archived view, waiting-demand badge |
 | `/reservations` | Status queue, confirm/ready/cancel, partial completion; auto-refreshes every 20 s |
 | `/requests` | Special orders: quote, decline, convert to reservation |
@@ -322,12 +403,12 @@ email + password sign-in:
   worker delivers signup, reset, and email-change codes through the existing
   outbox. `CustomerOut.has_password` tells the app whether a password is set
   without exposing the hash.
-- `/v1/me` profile, reservations, card requests, restock alerts, notification
-  delivery rows, and push devices, including account-side cancel, quote accept,
-  and alert deletion. The delivery log returns rendered titles only, and the
-  push-device list exposes diagnostics without the raw token. Signing in claims
-  unowned guest rows with the same email across shops; rows owned by another
-  customer are never reassigned.
+- `/v1/me` profile, reservations, card requests, restock alerts, wishlist,
+  notification delivery rows, and push devices, including account-side cancel,
+  quote accept, and alert deletion. The delivery log returns rendered titles
+  only, and the push-device list exposes diagnostics without the raw token.
+  Signing in claims unowned guest rows with the same email across shops; rows
+  owned by another customer are never reassigned.
 - Account access tokens are short-lived and paired with a rotated refresh token.
   The app persists both in secure device storage and rehydrates the session on
   cold launch. Logout sends the current device's refresh token so only that
@@ -359,8 +440,8 @@ email + password sign-in:
   cursor-based load-more. It links back to Account for preference changes.
 - Mobile checks: TypeScript, ESLint, Vitest logic coverage, `expo-doctor`,
   production web export, and a local browser smoke test that confirms the forced
-  sign-in gate, the sign-in screen, protected-route redirects, and the locale
-  toggle, plus authenticated QR/manual entry, card detail, add-to-hold, restock
+  sign-in gate, the sign-in screen, and protected-route redirects, plus
+  authenticated QR/manual entry, card detail, add-to-hold, restock
   subscribe/unsubscribe, special-order create, staff quote, and quote accept.
   Password signup/login/reset, account/OTP/claim behavior, and session safety
   are covered by backend SQLite and PostgreSQL tests.
@@ -490,29 +571,31 @@ public HTTPS domain are configured but not yet validated in production.
 | Check | Result |
 | --- | --- |
 | Root Python suite (`pytest --cov --cov-branch`) | **351 passed, 100% line/branch** |
-| Backend SQLite suite | **411 passed, 13 PostgreSQL tests skipped, 100% line/branch** |
-| Backend with PostgreSQL test URLs | **424 passed, 100% line/branch** |
-| Backend PostgreSQL-only suite (RLS, customer claiming, notifications, locking) | **13 passed** |
+| Backend SQLite suite | **484 passed, 14 PostgreSQL tests skipped, 100% line/branch** |
+| Backend with PostgreSQL test URLs | **498 passed, 100% line/branch** |
+| Backend PostgreSQL-only suite (RLS, customer claiming, notifications, locking, wishlist) | **14 passed** with both test URLs set; otherwise skipped locally |
 | Backend customer password tests | `tests/test_customer_passwords.py`: signup, login, reset, change, purpose isolation, rate limits, and session revocation |
 | Backend email validation tests | `tests/test_email_validation.py`: normalization, MX checks, disposable providers, resolver outages, production/dev exemptions, caching, API 422s, and demo-seed rejection |
 | Backend staff notification tests | `tests/test_staff_notifications.py`: inbox listing/pagination, unread counts, read/read-all, tenant isolation, inactive staff, and every event render/enqueue path |
-| Backend account/session tests | `tests/test_customer_accounts.py`: **22 passed**, including per-device logout |
-| Backend Ruff lint / changed-file formatting / mypy | Clean |
+| Backend account/session tests | `tests/test_customer_accounts.py`: **27 passed**, including per-device logout |
+| Backend wishlist tests | `tests/test_wishlist.py`: idempotent add/list/remove, account-only sync, stock-arrival dedupe, push payloads, and notification rendering |
+| Backend cancellation policy tests | `tests/test_cancellation_policy.py`: reason validation/status gate, owner opt-in, staff reason/timestamps, reliability labels/counts, and staff-only endpoint |
+| Backend Ruff lint / formatting / mypy | Clean |
 | Alembic `0008_customer_notifications` downgrade → upgrade | Verified on SQLite and PostgreSQL; notification customer RLS policy and push diagnostics recreated; `alembic_version` widened to 64 chars |
 | Admin ESLint / TypeScript / production build | Clean |
-| Admin Vitest logic/API-client coverage | **23 passed, 100% statements/branches/functions/lines** |
+| Admin Vitest logic/API-client coverage | **31 passed, 100% statements/branches/functions/lines** |
 | Admin production source maps | **0** `.map` files in `dist/` |
 | Admin Playwright suite | **9 passed** including owner notifications, unread badge, mark-all-read, card thumbnails, and the archive flows |
-| Generated API snapshot/types | `admin/openapi.json` and the shared `shared/api/schema.d.ts` regenerated; archive delete/retention endpoints and fields present, no manual type edits |
+| Generated API snapshot/types | `admin/openapi.json` and the shared `shared/api/schema.d.ts` regenerated; wishlist and cancellation-policy endpoints/schemas present, no manual type edits |
 | Mobile TypeScript / ESLint | Clean |
-| Mobile Vitest `src/lib/**` coverage | **54 passed, 100% statements/branches/functions/lines** |
+| Mobile Vitest suite | **73 passed**, including cancellation request bodies and reason helpers |
 | Mobile `expo-doctor` | **20/20** |
 | Mobile production web export | Passed |
-| Mobile browser smoke test (local API) | **2 passed**: forced sign-in + locale toggle, and protected-route redirect |
+| Mobile browser smoke test (local API) | **2 passed**: forced sign-in, and protected-route redirect |
 | Mobile deep-link parser cases | Passed: custom scheme, https, Expo Go, path, slug, bad UUID, traversal, foreign scheme |
 | SQL Server Docker schema/E2E | Wired in CI/Makefile; 21/21 assertions pass locally; skips cleanly without Docker |
-| Alembic downgrade base → upgrade head | Verified on PostgreSQL |
-| RLS enabled + forced | All 10 tenant tables, plus customer-scoped `push_tokens`, `customer_audit_events`, and customer-readable `notifications` |
+| Alembic downgrade base → upgrade head | Verified on PostgreSQL and SQLite, including `0024_cancellation_policy` |
+| RLS enabled + forced | All 10 tenant tables, plus customer-scoped `push_tokens`, `customer_audit_events`, `wishlist_items`, and customer-readable `notifications` |
 
 Latest stock-import validation (2026-11-07):
 
@@ -637,7 +720,7 @@ Latest customer password auth validation (2026-11-13):
 - Alembic head is now `0014_customer_auth_purposes`.
 - Mobile TypeScript, ESLint, and production web export: clean. Vitest:
   **54 passed, 100% statements/branches/functions/lines**. Playwright:
-  **2 passed** (forced sign-in + locale toggle, and protected-route redirect).
+  **2 passed** (forced sign-in, and protected-route redirect).
 - Backend Ruff lint/format and mypy on changed code: clean; two pre-existing
   mypy errors remain in `tests/test_scryfall_refresh.py` and `api/staff.py`.
 
@@ -654,6 +737,69 @@ Latest email authenticity validation (2026-11-13):
 - Ruff lint/format and mypy on the changed backend files: clean.
 - No mobile code change was needed; the API client already displays the 422
   detail in the sign-in, create-account, reset, and email-change error text.
+
+Latest wishlist and platform-polish validation (2026-11-30):
+
+- Backend SQLite suite: **478 passed, 14 PostgreSQL-only skipped**, 100% line
+  and branch coverage. With the local PostgreSQL test URLs exported the full
+  suite is **492 passed**, 100% line and branch, and the PostgreSQL-only set is
+  **14 passed**. The new `tests/test_wishlist.py` covers idempotent
+  add/list/remove, account-only sync, stock-arrival dedupe per stock row, push
+  payloads, unavailable stock, and rendered notification titles.
+- Backend Ruff lint/format and mypy: clean. Alembic upgrades through
+  `0023_wishlist_items` verified on both SQLite and PostgreSQL.
+- `admin/openapi.json` and `shared/api/schema.d.ts` were regenerated from the
+  FastAPI app; the wishlist endpoints and schemas are present with no manual
+  type edits.
+- Admin Vitest: **31 passed, 100% statements/branches/functions/lines**; admin
+  TypeScript, lint, and production build are clean (two pre-existing fast-refresh
+  warnings remain in `src/state/locale.tsx` and `src/state/preferences.tsx`).
+  Admin Playwright: **9 passed**.
+- Mobile Vitest: **68 passed, 100% statements/branches/functions/lines**; mobile
+  TypeScript and ESLint are clean, `expo-doctor` is **20/20**, and the production
+  web export passes. Playwright browser smoke: **2 passed** for the forced
+  sign-in gate and protected-route redirect. The new wishlist state, screen,
+  row, stock heart, card-detail action, home shortcut, and account copy are
+  wired into the existing Expo Router/query structure.
+- The wishlist is local-first on the device; signed-in saves/removals sync to the
+  account, and guest entries are pushed to the account on sign-in. Guests keep
+  the list but receive no remote stock notice.
+- Existing earlier work in the same dirty tree was rechecked in the full suite:
+  customer hold deletion, activity-log retention, partial-string card search,
+  sold-today money total, reservation not-found completion, and favorite-shop
+  notification UX.
+
+Latest cancellation-policy validation (2026-12-02):
+
+- Customers may cancel only while a hold is `REQUESTED`; once the shop confirms
+  or marks it ready the server rejects the request and directs the customer to
+  the shop. The owner can opt in to after-confirmation cancellation with
+  `allow_customer_cancel_after_confirm` (default off), and the flag is returned
+  by `StaffShopOut` so the admin Settings form reads the persisted value.
+- Customer and guest cancellations require a reason from the fixed enum, with a
+  short note when `OTHER` is chosen; staff cancellations record the same reason
+  and timestamps. Reliability is a staff-only 30-day summary, never a customer
+  rating, and excludes pre-confirmation expiries and staff cancellations.
+- Backend SQLite suite: **484 passed, 14 PostgreSQL-only skipped**, 100% line
+  and branch coverage. With the local PostgreSQL test URLs exported the full
+  suite is **498 passed**, 100% line and branch, and the PostgreSQL-only set is
+  **14 passed**. `tests/test_cancellation_policy.py` covers reason validation,
+  the pre-confirmation gate, the owner opt-in, staff reason/timestamps,
+  reliability labels/counts, and the staff-only endpoint.
+- Ruff lint/format and mypy: clean. Alembic `0024_cancellation_policy` was
+  verified with downgrade/upgrade on both SQLite and PostgreSQL; RLS remains
+  enabled and forced on all tenant tables that use it.
+- `admin/openapi.json` and `shared/api/schema.d.ts` were regenerated. Admin has
+  a reason picker, cancellation detail, internal reliability summary, and the
+  owner opt-in; TypeScript and lint are clean apart from the two pre-existing
+  fast-refresh warnings.
+- Mobile has `can_cancel`-driven actions, a six-option reason sheet with a note
+  for `OTHER`, and updated hold/cart copy. TypeScript and ESLint are clean;
+  Vitest is **73 passed**.
+- Final full sweep on 2026-12-02: backend SQLite suite exit 0, admin production
+  build plus Playwright **9 passed**, mobile TypeScript/ESLint/Vitest
+  (**73 passed**)/web export/`expo-doctor` (**20/20**), and root suite
+  **351 passed**.
 
 The Python coverage floors are 100% line and branch for both the root and
 backend suites. Admin and mobile keep their explicitly included logic/API
@@ -698,9 +844,9 @@ npm run doctor
 PostgreSQL verification uses `backend/scripts/local_postgres.sh`; export the
 admin and non-owner app URLs as described in `backend/README.md`, or use
 `./scripts/test_backend_postgres.sh`, which starts the portable server and
-applies the URLs. Without those variables the SQLite run reports 13
+applies the URLs. Without those variables the SQLite run reports 14
 PostgreSQL-test skips; with the local server and both URLs exported it reports
-278 passed. CI supplies a real non-owner role.
+498 passed, including 14 PostgreSQL-only tests. CI supplies a real non-owner role.
 
 CI runs four workflows: legacy (`ci.yml`), backend (`backend.yml`), admin
 (`admin.yml`), and mobile (`mobile.yml`). The legacy workflow now includes the
@@ -932,7 +1078,14 @@ Implementation and QA task list (in order):
 - Favorite-shop stock notices are account-backed delivery subscriptions synced
   from the device-local hearts when the customer signs in. Each stock row
   triggers one in-app + push notice per follower with a card deep link; guests
-  keep their visible favorites locally but receive no remote notification.
+  keep their visible favorites locally but receive no remote notification. The
+  favorites screen now states whether new-stock alerts are on, shows a bell on
+  each followed shop, and links to account notification settings.
+- Wishlists are card-level, not shop- or variant-specific. The saved list is
+  device-local first and syncs to the account when signed in; guests can save
+  cards but receive no stock-arrival notice until they sign in. Notifications
+  are deduped per stock row, so a restock under the same row does not repeat,
+  while a new row for the card can notify again.
 - OTP and guest-create rate limiting is in-process, so it assumes a single API
   worker; the per-email challenge cooldown is also database-backed.
 - The PostgreSQL-only tests skip locally unless the two test URLs are set;

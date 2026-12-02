@@ -412,7 +412,7 @@ export default function AccountScreen() {
             <Text style={styles.pushTitle}>{t("Notification delivery")}</Text>
           </View>
           <Text style={styles.pushBody}>
-            {t("See which hold, request, and restock updates were sent, skipped, or failed, and check whether this account still has an active push device.")}
+            {t("See which hold, request, restock, favorite-shop, and wishlist updates were sent, skipped, or failed, and check whether this account still has an active push device.")}
           </Text>
           <PrimaryButton
             label={t("View notification log")}
@@ -585,7 +585,7 @@ type Translate = ReturnType<typeof useLocale>["t"];
 
 function pushMessage(status: PushStatus, t: Translate): string {
   if (status === "enabled") {
-    return t("This device gets a notification when a hold is ready, a special order is quoted, or a card is back in stock.");
+    return t("This device gets a notification when a hold is ready, a special order is quoted, a favorite shop adds new stock, or a wishlist card returns.");
   }
   if (status === "denied") {
     return t("Notifications are blocked for Card Tracker. Allow them in your device settings, then try again.");
@@ -595,7 +595,7 @@ function pushMessage(status: PushStatus, t: Translate): string {
   }
   if (status === "enabling") return t("Requesting notification permission…");
   if (status === "error") return t("Notifications could not be enabled. Check your connection and try again.");
-  return t("Get a notification when a hold is ready, a special order is quoted, or a card is back in stock.");
+  return t("Get a notification when a hold is ready, a special order is quoted, a favorite shop adds new stock, or a wishlist card returns.");
 }
 
 function totalClaimed(claimed: ClaimedCounts): number {

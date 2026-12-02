@@ -15,6 +15,7 @@ import { PushProvider } from "../state/push";
 import { ReservationsProvider } from "../state/reservations";
 import { RestockAlertsProvider } from "../state/restockAlerts";
 import { SpecialOrdersProvider } from "../state/specialOrders";
+import { WishlistProvider } from "../state/wishlist";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,14 +43,16 @@ export default function RootLayout() {
               <PushProvider>
                 <CartProvider>
                   <FavoritesProvider>
-                    <ReservationsProvider>
-                      <RestockAlertsProvider>
-                        <SpecialOrdersProvider>
-                          <ThemedStatusBar />
-                          <RootNavigator />
-                        </SpecialOrdersProvider>
-                      </RestockAlertsProvider>
-                    </ReservationsProvider>
+                    <WishlistProvider>
+                      <ReservationsProvider>
+                        <RestockAlertsProvider>
+                          <SpecialOrdersProvider>
+                            <ThemedStatusBar />
+                            <RootNavigator />
+                          </SpecialOrdersProvider>
+                        </RestockAlertsProvider>
+                      </ReservationsProvider>
+                    </WishlistProvider>
                   </FavoritesProvider>
                 </CartProvider>
               </PushProvider>
@@ -99,6 +102,7 @@ function RootNavigator() {
       <Stack.Protected guard={canEnter} redirectTo={loginRedirect}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="favorites" options={{ title: t("Favorites") }} />
+        <Stack.Screen name="wishlist" options={{ title: t("Wishlist") }} />
         <Stack.Screen name="account" options={{ title: t("Your account") }} />
         <Stack.Screen name="scan" options={{ title: t("Scan a code"), presentation: "modal" }} />
         <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />

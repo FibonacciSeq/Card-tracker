@@ -14,6 +14,8 @@ type StockCardProps = {
   onIncrease: () => void;
   onDecrease: () => void;
   onPress?: () => void;
+  wishlisted?: boolean;
+  onToggleWishlist?: () => void;
 };
 
 export function StockCard({
@@ -23,6 +25,8 @@ export function StockCard({
   onIncrease,
   onDecrease,
   onPress,
+  wishlisted = false,
+  onToggleWishlist,
 }: StockCardProps) {
   const { t, locale } = useLocale();
   const soldOut = item.available <= 0;
@@ -48,6 +52,25 @@ export function StockCard({
         <Text numberOfLines={2} style={styles.name}>
           {item.card.name}
         </Text>
+        {onToggleWishlist ? (
+          <Pressable
+            accessibilityLabel={
+              wishlisted
+                ? t("Remove {name} from wishlist", { name: item.card.name })
+                : t("Add {name} to wishlist", { name: item.card.name })
+            }
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={onToggleWishlist}
+            style={({ pressed }) => [styles.wishlistButton, pressed && styles.pressed]}
+          >
+            <Ionicons
+              name={wishlisted ? "heart" : "heart-outline"}
+              size={17}
+              color={colors.primary}
+            />
+          </Pressable>
+        ) : null}
         <Text style={styles.price}>{formatMoney(item.price, locale)}</Text>
       </View>
       <Text style={styles.setLine}>
@@ -172,6 +195,14 @@ const styles = StyleSheet.create({
     fontSize: type.body,
     fontWeight: "800",
     lineHeight: 20,
+  },
+  wishlistButton: {
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primarySoft,
   },
   price: {
     color: colors.ink,

@@ -79,7 +79,7 @@ export default function NotificationsScreen() {
       <View style={styles.screen}>
         <EmptyState
           actionLabel={t("Sign in")}
-          body={t("Sign in with your email to see delivery status for holds, requests, and restock alerts.")}
+          body={t("Sign in with your email to see delivery status for holds, requests, restock alerts, favorite-shop stock updates, and wishlist cards.")}
           icon="log-in-outline"
           onAction={() => router.replace("/account")}
           title={t("Sign in to view notifications")}
@@ -146,7 +146,7 @@ export default function NotificationsScreen() {
             <Text style={styles.itemError}>{t("Could not load push-device status.")}</Text>
           ) : devices.length === 0 ? (
             <Text style={styles.body}>
-              {t("This account has no registered push devices. Enable push on the Account screen to receive hold and request updates on this device.")}
+              {t("This account has no registered push devices. Enable push on the Account screen to receive hold, request, favorite-shop, and wishlist updates on this device.")}
             </Text>
           ) : (
             <View style={styles.deviceList}>
@@ -209,7 +209,7 @@ export default function NotificationsScreen() {
 
         {items.length === 0 ? (
           <EmptyState
-            body={t("When a hold is ready, a special order is quoted, or a restock alert is sent, its delivery status will appear here.")}
+            body={t("When a hold is ready, a special order is quoted, a restock alert is sent, or a favorite shop adds stock, its delivery status will appear here.")}
             icon="notifications-outline"
             title={t("No notification activity yet")}
           />

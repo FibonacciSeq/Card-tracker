@@ -24,6 +24,7 @@ from app.security import hash_guest_token, restock_unsubscribe_token, verify_res
 from app.services import card_requests as card_request_service
 from app.services import ratelimit
 from app.services import reservations as reservation_service
+from app.services.search import card_search_predicate
 
 router = APIRouter(prefix="/v1", tags=["public"])
 
@@ -82,12 +83,15 @@ def _product_stats(
     The public session has no tenant claim, so enter each tenant explicitly;
     otherwise Postgres RLS hides every stock row from the directory search.
     """
-    needle = f"%{product.lower()}%"
+    predicate = card_search_predicate(
+        product,
+        (models.Card.name, models.Card.set_name, models.Card.collector_number),
+    )
     available_quantity = models.Stock.quantity - models.Stock.reserved
     stats: dict[uuid.UUID, _ProductStats] = {}
     for tenant_id in tenant_ids:
         set_tenant_context(db, tenant_id)
-        rows = db.execute(
+        stmt = (
             select(
                 func.count(models.Stock.id),
                 func.sum(available_quantity),
@@ -100,13 +104,11 @@ def _product_stats(
                 models.Stock.archived_at.is_(None),
                 models.Stock.is_online.is_(True),
                 models.Stock.quantity > 0,
-                or_(
-                    func.lower(models.Card.name).like(needle),
-                    func.lower(models.Card.set_name).like(needle),
-                    func.lower(models.Card.collector_number).like(needle),
-                ),
             )
-        ).all()
+        )
+        if predicate is not None:
+            stmt = stmt.where(predicate)
+        rows = db.execute(stmt).all()
         for variant_count, available, available_price, overall_price in rows:
             if not variant_count or overall_price is None:
                 continue
@@ -216,15 +218,12 @@ def list_stock(
         )
     )
 
-    if query:
-        needle = f"%{query.lower()}%"
-        stmt = stmt.where(
-            or_(
-                func.lower(models.Card.name).like(needle),
-                func.lower(models.Card.set_name).like(needle),
-                func.lower(models.Card.collector_number).like(needle),
-            )
-        )
+    predicate = card_search_predicate(
+        query,
+        (models.Card.name, models.Card.set_name, models.Card.collector_number),
+    )
+    if predicate is not None:
+        stmt = stmt.where(predicate)
     if set_code:
         stmt = stmt.where(func.lower(models.Card.set_code) == set_code.lower())
     if rarity:
@@ -390,13 +389,16 @@ def _reservation_or_403(
     tenant: models.Tenant,
     reservation_id: uuid.UUID,
     token: str | None,
+    *,
+    include_deleted: bool = False,
 ) -> models.Reservation:
-    reservation = db.scalar(
-        select(models.Reservation).where(
-            models.Reservation.id == reservation_id,
-            models.Reservation.tenant_id == tenant.id,
-        )
+    stmt = select(models.Reservation).where(
+        models.Reservation.id == reservation_id,
+        models.Reservation.tenant_id == tenant.id,
     )
+    if not include_deleted:
+        stmt = stmt.where(models.Reservation.customer_deleted_at.is_(None))
+    reservation = db.scalar(stmt)
     if reservation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
     if not token or reservation.access_token_hash != hash_guest_token(token):
@@ -419,14 +421,34 @@ def get_reservation(
 @router.post("/reservations/{reservation_id}/cancel", response_model=schemas.ReservationOut)
 def cancel_reservation(
     reservation_id: uuid.UUID,
+    payload: schemas.ReservationCancelIn,
     shop_slug: str = Header(alias="X-Shop-Slug"),
     token: str | None = Header(default=None, alias="X-Reservation-Token"),
     db: Session = Depends(get_db),
 ):
     tenant = get_tenant_by_slug(shop_slug, db)
     reservation = _reservation_or_403(db, tenant, reservation_id, token)
-    reservation = reservation_service.cancel_reservation(db, reservation, reason="cancelled by customer", actor_id=None)
+    reservation = reservation_service.cancel_reservation(
+        db,
+        reservation,
+        actor_id=None,
+        reason_code=payload.reason,
+        note=payload.note,
+    )
     return serializers.reservation_out(reservation, tenant)
+
+
+@router.delete("/reservations/{reservation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_reservation(
+    reservation_id: uuid.UUID,
+    shop_slug: str = Header(alias="X-Shop-Slug"),
+    token: str | None = Header(default=None, alias="X-Reservation-Token"),
+    db: Session = Depends(get_db),
+):
+    tenant = get_tenant_by_slug(shop_slug, db)
+    reservation = _reservation_or_403(db, tenant, reservation_id, token, include_deleted=True)
+    reservation_service.delete_for_customer(db, reservation)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/shops/{slug}/reservations/{public_ref}", response_model=schemas.ReservationOut)
@@ -441,6 +463,7 @@ def get_reservation_by_ref(
         select(models.Reservation).where(
             models.Reservation.tenant_id == tenant.id,
             models.Reservation.public_ref == public_ref.upper(),
+            models.Reservation.customer_deleted_at.is_(None),
         )
     )
     if reservation is None:

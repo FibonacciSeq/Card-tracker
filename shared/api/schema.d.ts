@@ -117,7 +117,8 @@ export interface paths {
         get: operations["get_reservation_v1_reservations__reservation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Reservation */
+        delete: operations["delete_reservation_v1_reservations__reservation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -607,6 +608,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List My Wishlist */
+        get: operations["list_my_wishlist_v1_me_wishlist_get"];
+        put?: never;
+        /** Add To Wishlist */
+        post: operations["add_to_wishlist_v1_me_wishlist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/wishlist/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove From Wishlist */
+        delete: operations["remove_from_wishlist_v1_me_wishlist__card_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/notifications": {
         parameters: {
             query?: never;
@@ -652,7 +688,8 @@ export interface paths {
         get: operations["get_my_reservation_v1_me_reservations__reservation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete My Reservation */
+        delete: operations["delete_my_reservation_v1_me_reservations__reservation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1184,6 +1221,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staff/reservations/{reservation_id}/customer-reliability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Customer Reliability */
+        get: operations["get_customer_reliability_v1_staff_reservations__reservation_id__customer_reliability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/reservations/{reservation_id}/status": {
         parameters: {
             query?: never;
@@ -1321,6 +1375,26 @@ export interface paths {
         patch: operations["update_settings_v1_staff_settings_patch"];
         trace?: never;
     };
+    "/v1/staff/settings/audit-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cleanup Audit Log
+         * @description Delete activity rows older than the saved retention period.
+         */
+        post: operations["cleanup_audit_log_v1_staff_settings_audit_cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/settings/scryfall-refresh": {
         parameters: {
             query?: never;
@@ -1404,6 +1478,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * AuditLogCleanupOut
+         * @description Result of an owner-triggered activity-log cleanup.
+         */
+        AuditLogCleanupOut: {
+            /** Deleted */
+            deleted: number;
+            /** Retention Days */
+            retention_days: number;
         };
         /** Body_import_stock_csv_v1_staff_stock_import_post */
         Body_import_stock_csv_v1_staff_stock_import_post: {
@@ -1692,6 +1776,31 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /**
+         * CustomerReliabilityOut
+         * @description Staff-only reliability summary. Never returned to customers.
+         */
+        CustomerReliabilityOut: {
+            /**
+             * Window Days
+             * @default 30
+             */
+            window_days: number;
+            /** Total */
+            total: number;
+            /** Completed */
+            completed: number;
+            /** Customer Cancelled */
+            customer_cancelled: number;
+            /** Confirmed Then Expired */
+            confirmed_then_expired: number;
+            /** Staff Cancelled */
+            staff_cancelled: number;
+            /** Expired Before Confirm */
+            expired_before_confirm: number;
+            /** Label */
+            label: string;
+        };
         /** CustomerTokenOut */
         CustomerTokenOut: {
             /** Access Token */
@@ -1725,6 +1834,8 @@ export interface components {
             open_requests: number;
             /** Today Sales Minor */
             today_sales_minor: number;
+            /** Today Sales Total Minor */
+            today_sales_total_minor: number;
             /** Currency */
             currency: string;
             /** Low Stock */
@@ -2142,6 +2253,19 @@ export interface components {
              */
             vendor_note: string;
         };
+        /** ReservationCancelIn */
+        ReservationCancelIn: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "CHANGED_MIND" | "FOUND_ELSEWHERE" | "CANNOT_PICK_UP" | "WRONG_ITEM" | "DUPLICATE" | "OTHER";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** ReservationCreate */
         ReservationCreate: {
             customer: components["schemas"]["CustomerIn"];
@@ -2228,6 +2352,21 @@ export interface components {
             lines: components["schemas"]["ReservationLineOut"][];
             /** Access Token */
             access_token?: string | null;
+            /**
+             * Can Cancel
+             * @default true
+             */
+            can_cancel: boolean;
+            /** Cancel Source */
+            cancel_source?: ("CUSTOMER" | "STAFF" | "SYSTEM") | null;
+            /** Cancel Reason Code */
+            cancel_reason_code?: ("CHANGED_MIND" | "FOUND_ELSEWHERE" | "CANNOT_PICK_UP" | "WRONG_ITEM" | "DUPLICATE" | "OTHER") | null;
+            /** Cancel Note */
+            cancel_note?: string | null;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /** Ready At */
+            ready_at?: string | null;
         };
         /** ReservationSummaryOut */
         ReservationSummaryOut: {
@@ -2388,6 +2527,10 @@ export interface components {
             scryfall_rounding_increment?: number | null;
             /** Archive Retention Days */
             archive_retention_days?: number | null;
+            /** Audit Log Retention Days */
+            audit_log_retention_days?: number | null;
+            /** Allow Customer Cancel After Confirm */
+            allow_customer_cancel_after_confirm?: boolean | null;
         };
         /** ShopOut */
         ShopOut: {
@@ -2689,6 +2832,21 @@ export interface components {
             /** Access Token */
             access_token?: string | null;
             /**
+             * Can Cancel
+             * @default true
+             */
+            can_cancel: boolean;
+            /** Cancel Source */
+            cancel_source?: ("CUSTOMER" | "STAFF" | "SYSTEM") | null;
+            /** Cancel Reason Code */
+            cancel_reason_code?: ("CHANGED_MIND" | "FOUND_ELSEWHERE" | "CANNOT_PICK_UP" | "WRONG_ITEM" | "DUPLICATE" | "OTHER") | null;
+            /** Cancel Note */
+            cancel_note?: string | null;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /** Ready At */
+            ready_at?: string | null;
+            /**
              * Customer Email
              * Format: email
              */
@@ -2787,6 +2945,16 @@ export interface components {
              * @default 0
              */
             archive_retention_days: number;
+            /**
+             * Audit Log Retention Days
+             * @default 90
+             */
+            audit_log_retention_days: number;
+            /**
+             * Allow Customer Cancel After Confirm
+             * @default false
+             */
+            allow_customer_cancel_after_confirm: boolean;
         };
         /** StaffStockListOut */
         StaffStockListOut: {
@@ -2893,6 +3061,13 @@ export interface components {
             status: "CONFIRMED" | "READY" | "CANCELLED";
             /** Reason */
             reason?: string | null;
+            /** Reason Code */
+            reason_code?: ("CHANGED_MIND" | "FOUND_ELSEWHERE" | "CANNOT_PICK_UP" | "WRONG_ITEM" | "DUPLICATE" | "OTHER") | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** StockAdjustIn */
         StockAdjustIn: {
@@ -3096,6 +3271,41 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WishlistAddIn */
+        WishlistAddIn: {
+            /** Card Ids */
+            card_ids?: string[];
+        };
+        /** WishlistItemOut */
+        WishlistItemOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /** Name */
+            name: string;
+            /** Set Code */
+            set_code: string;
+            /** Set Name */
+            set_name: string;
+            /** Collector Number */
+            collector_number: string;
+            /** Rarity */
+            rarity: string;
+            /** Image Small */
+            image_small?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** WishlistListOut */
+        WishlistListOut: {
+            /** Items */
+            items: components["schemas"]["WishlistItemOut"][];
         };
     };
     responses: never;
@@ -3352,7 +3562,7 @@ export interface operations {
             };
         };
     };
-    cancel_reservation_v1_reservations__reservation_id__cancel_post: {
+    delete_reservation_v1_reservations__reservation_id__delete: {
         parameters: {
             query?: never;
             header: {
@@ -3365,6 +3575,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_reservation_v1_reservations__reservation_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Shop-Slug": string;
+                "X-Reservation-Token"?: string | null;
+            };
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationCancelIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4365,6 +4611,88 @@ export interface operations {
             };
         };
     };
+    list_my_wishlist_v1_me_wishlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistListOut"];
+                };
+            };
+        };
+    };
+    add_to_wishlist_v1_me_wishlist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WishlistAddIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_from_wishlist_v1_me_wishlist__card_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_my_notifications_v1_me_notifications_get: {
         parameters: {
             query?: {
@@ -4448,7 +4776,7 @@ export interface operations {
             };
         };
     };
-    cancel_my_reservation_v1_me_reservations__reservation_id__cancel_post: {
+    delete_my_reservation_v1_me_reservations__reservation_id__delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -4458,6 +4786,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_my_reservation_v1_me_reservations__reservation_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationCancelIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -5439,6 +5800,37 @@ export interface operations {
             };
         };
     };
+    get_customer_reliability_v1_staff_reservations__reservation_id__customer_reliability_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReliabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_reservation_status_v1_staff_reservations__reservation_id__status_post: {
         parameters: {
             query?: never;
@@ -5715,6 +6107,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cleanup_audit_log_v1_staff_settings_audit_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogCleanupOut"];
                 };
             };
         };

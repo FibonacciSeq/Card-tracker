@@ -6,6 +6,7 @@ import logging
 import time
 
 from app.db import SessionLocal
+from app.services.audit import purge_expired_audit_events
 from app.services.card_requests import expire_due_quotes
 from app.services.reservations import expire_due_reservations
 from app.services.stock_archive import purge_expired_archived_stock
@@ -19,12 +20,15 @@ def run_once() -> int:
         count = expire_due_reservations(db)
         quotes = expire_due_quotes(db)
         purged = purge_expired_archived_stock(db)
+        logs_purged = purge_expired_audit_events(db)
     if count:
         logger.info("Expired %s reservation(s)", count)
     if quotes:
         logger.info("Expired %s special-order quote(s)", quotes)
     if purged:
         logger.info("Deleted %s archived stock row(s) past retention", purged)
+    if logs_purged:
+        logger.info("Deleted %s activity log row(s) past retention", logs_purged)
     return count
 
 

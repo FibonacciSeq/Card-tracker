@@ -6,15 +6,16 @@ from sqlalchemy import select
 
 from app import models
 from app.constants import RESTOCK_AVAILABLE
-from app.services import favorite_shops, notifications
+from app.services import favorite_shops, notifications, wishlist
 
 
 def notify_waiting(db, tenant: models.Tenant, stock: models.Stock) -> int:
-    """Queue restock and favorite-shop notices for an arriving variant.
+    """Queue restock, favorite-shop, and wishlist notices for arriving stock.
 
     Called inside stock-increasing transactions. Restock alerts are one-shot:
     once notified, the customer subscribes again if they still want it later.
-    Favorite-shop followers receive one notice per stock row.
+    Favorite-shop followers receive one notice per stock row. Wishlist items
+    follow the card across shops and receive one notice per stock row.
     """
     if stock.archived_at is not None or not stock.is_online or stock.available <= 0:
         return 0
@@ -65,4 +66,4 @@ def notify_waiting(db, tenant: models.Tenant, stock: models.Stock) -> int:
             )
             alert.notified_at = now
             notified += 1
-    return notified + favorite_shops.notify_new_stock(db, tenant, stock)
+    return notified + favorite_shops.notify_new_stock(db, tenant, stock) + wishlist.notify_new_stock(db, tenant, stock)

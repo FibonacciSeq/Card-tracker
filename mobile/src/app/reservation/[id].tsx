@@ -7,12 +7,19 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { cancelMyReservation, cancelReservation } from "../../api/client";
+import {
+  ApiError,
+  cancelMyReservation,
+  cancelReservation,
+  deleteMyReservation,
+  deleteReservation,
+} from "../../api/client";
 import {
   accountKeys,
   queryKeys,
@@ -20,11 +27,17 @@ import {
   useMyReservation,
   useShop,
 } from "../../api/queries";
-import type { Reservation, SavedReservation } from "../../api/types";
+import type { CancellationReason, Reservation, SavedReservation } from "../../api/types";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { StatusPill } from "../../components/StatusPill";
+import {
+  CANCELLATION_REASONS,
+  cancellationBody,
+  cancellationIsValid,
+  cancellationReasonLabel,
+} from "../../lib/cancellation";
 import { formatDateTime, formatMoney, formatRemaining, titleCase } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { useLocale } from "../../state/locale";
@@ -36,6 +49,7 @@ import { colors, radii, spacing, type } from "../../theme";
 // UI-only copy of the backend RESERVATION_ACTIVE_STATUSES tuple; the API
 // serializes status as a plain string.
 const ACTIVE = new Set(["REQUESTED", "CONFIRMED", "READY"]);
+const TERMINAL = new Set(["COMPLETED", "CANCELLED", "EXPIRED"]);
 
 function shopInfo(
   reservation: SavedReservation | Reservation,
@@ -56,7 +70,7 @@ export default function ReservationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-  const { get, getToken, hydrated, update } = useReservations();
+  const { get, getToken, hydrated, remove, update } = useReservations();
   const { isAuthenticated, token: accountToken } = useAuth();
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
@@ -65,7 +79,11 @@ export default function ReservationScreen() {
   const [tokenLoaded, setTokenLoaded] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState<CancellationReason | "">("");
+  const [cancelNote, setCancelNote] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const now = useNow();
 
   const accountQuery = useMyReservation(id, accountToken);
@@ -120,6 +138,11 @@ export default function ReservationScreen() {
   const expiresAt = new Date(reservation.expires_at).getTime();
   const expired = Number.isFinite(expiresAt) && expiresAt <= now;
   const active = ACTIVE.has(reservation.status) && !expired;
+  const terminal = TERMINAL.has(reservation.status);
+  // The API decides whether this hold can still be cancelled; the shop may
+  // opt into late cancellation, so status alone is not enough.
+  const canCancel = reservation.can_cancel;
+  const cancelReasonValid = cancellationIsValid(cancelReason, cancelNote);
   const payment = shop?.payment_instructions;
   const expiryText =
     reservation.status === "CANCELLED"
@@ -147,11 +170,16 @@ export default function ReservationScreen() {
         : colors.primary;
 
   async function cancel() {
+    if (!cancelReasonValid) {
+      setActionError(t("Choose a reason before cancelling this hold."));
+      return;
+    }
     setCancelling(true);
-    setCancelError(null);
+    setActionError(null);
+    const body = cancellationBody(cancelReason as CancellationReason, cancelNote);
     try {
       if (accountReservation && accountToken) {
-        const updated = await cancelMyReservation(id, accountToken);
+        const updated = await cancelMyReservation(id, accountToken, body);
         queryClient.setQueryData(accountKeys.reservation(id), updated);
         await queryClient.invalidateQueries({ queryKey: accountKeys.reservations });
         if (saved) {
@@ -160,15 +188,45 @@ export default function ReservationScreen() {
         }
       } else {
         if (!token || !info) return;
-        const updated = await cancelReservation(id, info.slug, token);
+        const updated = await cancelReservation(id, info.slug, token, body);
         const { access_token: _token, ...rest } = updated;
         update(id, rest);
         queryClient.setQueryData([...queryKeys.reservation(id), token], updated);
       }
+      setConfirmingCancel(false);
+      setCancelReason("");
+      setCancelNote("");
     } catch (error) {
-      setCancelError(t(error instanceof Error ? error.message : "Could not cancel this hold."));
+      setActionError(t(error instanceof Error ? error.message : "Could not cancel this hold."));
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function removeHold() {
+    setDeleting(true);
+    setActionError(null);
+    try {
+      if (accountReservation && accountToken) {
+        await deleteMyReservation(id, accountToken);
+        queryClient.removeQueries({ queryKey: accountKeys.reservation(id) });
+        await queryClient.invalidateQueries({ queryKey: accountKeys.reservations });
+      } else if (token && info) {
+        try {
+          await deleteReservation(id, info.slug, token);
+        } catch (caught) {
+          // A stale device copy may already have been deleted elsewhere.
+          if (!(caught instanceof ApiError && caught.status === 404)) throw caught;
+        }
+        queryClient.removeQueries({ queryKey: [...queryKeys.reservation(id), token] });
+      }
+      await remove(id);
+      setConfirmingDelete(false);
+      router.replace("/");
+    } catch (error) {
+      setActionError(t(error instanceof Error ? error.message : "Could not delete this hold."));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -283,28 +341,69 @@ export default function ReservationScreen() {
           </View>
         ) : null}
 
-        {cancelError ? (
+        {reservation.status === "CANCELLED" &&
+        (reservation.cancel_reason_code || reservation.cancel_note) ? (
+          <View style={styles.infoCard}>
+            <Ionicons name="information-circle-outline" size={19} color={colors.accent} />
+            <View style={styles.infoText}>
+              <Text style={styles.infoTitle}>{t("Cancellation reason")}</Text>
+              <Text style={styles.infoBody}>
+                {cancellationReasonLabel(reservation.cancel_reason_code, t)}
+                {reservation.cancel_note ? ` — ${reservation.cancel_note}` : ""}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {active && !canCancel ? (
+          <View style={styles.infoCard}>
+            <Ionicons name="information-circle-outline" size={19} color={colors.accent} />
+            <View style={styles.infoText}>
+              <Text style={styles.infoTitle}>{t("Already confirmed")}</Text>
+              <Text style={styles.infoBody}>
+                {t("The shop has seen this order. Contact the shop to cancel it.")}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {actionError ? (
           <View style={styles.errorBox}>
             <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-            <Text style={styles.errorText}>{cancelError}</Text>
+            <Text style={styles.errorText}>{actionError}</Text>
           </View>
         ) : null}
 
         <View style={styles.actions}>
           <PrimaryButton label={t("Share reference")} onPress={() => void share()} variant="secondary" />
-          {active ? (
+          {canCancel ? (
             <PrimaryButton
               label={t("Cancel this hold")}
               loading={cancelling}
-              onPress={() => setConfirmingCancel(true)}
+              onPress={() => {
+                setCancelReason("");
+                setCancelNote("");
+                setActionError(null);
+                setConfirmingCancel(true);
+              }}
               variant="danger"
             />
           ) : (
-            <PrimaryButton
-              label={t("Browse this shop")}
-              onPress={() => router.push(`/shop/${info?.slug ?? ""}`)}
-              variant="secondary"
-            />
+            <>
+              {terminal ? (
+                <PrimaryButton
+                  label={t("Delete this hold")}
+                  loading={deleting}
+                  onPress={() => setConfirmingDelete(true)}
+                  variant="danger"
+                />
+              ) : null}
+              <PrimaryButton
+                label={t("Browse this shop")}
+                onPress={() => router.push(`/shop/${info?.slug ?? ""}`)}
+                variant="secondary"
+              />
+            </>
           )}
         </View>
 
@@ -328,8 +427,38 @@ export default function ReservationScreen() {
             </View>
             <Text style={styles.modalTitle}>{t("Cancel this hold?")}</Text>
             <Text style={styles.modalBody}>
-              {t("The shop will release your cards. You can place a new hold later if they are still available.")}
+              {t("Choose why you are cancelling. The shop sees the reason so it can improve pickup reliability.")}
             </Text>
+            <ScrollView
+              style={styles.reasonList}
+              contentContainerStyle={{ gap: spacing.sm }}
+              showsVerticalScrollIndicator={false}
+            >
+              {CANCELLATION_REASONS.map((item) => (
+                <PrimaryButton
+                  key={item.value}
+                  label={t(item.label)}
+                  variant="secondary"
+                  onPress={() => setCancelReason(item.value)}
+                  style={
+                    cancelReason === item.value
+                      ? styles.reasonSelected
+                      : undefined
+                  }
+                />
+              ))}
+            </ScrollView>
+            {cancelReason === "OTHER" ? (
+              <TextInput
+                accessibilityLabel={t("Cancellation note")}
+                style={styles.noteInput}
+                value={cancelNote}
+                maxLength={200}
+                placeholder={t("Tell us what happened")}
+                placeholderTextColor={colors.inkMuted}
+                onChangeText={setCancelNote}
+              />
+            ) : null}
             <PrimaryButton
               label={t("Keep my hold")}
               onPress={() => setConfirmingCancel(false)}
@@ -338,9 +467,40 @@ export default function ReservationScreen() {
             <PrimaryButton
               label={t("Cancel hold")}
               loading={cancelling}
+              disabled={!cancelReasonValid}
+              onPress={() => void cancel()}
+              variant="danger"
+            />
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setConfirmingDelete(false)}
+        transparent
+        visible={confirmingDelete}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIcon}>
+              <Ionicons name="trash-outline" size={24} color={colors.danger} />
+            </View>
+            <Text style={styles.modalTitle}>{t("Delete this hold?")}</Text>
+            <Text style={styles.modalBody}>
+              {t("It will be removed from your holds and this device. The shop keeps its reservation history.")}
+            </Text>
+            <PrimaryButton
+              label={t("Keep this hold")}
+              onPress={() => setConfirmingDelete(false)}
+              variant="secondary"
+            />
+            <PrimaryButton
+              label={t("Delete hold")}
+              loading={deleting}
               onPress={() => {
-                setConfirmingCancel(false);
-                void cancel();
+                setConfirmingDelete(false);
+                void removeHold();
               }}
               variant="danger"
             />
@@ -523,6 +683,18 @@ const styles = StyleSheet.create({
     fontSize: type.body,
     lineHeight: 22,
     marginBottom: spacing.sm,
+  },
+  reasonList: { maxHeight: 260 },
+  reasonSelected: { borderColor: colors.primary, borderWidth: 2 },
+  noteInput: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    color: colors.ink,
+    fontSize: type.body,
   },
   disclaimer: {
     color: colors.inkMuted,

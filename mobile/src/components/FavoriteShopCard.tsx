@@ -8,10 +8,12 @@ import { colors, radii, shadow, spacing, type } from "../theme";
 
 export function FavoriteShopCard({
   shop,
+  notificationsEnabled = false,
   onPress,
   onRemove,
 }: {
   shop: FavoriteShop;
+  notificationsEnabled?: boolean;
   onPress: () => void;
   onRemove: () => void;
 }) {
@@ -49,6 +51,12 @@ export function FavoriteShopCard({
               {address}
             </Text>
           </View>
+          {notificationsEnabled ? (
+            <View style={styles.alertRow}>
+              <Ionicons name="notifications-outline" size={12} color={colors.primary} />
+              <Text style={styles.alertText}>{t("New-stock alerts on")}</Text>
+            </View>
+          ) : null}
         </View>
       </Pressable>
       <Pressable
@@ -99,6 +107,8 @@ const styles = StyleSheet.create({
   slug: { color: colors.primary, fontSize: type.small, fontWeight: "700" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
   meta: { color: colors.inkMuted, fontSize: type.tiny, marginRight: spacing.sm },
+  alertRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
+  alertText: { color: colors.primary, fontSize: type.tiny, fontWeight: "700" },
   removeButton: {
     width: 36,
     height: 36,

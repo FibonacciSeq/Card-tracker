@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from app import models, schemas
 from app.constants import (
+    DEFAULT_AUDIT_LOG_RETENTION_DAYS,
     DEFAULT_HOLD_HOURS,
     DEFAULT_ROUNDING_INCREMENT_MINOR,
     MAX_ROUNDING_INCREMENT_MINOR,
     MIN_ROUNDING_INCREMENT_MINOR,
     MINOR_UNITS_PER_MAJOR,
+    RESERVATION_ACTIVE_STATUSES,
 )
 
 
@@ -90,6 +94,14 @@ def staff_shop_out(
         repriced_stock=repriced_stock,
         stock_without_scryfall_prices=stock_without_scryfall_prices,
         archive_retention_days=(tenant.settings.archive_retention_days if tenant.settings is not None else 0),
+        audit_log_retention_days=(
+            tenant.settings.audit_log_retention_days
+            if tenant.settings is not None
+            else DEFAULT_AUDIT_LOG_RETENTION_DAYS
+        ),
+        allow_customer_cancel_after_confirm=(
+            tenant.settings.allow_customer_cancel_after_confirm if tenant.settings is not None else False
+        ),
     )
 
 
@@ -155,6 +167,10 @@ def reservation_out(
     tenant: models.Tenant,
     access_token: str | None = None,
 ) -> schemas.ReservationOut:
+    allow_late_cancel = tenant.settings is not None and tenant.settings.allow_customer_cancel_after_confirm
+    can_cancel = reservation.status == "REQUESTED" or (
+        allow_late_cancel and reservation.status in RESERVATION_ACTIVE_STATUSES
+    )
     return schemas.ReservationOut(
         id=reservation.id,
         public_ref=reservation.public_ref,
@@ -166,6 +182,12 @@ def reservation_out(
         customer_name=reservation.customer_name,
         lines=[line_out(line) for line in reservation.lines],
         access_token=access_token,
+        can_cancel=can_cancel,
+        cancel_source=cast(schemas.CancelSource | None, reservation.cancel_source),
+        cancel_reason_code=cast(schemas.CancellationReason | None, reservation.cancel_reason_code),
+        cancel_note=reservation.cancel_note,
+        confirmed_at=reservation.confirmed_at,
+        ready_at=reservation.ready_at,
     )
 
 
@@ -264,5 +286,18 @@ def restock_alert_out(
         language=row.language,
         already_subscribed=already_subscribed,
         manage_token=manage_token,
+        created_at=row.created_at,
+    )
+
+
+def wishlist_item_out(row: models.WishlistItem, card: models.Card) -> schemas.WishlistItemOut:
+    return schemas.WishlistItemOut(
+        card_id=row.card_id,
+        name=card.name,
+        set_code=card.set_code,
+        set_name=card.set_name,
+        collector_number=card.collector_number,
+        rarity=card.rarity,
+        image_small=card.image_small,
         created_at=row.created_at,
     )

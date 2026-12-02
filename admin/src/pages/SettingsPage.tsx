@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import { ApiError } from "../api/client";
-import { useRefreshScryfallPrices, useSettings, useUpdateSettings } from "../api/queries";
+import { useCleanupAuditLog, useRefreshScryfallPrices, useSettings, useUpdateSettings } from "../api/queries";
 import type { SettingsUpdate, StaffShop } from "../api/types";
 import { useLocale } from "../state/locale";
 import { usePreferences } from "../state/preferences";
@@ -28,8 +28,10 @@ type FormState = {
   accent: string;
   holdHours: string;
   archiveRetentionDays: string;
+  auditLogRetentionDays: string;
   paymentInstructions: string;
   allowBackorders: boolean;
+  allowCustomerCancelAfterConfirm: boolean;
   directoryOptIn: boolean;
   contactEmail: string;
   contactPhone: string;
@@ -51,8 +53,10 @@ function toForm(shop: StaffShop): FormState {
     accent: asText(colors.accent, "#f0a202"),
     holdHours: String(shop.hold_hours),
     archiveRetentionDays: String(shop.archive_retention_days),
+    auditLogRetentionDays: String(shop.audit_log_retention_days),
     paymentInstructions: shop.payment_instructions,
     allowBackorders: shop.allow_backorders,
+    allowCustomerCancelAfterConfirm: shop.allow_customer_cancel_after_confirm,
     directoryOptIn: shop.directory_opt_in,
     contactEmail: asText(contact.email),
     contactPhone: asText(contact.phone),
@@ -332,6 +336,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
   const { t } = useLocale();
   const update = useUpdateSettings();
   const refreshScryfall = useRefreshScryfallPrices();
+  const cleanupAuditLog = useCleanupAuditLog();
   const [form, setForm] = useState<FormState>(() => toForm(shop));
   const [saved, setSaved] = useState(false);
 
@@ -343,6 +348,12 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
     Number.isInteger(retentionDays) &&
     retentionDays >= 0 &&
     retentionDays <= 3650;
+  const auditRetentionDays = Number(form.auditLogRetentionDays);
+  const auditRetentionValid =
+    form.auditLogRetentionDays.trim() !== "" &&
+    Number.isInteger(auditRetentionDays) &&
+    auditRetentionDays >= 0 &&
+    auditRetentionDays <= 3650;
   const minimumPriceMinor = parseMinorAmount(form.scryfallMinimumPrice);
   const markupPercent = Number(form.scryfallMarkupPercent);
   const roundingIncrement = Number(form.scryfallRoundingIncrement);
@@ -376,8 +387,10 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
       show_address: form.showAddress,
       hold_hours: holdHours,
       archive_retention_days: Number.isInteger(retentionDays) ? retentionDays : 0,
+      audit_log_retention_days: Number.isInteger(auditRetentionDays) ? auditRetentionDays : 90,
       payment_instructions: form.paymentInstructions,
       allow_backorders: form.allowBackorders,
+      allow_customer_cancel_after_confirm: form.allowCustomerCancelAfterConfirm,
       directory_opt_in: form.directoryOptIn,
       scryfall_pricing_enabled: form.scryfallPricingEnabled,
       scryfall_min_price_minor: minimumPriceMinor ?? 0,
@@ -387,7 +400,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
     update.mutate(body, { onSuccess: () => setSaved(true) });
   }
 
-  const failure = update.error ?? refreshScryfall.error;
+  const failure = update.error ?? refreshScryfall.error ?? cleanupAuditLog.error;
 
   return (
     <div className="page">
@@ -492,6 +505,43 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
                 "Archived cards older than this are permanently deleted automatically. Use 0 to keep archived stock forever. Rows with active customer holds are kept until those reservations close.",
               )}
             </small>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>{t("Activity log")}</legend>
+          <div className="field">
+            <label htmlFor="audit-retention-days">{t("Delete activity entries after (days)")}</label>
+            <input
+              id="audit-retention-days"
+              type="number"
+              min={0}
+              max={3650}
+              value={form.auditLogRetentionDays}
+              onChange={(event) => patch({ auditLogRetentionDays: event.target.value })}
+              aria-invalid={!auditRetentionValid}
+            />
+            <small className="hint">
+              {t(
+                "Older activity entries are removed automatically every minute. Use 0 to keep the full history. Saving is required before a manual clear uses a new value.",
+              )}
+            </small>
+          </div>
+          <div className="field">
+            <button
+              type="button"
+              className="btn"
+              data-testid="audit-cleanup"
+              onClick={() => cleanupAuditLog.mutate()}
+              disabled={cleanupAuditLog.isPending || update.isPending}
+            >
+              {cleanupAuditLog.isPending ? t("Clearing activity…") : t("Clear old activity now")}
+            </button>
+            <span aria-live="polite" className="small tone--available" data-testid="audit-cleanup-result">
+              {cleanupAuditLog.data
+                ? t("Removed {count} old activity entries.", { count: cleanupAuditLog.data.deleted })
+                : null}
+            </span>
           </div>
         </fieldset>
 
@@ -616,6 +666,19 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
           <label className="checkbox">
             <input
               type="checkbox"
+              checked={form.allowCustomerCancelAfterConfirm}
+              onChange={(event) => patch({ allowCustomerCancelAfterConfirm: event.target.checked })}
+            />
+            {t("Let customers cancel after the shop confirms a hold")}
+          </label>
+          <p className="hint">
+            {t(
+              "Off by default. With this on, customers may cancel a confirmed or ready hold with a reason; otherwise they must contact the shop. Cancellation reasons stay internal.",
+            )}
+          </p>
+          <label className="checkbox">
+            <input
+              type="checkbox"
               checked={form.directoryOptIn}
               onChange={(event) => patch({ directoryOptIn: event.target.checked })}
             />
@@ -673,7 +736,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
           <button
             type="submit"
             className="btn btn--primary"
-            disabled={update.isPending || !holdValid || !retentionValid || !pricingValid}
+            disabled={update.isPending || !holdValid || !retentionValid || !auditRetentionValid || !pricingValid}
           >
             {update.isPending ? t("Saving…") : t("Save settings")}
           </button>

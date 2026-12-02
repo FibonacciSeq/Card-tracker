@@ -16,6 +16,7 @@ import type {
   PushTokenCreate,
   PushTokenList,
   Reservation,
+  ReservationCancel,
   ReservationCreate,
   RestockAlert,
   RestockAlertCreate,
@@ -24,6 +25,7 @@ import type {
   StockItem,
   StockList,
   StockQuery,
+  WishlistList,
 } from "./types";
 
 export class ApiError extends Error {
@@ -135,7 +137,7 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
 export function getShops(product = "", signal?: AbortSignal): Promise<ShopSearch[]> {
   return request<ShopSearch[]>(
     `/v1/shops${queryString({
-      product,
+      product: product.trim(),
       limit: 100,
     })}`,
     { signal },
@@ -153,7 +155,7 @@ export function getStock(
 ): Promise<StockList> {
   return request<StockList>(
     `/v1/shops/${encodeURIComponent(slug)}/stock${queryString({
-      query: query.query,
+      query: query.query?.trim(),
       set_code: query.setCode,
       rarity: query.rarity,
       finish: query.finish,
@@ -222,9 +224,21 @@ export function cancelReservation(
   id: string,
   slug: string,
   token: string,
+  body: ReservationCancel,
 ): Promise<Reservation> {
   return request<Reservation>(`/v1/reservations/${encodeURIComponent(id)}/cancel`, {
     method: "POST",
+    body,
+    headers: {
+      "X-Shop-Slug": slug,
+      "X-Reservation-Token": token,
+    },
+  });
+}
+
+export function deleteReservation(id: string, slug: string, token: string): Promise<void> {
+  return request<void>(`/v1/reservations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
     headers: {
       "X-Shop-Slug": slug,
       "X-Reservation-Token": token,
@@ -494,6 +508,30 @@ export function removeFavoriteShop(token: string, slug: string): Promise<void> {
   });
 }
 
+export function getMyWishlist(token: string): Promise<WishlistList> {
+  return request<WishlistList>("/v1/me/wishlist", {
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
+export function addWishlistCards(token: string, cardIds: string[]): Promise<WishlistList> {
+  return request<WishlistList>("/v1/me/wishlist", {
+    method: "POST",
+    body: { card_ids: cardIds },
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
+export function removeWishlistCard(token: string, cardId: string): Promise<void> {
+  return request<void>(`/v1/me/wishlist/${encodeURIComponent(cardId)}`, {
+    method: "DELETE",
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
 export function getMyNotifications(
   token: string,
   cursor?: string | null,
@@ -521,15 +559,28 @@ export function getMyReservation(id: string, token: string): Promise<Reservation
   });
 }
 
-export function cancelMyReservation(id: string, token: string): Promise<Reservation> {
+export function cancelMyReservation(
+  id: string,
+  token: string,
+  body: ReservationCancel,
+): Promise<Reservation> {
   return request<Reservation>(
     `/v1/me/reservations/${encodeURIComponent(id)}/cancel`,
     {
       method: "POST",
+      body,
       headers: bearer(token),
       auth: true,
     },
   );
+}
+
+export function deleteMyReservation(id: string, token: string): Promise<void> {
+  return request<void>(`/v1/me/reservations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: bearer(token),
+    auth: true,
+  });
 }
 
 export function getMyCardRequests(token: string): Promise<{ items: AccountCardRequest[] }> {

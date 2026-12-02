@@ -361,6 +361,7 @@ def test_archived_stock_does_not_fire_restock_alerts_when_a_hold_is_released(
 
     cancelled = client.post(
         f"/v1/reservations/{body['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Shop-Slug": tenant.slug, "X-Reservation-Token": body["access_token"]},
     )
     assert cancelled.status_code == 200, cancelled.text
@@ -462,6 +463,7 @@ def test_deleting_archived_stock_preserves_reservation_history(client, tenant, s
     reservation = created.json()
     cancelled = client.post(
         f"/v1/reservations/{reservation['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Shop-Slug": tenant.slug, "X-Reservation-Token": reservation["access_token"]},
     )
     assert cancelled.status_code == 200, cancelled.text

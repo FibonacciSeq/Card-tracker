@@ -16,6 +16,7 @@ from app import models, schemas, serializers
 from app.config import settings
 from app.constants import (
     CARD_REQUEST_ACTIVE_STATUSES,
+    DEFAULT_AUDIT_LOG_RETENTION_DAYS,
     DEFAULT_CURRENCY,
     DEFAULT_ROUNDING_INCREMENT_MINOR,
     MAX_STOCK_IMPORT_BYTES,
@@ -37,10 +38,20 @@ from app.constants import (
 from app.db import get_db, set_tenant_context
 from app.deps import get_current_staff, require_owner
 from app.security import create_access_token, hash_password, verify_password
-from app.services import audit, notifications, ratelimit, restock, scryfall_pricing, stock_archive, stock_csv
+from app.services import (
+    audit,
+    customer_reliability,
+    notifications,
+    ratelimit,
+    restock,
+    scryfall_pricing,
+    stock_archive,
+    stock_csv,
+)
 from app.services import card_requests as card_request_service
 from app.services import exchange_rates as exchange_rate_service
 from app.services import reservations as reservation_service
+from app.services.search import card_search_predicate
 
 router = APIRouter(prefix="/v1/staff", tags=["staff"])
 
@@ -403,15 +414,12 @@ def search_cards(
     db: Session = Depends(get_db),
 ):
     stmt = select(models.Card).order_by(func.lower(models.Card.name)).limit(limit)
-    if query:
-        needle = f"%{query.lower()}%"
-        stmt = stmt.where(
-            or_(
-                func.lower(models.Card.name).like(needle),
-                func.lower(models.Card.set_name).like(needle),
-                func.lower(models.Card.collector_number).like(needle),
-            )
-        )
+    predicate = card_search_predicate(
+        query,
+        (models.Card.name, models.Card.set_name, models.Card.collector_number),
+    )
+    if predicate is not None:
+        stmt = stmt.where(predicate)
     return [serializers.card_out(card) for card in db.scalars(stmt).all()]
 
 
@@ -459,15 +467,12 @@ def list_stock(
         .order_by(func.lower(models.Card.name), models.Stock.id)
         .limit(limit)
     )
-    if query:
-        needle = f"%{query.lower()}%"
-        stmt = stmt.where(
-            or_(
-                func.lower(models.Card.name).like(needle),
-                func.lower(models.Card.set_name).like(needle),
-                func.lower(models.Card.collector_number).like(needle),
-            )
-        )
+    predicate = card_search_predicate(
+        query,
+        (models.Card.name, models.Card.set_name, models.Card.collector_number),
+    )
+    if predicate is not None:
+        stmt = stmt.where(predicate)
     if archived:
         stmt = stmt.where(models.Stock.archived_at.is_not(None))
     else:
@@ -1308,6 +1313,25 @@ def get_reservation(
     return serializers.staff_reservation_out(reservation, tenant)
 
 
+@router.get("/reservations/{reservation_id}/customer-reliability", response_model=schemas.CustomerReliabilityOut)
+def get_customer_reliability(
+    reservation_id: uuid.UUID,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    reservation = db.scalar(
+        select(models.Reservation).where(
+            models.Reservation.id == reservation_id,
+            models.Reservation.tenant_id == _staff_tenant(user),
+        )
+    )
+    if reservation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+    return customer_reliability.summarize(
+        db, tenant_id=_staff_tenant(user), customer_id=reservation.customer_id
+    )
+
+
 @router.post("/reservations/{reservation_id}/status", response_model=schemas.StaffReservationOut)
 def update_reservation_status(
     reservation_id: uuid.UUID,
@@ -1332,11 +1356,22 @@ def update_reservation_status(
         entity_type="reservation",
         entity_id=reservation.id,
         summary=f"Reservation {reservation.public_ref}: {reservation.status} -> {payload.status}",
-        data={"from": reservation.status, "to": payload.status, "reason": payload.reason},
+        data={
+            "from": reservation.status,
+            "to": payload.status,
+            "reason": payload.reason,
+            "reason_code": payload.reason_code,
+            "note": payload.note,
+        },
     )
     if payload.status == "CANCELLED":
         reservation = reservation_service.cancel_reservation(
-            db, reservation, reason=payload.reason or "cancelled by staff", actor_id=user.id
+            db,
+            reservation,
+            reason=payload.reason or "cancelled by staff",
+            reason_code=payload.reason_code,
+            note=payload.note,
+            actor_id=user.id,
         )
         db.commit()
     else:
@@ -1352,6 +1387,8 @@ def update_reservation_status(
             )
         reservation.status = payload.status
         reservation.updated_at = models.utcnow()
+        timestamp_field = {"CONFIRMED": "confirmed_at", "READY": "ready_at"}[payload.status]
+        setattr(reservation, timestamp_field, reservation.updated_at)
         if reservation.customer_id is not None:
             notifications.enqueue(
                 db,
@@ -1548,6 +1585,20 @@ def dashboard(
             models.StockMovement.created_at >= today_start,
         )
     )
+    # App sales keep the price on the reservation line; in-store sales fall back
+    # to the stock price because the movement has no separate price column.
+    sale_price = func.coalesce(models.ReservationLine.unit_price_minor, models.Stock.price_minor)
+    today_sales_total = db.scalar(
+        select(func.coalesce(func.sum(sale_price * -models.StockMovement.on_hand_delta), 0))
+        .select_from(models.StockMovement)
+        .join(models.Stock, models.Stock.id == models.StockMovement.stock_id)
+        .outerjoin(models.ReservationLine, models.ReservationLine.id == models.StockMovement.line_id)
+        .where(
+            models.StockMovement.tenant_id == _staff_tenant(user),
+            models.StockMovement.kind.in_(SALE_MOVEMENT_KINDS),
+            models.StockMovement.created_at >= today_start,
+        )
+    )
     low_stock = db.scalar(
         select(func.count())
         .select_from(models.Stock)
@@ -1583,6 +1634,7 @@ def dashboard(
         active_reservations=int(active or 0),
         open_requests=int(open_requests or 0),
         today_sales_minor=int(today_sales or 0),
+        today_sales_total_minor=int(today_sales_total or 0),
         currency=tenant.currency if tenant else DEFAULT_CURRENCY,
         low_stock=int(low_stock or 0),
         stale_stock=int(stale or 0),
@@ -1677,6 +1729,21 @@ def update_settings(
     db.commit()
     db.refresh(tenant)
     return serializers.staff_shop_out(tenant, repriced_stock, stock_without_scryfall_prices)
+
+
+@router.post("/settings/audit-cleanup", response_model=schemas.AuditLogCleanupOut)
+def cleanup_audit_log(
+    user: models.User = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    """Delete activity rows older than the saved retention period."""
+    tenant = _tenant(db, user)
+    settings_row = tenant.settings
+    retention_days = (
+        settings_row.audit_log_retention_days if settings_row is not None else DEFAULT_AUDIT_LOG_RETENTION_DAYS
+    )
+    deleted = audit.purge_expired_audit_events(db, tenant_id=tenant.id, actor_id=user.id)
+    return schemas.AuditLogCleanupOut(deleted=deleted, retention_days=retention_days)
 
 
 @router.post("/settings/scryfall-refresh", response_model=schemas.ScryfallRefreshOut)

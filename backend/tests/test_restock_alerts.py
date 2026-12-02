@@ -193,6 +193,7 @@ def test_releasing_a_reservation_triggers_restock_alerts(client, tenant, stock, 
 
     cancelled = client.post(
         f"/v1/reservations/{body['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Shop-Slug": tenant.slug, "X-Reservation-Token": body["access_token"]},
     )
     assert cancelled.status_code == 200, cancelled.text

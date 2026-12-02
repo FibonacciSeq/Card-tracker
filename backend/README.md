@@ -14,9 +14,10 @@ desktop app is unchanged and still uses its own SQLite database.
   restock-alert subscribe/unsubscribe,
   special-order request create/track/accept/cancel.
 - Optional global customer accounts: email OTP sign-in, `/v1/me` reservations,
-  special orders, restock alerts, a notification delivery log, and push-device
-  diagnostics, plus automatic claiming of unowned guest rows that match the
-  verified email. Guest tokens and guest flows remain valid and unchanged.
+  special orders, restock alerts, favorite shops, wishlist, a notification
+  delivery log, and push-device diagnostics, plus automatic claiming of unowned
+  guest rows that match the verified email. Guest tokens and guest flows remain
+  valid and unchanged.
 - Staff API: login, stock list/create/update/adjust/sell/confirm, archive-all,
   archived-stock restore, permanent archive deletion (single and whole
   archive), reservation queue, status transitions, completion with partial
@@ -47,6 +48,17 @@ desktop app is unchanged and still uses its own SQLite database.
   registers the same shop slugs against the account when the customer signs in
   or toggles a heart; device-local guest favorites have no backend identity and
   receive no remote notices. One notice is queued per stock row per follower.
+- A customer wishlist saves cards across shops rather than a single variant.
+  The mobile list is device-local first; signed-in customers sync it through
+  `/v1/me/wishlist`, and guest entries are pushed to the account on sign-in.
+  Any online, non-archived stock row that gains availability queues a
+  `WISHLIST_STOCK` in-app + push notice per customer, deduped per stock row.
+  Wishlist rows are customer-scoped with a trusted worker context for the
+  stock-arrival service.
+- Cancellation requires a reason. Customers cancel only before the shop
+  confirms unless the owner opts in; staff cancellation stores the same reason
+  codes. An internal, shop-scoped 30-day reliability summary is derived from
+  reservation history and is never exposed to customers.
 - Notification outbox delivery worker with retry/backoff, console and SMTP
   backends, per-tenant RLS iteration, and quote-expiry handling in the expiry
   worker. The same worker drains global OTP challenges; OTP codes are derived
@@ -390,7 +402,10 @@ Public:
 - `GET /v1/shops/{slug}/facets`
 - `POST /v1/shops/{slug}/reservations`
 - `GET /v1/reservations/{id}` with `X-Shop-Slug` and `X-Reservation-Token`
-- `POST /v1/reservations/{id}/cancel` with the same headers
+- `POST /v1/reservations/{id}/cancel` with the same headers and a
+  `{"reason": "CHANGED_MIND", "note": ""}` body (only while `REQUESTED`)
+- `DELETE /v1/reservations/{id}` with the same headers; soft-delete a finished
+  hold from the customer's view while shop history stays intact
 - `GET /v1/shops/{slug}/reservations/{public_ref}` with the token
 - `POST /v1/shops/{slug}/restock-alerts` (`manage_token` is returned for the app)
 - `POST /v1/shops/{slug}/restock-alerts/{id}/unsubscribe?token=...` (or JSON `{"email": "..."}`)
@@ -419,7 +434,9 @@ refresh are public):
 - `POST /v1/me/email/verify`
 - `GET /v1/me/reservations`
 - `GET /v1/me/reservations/{id}`
-- `POST /v1/me/reservations/{id}/cancel`
+- `POST /v1/me/reservations/{id}/cancel` with the same reason body and status gate
+- `DELETE /v1/me/reservations/{id}` — soft-delete a finished hold; active holds
+  return 409 and repeat deletes are idempotent
 - `GET /v1/me/card-requests`
 - `GET /v1/me/card-requests/{id}`
 - `POST /v1/me/card-requests/{id}/accept`
@@ -428,6 +445,9 @@ refresh are public):
 - `DELETE /v1/me/restock-alerts/{id}`
 - `GET|POST /v1/me/favorite-shops`
 - `DELETE /v1/me/favorite-shops/{slug}`
+- `GET|POST /v1/me/wishlist` (`POST` takes `{"card_ids": [...]}` and is
+  idempotent)
+- `DELETE /v1/me/wishlist/{card_id}` (safe no-op when not saved)
 - `GET|POST /v1/me/push-tokens`
 - `DELETE /v1/me/push-tokens/{token}`
 - `GET /v1/me/notifications?limit=50&cursor=...`
@@ -451,9 +471,15 @@ Staff:
 - `POST /v1/staff/stock/{id}/sell`
 - `GET /v1/staff/reservations`
 - `GET /v1/staff/reservations/{id}`
-- `POST /v1/staff/reservations/{id}/status`
+- `GET /v1/staff/reservations/{id}/customer-reliability` (internal 30-day summary)
+- `POST /v1/staff/reservations/{id}/status` (accepts `reason_code`/`note` when cancelling)
 - `POST /v1/staff/reservations/{id}/complete`
-- `GET|PATCH /v1/staff/settings`
+- `GET /v1/staff/audit` (owner only)
+- `GET|PATCH /v1/staff/settings` (`audit_log_retention_days` defaults to 90;
+  `0` keeps the full activity log; `allow_customer_cancel_after_confirm` is an
+  owner opt-in and defaults to `false`)
+- `POST /v1/staff/settings/audit-cleanup` (owner only; clear entries older than
+  the saved retention now)
 - `GET /v1/staff/card-requests?status=...`
 - `POST /v1/staff/card-requests/{id}/quote`
 - `POST /v1/staff/card-requests/{id}/decline`
@@ -464,14 +490,14 @@ Staff:
 The Expo customer app lives in [`../mobile`](../mobile). It is guest-first
 with an optional account: shop directory, storefront search and pagination,
 local cart, guest or signed-in reservation create/lookup/cancel, hold history,
-restock alerts, special-order request/quote/cancel flows, and email OTP
-sign-in. Account data is fetched from `/v1/me` and combined with device-local
-guest rows. Access and refresh tokens are persisted with SecureStore on native
-platforms and AsyncStorage for the web preview. Sign-out sends the current
-refresh token to revoke only this device; sign-out-all revokes every session;
-both clear account queries. Deleting the account is a soft close that keeps shop
-history. See [`mobile/README.md`](../mobile/README.md) for setup and current
-scope.
+restock alerts, favorite shops, a local-first card wishlist, special-order
+request/quote/cancel flows, and email OTP sign-in. Account data is fetched from
+`/v1/me` and combined with device-local guest rows. Access and refresh tokens
+are persisted with SecureStore on native platforms and AsyncStorage for the web
+preview. Sign-out sends the current refresh token to revoke only this device;
+sign-out-all revokes every session; both clear account queries. Deleting the
+account is a soft close that keeps shop history. See
+[`mobile/README.md`](../mobile/README.md) for setup and current scope.
 
 ## Phase 0 gaps / before pilot
 

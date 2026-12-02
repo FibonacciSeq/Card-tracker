@@ -68,6 +68,24 @@ def _restore_rls_context(session: Session, _transaction, connection) -> None:
             text("SELECT set_config('app.push_worker', :push_worker, true)"),
             {"push_worker": push_worker},
         )
+    wishlist_worker = session.info.get("wishlist_worker")
+    if wishlist_worker is not None and connection.dialect.name == "postgresql":
+        connection.execute(
+            text("SELECT set_config('app.wishlist_worker', :wishlist_worker, true)"),
+            {"wishlist_worker": wishlist_worker},
+        )
+
+
+def set_wishlist_worker_context(db: Session, enabled: bool = True) -> None:
+    """Allow the trusted stock-arrival service to read wishlists across users."""
+    value = "on" if enabled else None
+    db.info["wishlist_worker"] = value
+    bind = db.get_bind()
+    if bind.dialect.name == "postgresql":
+        db.execute(
+            text("SELECT set_config('app.wishlist_worker', :wishlist_worker, true)"),
+            {"wishlist_worker": value},
+        )
 
 
 def set_push_worker_context(db: Session, enabled: bool = True) -> None:

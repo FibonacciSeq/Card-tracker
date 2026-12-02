@@ -12,7 +12,7 @@ from app import models, schemas, serializers
 from app.constants import ACCOUNT_MAX_PAGE_SIZE, ACCOUNT_PAGE_SIZE, MAX_ACCOUNT_ROWS
 from app.db import get_db, set_tenant_context
 from app.deps import get_current_customer, get_tenant_by_slug
-from app.services import accounts, audit, favorite_shops, notifications
+from app.services import accounts, audit, favorite_shops, notifications, wishlist
 from app.services import card_requests as card_request_service
 from app.services import reservations as reservation_service
 
@@ -334,6 +334,51 @@ def remove_favorite_shop(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post(
+    "/me/wishlist",
+    response_model=schemas.WishlistListOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_to_wishlist(
+    payload: schemas.WishlistAddIn,
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    requested = list(dict.fromkeys(payload.card_ids))
+    cards = list(db.scalars(select(models.Card).where(models.Card.id.in_(requested))).all()) if requested else []
+    if len(cards) != len(requested):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Card not found")
+    by_id = {card.id: card for card in cards}
+    ordered = [by_id[card_id] for card_id in requested]
+    rows = wishlist.add(db, customer, ordered)
+    return schemas.WishlistListOut(items=[serializers.wishlist_item_out(row, by_id[row.card_id]) for row in rows])
+
+
+@router.get("/me/wishlist", response_model=schemas.WishlistListOut)
+def list_my_wishlist(
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(models.WishlistItem, models.Card)
+        .join(models.Card, models.Card.id == models.WishlistItem.card_id)
+        .where(models.WishlistItem.user_id == customer.id)
+        .order_by(models.WishlistItem.created_at.desc())
+        .limit(MAX_ACCOUNT_ROWS)
+    ).all()
+    return schemas.WishlistListOut(items=[serializers.wishlist_item_out(row, card) for row, card in rows])
+
+
+@router.delete("/me/wishlist/{card_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_from_wishlist(
+    card_id: uuid.UUID,
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    wishlist.remove(db, customer, card_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/me/notifications", response_model=schemas.MeNotificationListOut)
 def list_my_notifications(
     cursor: int | None = Query(default=None, ge=1),
@@ -384,7 +429,10 @@ def list_my_reservations(
     rows = db.execute(
         select(models.Reservation, models.Tenant)
         .join(models.Tenant, models.Tenant.id == models.Reservation.tenant_id)
-        .where(models.Reservation.customer_id == customer.id)
+        .where(
+            models.Reservation.customer_id == customer.id,
+            models.Reservation.customer_deleted_at.is_(None),
+        )
         .order_by(models.Reservation.created_at.desc())
         .limit(MAX_ACCOUNT_ROWS)
     ).all()
@@ -423,11 +471,14 @@ def _owned_reservation(
     reservation_id: uuid.UUID,
     *,
     with_lines: bool = False,
+    include_deleted: bool = False,
 ) -> tuple[models.Reservation, models.Tenant]:
     stmt = select(models.Reservation).where(
         models.Reservation.id == reservation_id,
         models.Reservation.customer_id == customer.id,
     )
+    if not include_deleted:
+        stmt = stmt.where(models.Reservation.customer_deleted_at.is_(None))
     reservation = db.scalar(stmt)
     if reservation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
@@ -435,15 +486,14 @@ def _owned_reservation(
     # Resolve ownership first; only then enter the tenant context needed for
     # reservation_lines, which stays tenant-only under RLS.
     set_tenant_context(db, reservation.tenant_id)
-    detail_stmt = (
-        select(models.Reservation)
-        .where(
-            models.Reservation.id == reservation_id,
-            models.Reservation.customer_id == customer.id,
-            models.Reservation.tenant_id == reservation.tenant_id,
-        )
-        .execution_options(populate_existing=True)
+    detail_stmt = select(models.Reservation).where(
+        models.Reservation.id == reservation_id,
+        models.Reservation.customer_id == customer.id,
+        models.Reservation.tenant_id == reservation.tenant_id,
     )
+    if not include_deleted:
+        detail_stmt = detail_stmt.where(models.Reservation.customer_deleted_at.is_(None))
+    detail_stmt = detail_stmt.execution_options(populate_existing=True)
     if with_lines:
         detail_stmt = detail_stmt.options(joinedload(models.Reservation.lines))
     reservation = db.scalar(detail_stmt)
@@ -466,6 +516,7 @@ def get_my_reservation(
 @router.post("/me/reservations/{reservation_id}/cancel", response_model=schemas.ReservationOut)
 def cancel_my_reservation(
     reservation_id: uuid.UUID,
+    payload: schemas.ReservationCancelIn,
     customer: models.User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
@@ -473,10 +524,32 @@ def cancel_my_reservation(
     reservation = reservation_service.cancel_reservation(
         db,
         reservation,
-        reason="cancelled by customer",
         actor_id=None,
+        reason_code=payload.reason,
+        note=payload.note,
     )
     return serializers.reservation_out(reservation, tenant)
+
+
+@router.delete("/me/reservations/{reservation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_reservation(
+    reservation_id: uuid.UUID,
+    customer: models.User = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    reservation, _tenant = _owned_reservation(db, customer, reservation_id, include_deleted=True)
+    reservation_service.delete_for_customer(db, reservation, commit=False)
+    audit.record_customer(
+        db,
+        customer_id=customer.id,
+        action="reservation.deleted_for_customer",
+        summary="Customer deleted a finished hold from their view",
+        entity_type="reservation",
+        entity_id=reservation.id,
+        data={"status": reservation.status, "tenant_id": str(reservation.tenant_id)},
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me/card-requests", response_model=schemas.MeCardRequestListOut)

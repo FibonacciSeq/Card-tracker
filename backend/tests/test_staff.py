@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import select
+
 from app import models
 from app.security import create_customer_access_token
 
@@ -175,6 +177,50 @@ def test_dashboard(client, tenant, stock, reservation_payload, auth):
     data = response.json()
     assert data["pending_reservations"] == 1
     assert data["active_reservations"] == 1
+    assert data["today_sales_minor"] == 0
+    assert data["today_sales_total_minor"] == 0
+
+
+def test_dashboard_sums_in_store_sales(client, stock, auth):
+    sold = client.post(
+        f"/v1/staff/stock/{stock.id}/sell",
+        headers=auth,
+        json={"quantity": 2, "reason": "dashboard total"},
+    )
+    assert sold.status_code == 200
+
+    data = client.get("/v1/staff/dashboard", headers=auth).json()
+    assert data["today_sales_minor"] == 2
+    assert data["today_sales_total_minor"] == 250000
+
+
+def test_dashboard_uses_reservation_line_price_for_app_sales(client, tenant, stock, reservation_payload, auth, db):
+    created = _create(client, tenant, reservation_payload).json()
+    db.expire_all()
+    line = db.scalar(
+        select(models.ReservationLine).where(models.ReservationLine.reservation_id == uuid.UUID(created["id"]))
+    )
+    assert line is not None
+    line.unit_price_minor = 999
+    db.add(
+        models.StockMovement(
+            tenant_id=tenant.id,
+            stock_id=stock.id,
+            reservation_id=uuid.UUID(created["id"]),
+            line_id=line.id,
+            kind="SELL",
+            on_hand_delta=-1,
+            reserved_delta=-1,
+            on_hand_after=stock.quantity - 1,
+            reserved_after=stock.reserved - 1,
+            reason="reservation completed",
+        )
+    )
+    db.commit()
+
+    data = client.get("/v1/staff/dashboard", headers=auth).json()
+    assert data["today_sales_minor"] == 1
+    assert data["today_sales_total_minor"] == 999
 
 
 def test_confirm_then_ready(client, tenant, stock, reservation_payload, auth):

@@ -27,6 +27,7 @@ import { useCart } from "../../../state/cart";
 import { useFavorites } from "../../../state/favorites";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
+import { useWishlist, wishlistCardFromStock } from "../../../state/wishlist";
 import { colors, radii, spacing, type } from "../../../theme";
 
 export default function ShopScreen() {
@@ -51,6 +52,7 @@ export default function ShopScreen() {
   const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly, filters);
   const cart = useCart();
   const favorites = useFavorites();
+  const wishlist = useWishlist();
 
   const shop = shopQuery.data;
   const isFavorite = Boolean(shop && favorites.isFavorite(slug));
@@ -205,6 +207,8 @@ export default function ShopScreen() {
               quantity={cartLines.find((line) => line.stockId === item.stock_id)?.quantity ?? 0}
               onOpen={() => router.push(`/shop/${encodeURIComponent(slug)}/card/${item.stock_id}`)}
               onAdd={() => cart.add(slug, item)}
+              wishlisted={wishlist.isSaved(item.card.id)}
+              onToggleWishlist={() => wishlist.toggleCard(wishlistCardFromStock(item))}
               onIncrease={() => {
                 const line = cartLines.find((entry) => entry.stockId === item.stock_id);
                 cart.setQuantity(slug, item.stock_id, (line?.quantity ?? 0) + 1);
@@ -334,6 +338,8 @@ function StockRow({
   onOpen,
   onIncrease,
   onDecrease,
+  wishlisted,
+  onToggleWishlist,
 }: {
   item: StockItem;
   quantity: number;
@@ -341,6 +347,8 @@ function StockRow({
   onOpen: () => void;
   onIncrease: () => void;
   onDecrease: () => void;
+  wishlisted: boolean;
+  onToggleWishlist: () => void;
 }) {
   return (
     <View style={styles.row}>
@@ -351,6 +359,8 @@ function StockRow({
         onPress={onOpen}
         onIncrease={onIncrease}
         onDecrease={onDecrease}
+        wishlisted={wishlisted}
+        onToggleWishlist={onToggleWishlist}
       />
     </View>
   );

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import settings
 from app.constants import (
+    CANCELLATION_REASON_LABELS,
     RESERVATION_ACTIVE_STATUSES,
     RESERVATION_CANCELLED,
     RESERVATION_COMPLETED,
@@ -423,6 +424,13 @@ def get_reservation(db: Session, tenant_id: uuid.UUID, reservation_id: uuid.UUID
     return reservation
 
 
+def _reason_text(reason: str | None, reason_code: str | None, note: str | None) -> str | None:
+    """Build the human-readable reason stored on the reservation and notices."""
+    label = CANCELLATION_REASON_LABELS.get(reason_code or "", reason_code) if reason_code else None
+    parts = [part.strip() for part in (label or reason, note) if part and part.strip()]
+    return " — ".join(parts) if parts else None
+
+
 def _release(
     db: Session,
     reservation: models.Reservation,
@@ -430,6 +438,9 @@ def _release(
     new_status: str,
     reason: str | None,
     actor_id: uuid.UUID | None,
+    cancel_source: str | None = None,
+    reason_code: str | None = None,
+    note: str | None = None,
 ) -> None:
     if reservation.status in RESERVATION_TERMINAL_STATUSES:
         raise ReservationError("invalid_state", "This reservation is already closed.", status_code=409)
@@ -468,7 +479,7 @@ def _release(
                 reservation_id=reservation.id,
                 line_id=line.id,
                 actor_id=actor_id,
-                reason=reason,
+                reason=_reason_text(reason, reason_code, note),
             )
         )
 
@@ -485,8 +496,13 @@ def _release(
         if new_status != "EXPIRED":
             reservation.cancelled_at = now
     reservation.updated_at = now
-    if reason:
-        reservation.cancel_reason = reason
+    source = cancel_source or ("SYSTEM" if new_status == "EXPIRED" else "STAFF" if actor_id else "CUSTOMER")
+    display_reason = _reason_text(reason, reason_code, note)
+    reservation.cancel_source = source
+    reservation.cancel_reason_code = reason_code
+    reservation.cancel_note = note or None
+    if display_reason:
+        reservation.cancel_reason = display_reason
 
     kind = RESERVATION_COMPLETED if sold_any else f"RESERVATION_{new_status}"
     if reservation.customer_id is not None:
@@ -498,7 +514,7 @@ def _release(
                 "reservation_id": str(reservation.id),
                 "public_ref": reservation.public_ref,
                 "status": reservation.status,
-                "reason": reason,
+                "reason": display_reason,
             },
             user_id=reservation.customer_id,
             push=True,
@@ -515,7 +531,7 @@ def _release(
                 "public_ref": reservation.public_ref,
                 "customer_name": reservation.customer_name,
                 "status": reservation.status,
-                "reason": reason,
+                "reason": display_reason,
             },
         )
 
@@ -536,6 +552,8 @@ def cancel_reservation(
     *,
     reason: str | None = None,
     actor_id: uuid.UUID | None = None,
+    reason_code: str | None = None,
+    note: str | None = None,
 ) -> models.Reservation:
     locked = db.scalar(
         select(models.Reservation)
@@ -549,14 +567,63 @@ def cancel_reservation(
     if locked is None:
         raise ReservationError("not_found", "Reservation not found.", status_code=404)
 
+    source = "STAFF" if actor_id is not None else "CUSTOMER"
+    if source == "CUSTOMER":
+        tenant = db.get(models.Tenant, locked.tenant_id)
+        assert tenant is not None
+        allow_after_confirm = bool(tenant.settings and tenant.settings.allow_customer_cancel_after_confirm)
+        allowed = locked.status == "REQUESTED" or (
+            allow_after_confirm and locked.status in RESERVATION_ACTIVE_STATUSES
+        )
+        if not allowed:
+            raise ReservationError(
+                "invalid_state",
+                "The shop has seen this order. Contact the shop to cancel it.",
+                status_code=409,
+            )
+
     try:
-        _release(db, locked, new_status="CANCELLED", reason=reason, actor_id=actor_id)
+        _release(
+            db,
+            locked,
+            new_status="CANCELLED",
+            reason=reason,
+            actor_id=actor_id,
+            cancel_source=source,
+            reason_code=reason_code,
+            note=note,
+        )
         db.commit()
         db.refresh(locked)
         return locked
     except Exception:
         db.rollback()
         raise
+
+
+def delete_for_customer(
+    db: Session,
+    reservation: models.Reservation,
+    *,
+    commit: bool = True,
+) -> models.Reservation:
+    """Hide a finished hold from its customer without deleting shop history.
+
+    ``commit=False`` lets the account endpoint add its audit row in the same
+    transaction. Repeat deletes are idempotent.
+    """
+    if reservation.status not in RESERVATION_TERMINAL_STATUSES:
+        raise ReservationError(
+            "invalid_state",
+            "Only completed, cancelled, or expired holds can be deleted.",
+            status_code=409,
+        )
+    if reservation.customer_deleted_at is None:
+        reservation.customer_deleted_at = models.utcnow()
+        db.add(reservation)
+        if commit:
+            db.commit()
+    return reservation
 
 
 def complete_reservation(

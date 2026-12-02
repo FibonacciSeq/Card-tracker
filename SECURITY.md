@@ -47,13 +47,17 @@ The SQL Server schema in `database/` stores the same kind of data in a
 multi-user deployment. Apply the same access control, backup, and retention
 rules there.
 
-The platform backend stores shop, customer, reservation, restock-alert, and
-special-order data in PostgreSQL in production (SQLite locally). Treat database
-dumps, API logs, and notification payloads as sensitive. The mobile app keeps a
-local cart, guest token material, and the guest metadata needed to reopen a
-hold, manage a restock alert, or track a special order. When a customer signs
-in, `/v1/me` data lives in the React Query cache and may be included in the
-persisted offline query cache; sign-out removes account queries from that cache.
+The platform backend stores shop, customer, reservation, restock-alert,
+wishlist, and special-order data in PostgreSQL in production (SQLite locally).
+Treat database dumps, API logs, and notification payloads as sensitive. The
+mobile app keeps a local cart, wishlist card references, guest token material,
+and the guest metadata needed to reopen a hold, manage a restock alert, or track
+a special order. When a customer signs in, `/v1/me` data lives in the React
+Query cache and may be included in the persisted offline query cache; sign-out
+removes account queries from that cache.
+The tenant-scoped staff activity log is retained for a shop-configurable period
+(90 days by default); owners can set it to 0 to keep the full history. Cleanup
+records its own audit entry.
 
 ## Mobile app tokens
 

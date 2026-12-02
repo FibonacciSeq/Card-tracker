@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import {
   RefreshControl,
@@ -34,6 +34,7 @@ import { useAuth } from "../state/auth";
 import { useReservations } from "../state/reservations";
 import { useRestockAlerts } from "../state/restockAlerts";
 import { useSpecialOrders } from "../state/specialOrders";
+import { useWishlist } from "../state/wishlist";
 import { colors, radii, spacing, type } from "../theme";
 
 export default function HomeScreen() {
@@ -41,7 +42,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { t } = useLocale();
-  const [search, setSearch] = useState("");
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const routeSearch = typeof q === "string" ? q : "";
+  const [searchEdit, setSearchEdit] = useState<{ value: string; routeSearch: string } | null>(
+    null,
+  );
+  const search = searchEdit?.routeSearch === routeSearch ? searchEdit.value : routeSearch;
+  const setSearch = (value: string) => setSearchEdit({ value, routeSearch });
   const debouncedSearch = useDebouncedValue(search);
   const shops = useShops(debouncedSearch);
   const searchResults = shops.data ?? [];
@@ -57,6 +64,7 @@ export default function HomeScreen() {
   const { hydrated: alertsHydrated, alerts } = useRestockAlerts();
   const { hydrated: requestsHydrated, requests } = useSpecialOrders();
   const favorites = useFavorites();
+  const wishlist = useWishlist();
   const accountReservations = useMyReservations(token);
   const accountRequests = useMyCardRequests(token);
   const accountAlerts = useMyRestockAlerts(token);
@@ -128,7 +136,7 @@ export default function HomeScreen() {
                 {customer?.email ?? t("Your account")}
               </Text>
               <Text style={styles.accountSubtitle}>
-                {t("Holds, alerts, and requests across devices")}
+                {t("Holds, wishlist, alerts, and requests across devices")}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#D8E8E1" />
@@ -173,6 +181,12 @@ export default function HomeScreen() {
               icon="heart-outline"
               label={t("favorites")}
               onPress={() => router.push("/favorites")}
+            />
+            <QuickAction
+              count={wishlist.hydrated ? wishlist.items.length : 0}
+              icon="bookmark-outline"
+              label={t("wishlist")}
+              onPress={() => router.push("/wishlist")}
             />
           </View>
 

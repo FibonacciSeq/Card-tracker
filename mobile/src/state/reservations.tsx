@@ -13,6 +13,7 @@ type ReservationsContextValue = {
   reservations: SavedReservation[];
   save: (reservation: Reservation, token: string) => Promise<void>;
   update: (id: string, patch: Partial<SavedReservation>) => void;
+  remove: (id: string) => Promise<void>;
   get: (id: string) => SavedReservation | undefined;
   getToken: (id: string) => Promise<string | null>;
 };
@@ -85,6 +86,15 @@ export function ReservationsProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
+  const remove = useCallback(async (id: string) => {
+    setReservations((current) => current.filter((item) => item.id !== id));
+    if (Platform.OS === "web") {
+      await AsyncStorage.removeItem(tokenKey(id));
+      return;
+    }
+    await SecureStore.deleteItemAsync(tokenKey(id));
+  }, []);
+
   const get = useCallback(
     (id: string) => reservations.find((reservation) => reservation.id === id),
     [reservations],
@@ -96,10 +106,11 @@ export function ReservationsProvider({ children }: { children: ReactNode }) {
       reservations,
       save,
       update,
+      remove,
       get,
       getToken: readToken,
     }),
-    [get, hydrated, reservations, save, update],
+    [get, hydrated, remove, reservations, save, update],
   );
 
   return <ReservationsContext.Provider value={value}>{children}</ReservationsContext.Provider>;

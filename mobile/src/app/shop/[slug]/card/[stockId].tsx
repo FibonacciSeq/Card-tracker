@@ -19,9 +19,11 @@ import { LoadingState } from "../../../../components/LoadingState";
 import { RestockAlertForm } from "../../../../components/RestockAlertForm";
 import { formatDateTime, formatMoney, titleCase } from "../../../../lib/format";
 import { shopPath } from "../../../../lib/config";
+import { useAuth } from "../../../../state/auth";
 import { useCart } from "../../../../state/cart";
 import { useLocale } from "../../../../state/locale";
 import { usePreferences } from "../../../../state/preferences";
+import { useWishlist, wishlistCardFromStock } from "../../../../state/wishlist";
 import { colors, radii, shadow, spacing, type } from "../../../../theme";
 
 export default function CardDetailScreen() {
@@ -30,6 +32,9 @@ export default function CardDetailScreen() {
   const insets = useSafeAreaInsets();
   const cart = useCart();
   const { t, locale } = useLocale();
+  const { token } = useAuth();
+  const wishlist = useWishlist();
+  const signedIn = Boolean(token);
 
   const shopQuery = useShop(slug);
   const itemQuery = useStockItem(slug, stockId);
@@ -75,6 +80,7 @@ export default function CardDetailScreen() {
   }
 
   const soldOut = item.available <= 0;
+  const wishlisted = wishlist.isSaved(item.card.id);
 
   return (
     <View style={styles.screen}>
@@ -120,6 +126,46 @@ export default function CardDetailScreen() {
               </Text>
             </View>
           </View>
+
+          <Pressable
+            accessibilityLabel={
+              wishlisted
+                ? t("Remove {name} from wishlist", { name: item.card.name })
+                : t("Add {name} to wishlist", { name: item.card.name })
+            }
+            accessibilityRole="button"
+            onPress={() => wishlist.toggleCard(wishlistCardFromStock(item))}
+            style={({ pressed }) => [
+              styles.wishlist,
+              wishlisted && styles.wishlistSaved,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.wishlistIcon}>
+              <Ionicons
+                name={wishlisted ? "heart" : "heart-outline"}
+                size={20}
+                color={colors.primary}
+              />
+            </View>
+            <View style={styles.wishlistText}>
+              <Text style={styles.wishlistTitle}>
+                {wishlisted ? t("In your wishlist") : t("Add to wishlist")}
+              </Text>
+              <Text style={styles.wishlistBody}>
+                {wishlisted
+                  ? signedIn
+                    ? t("We'll notify you when any shop gets this card in stock.")
+                    : t("Sign in to get an alert when any shop gets this card in stock.")
+                  : t("Save this card and hear when any shop adds it to stock.")}
+              </Text>
+            </View>
+            <Ionicons
+              name={wishlisted ? "checkmark-circle" : "chevron-forward"}
+              size={18}
+              color={wishlisted ? colors.success : colors.inkMuted}
+            />
+          </Pressable>
 
           <View style={styles.addPanel}>
             <Text style={styles.addTitle}>{t("Put it on hold")}</Text>
@@ -406,6 +452,31 @@ const styles = StyleSheet.create({
   stockPillOff: { backgroundColor: colors.surfaceMuted },
   stockText: { color: colors.success, fontSize: type.small, fontWeight: "800" },
   stockTextOff: { color: colors.inkMuted },
+  wishlist: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.lg,
+    padding: spacing.md,
+  },
+  wishlistSaved: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primarySoft,
+  },
+  wishlistIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  wishlistText: { flex: 1, gap: 2 },
+  wishlistTitle: { color: colors.ink, fontSize: type.body, fontWeight: "800" },
+  wishlistBody: { color: colors.inkMuted, fontSize: type.tiny, lineHeight: 16 },
   addPanel: {
     backgroundColor: colors.surface,
     borderWidth: 1,

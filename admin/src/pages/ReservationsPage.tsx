@@ -3,17 +3,53 @@ import { useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
   useCompleteReservation,
+  useCustomerReliability,
   useReservation,
   useReservations,
   useUpdateReservationStatus,
 } from "../api/queries";
-import { NEXT_STATUS, type CompleteLine, type StaffReservation } from "../api/types";
+import {
+  NEXT_STATUS,
+  type CancellationReason,
+  type CompleteLine,
+  type CustomerReliability,
+  type StaffReservation,
+} from "../api/types";
 import { StatusBadge } from "../components/StatusBadge";
 import { describeRemaining, formatDateTime, formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
 import { usePreferences } from "../state/preferences";
 
 const FILTERS = ["ALL", "REQUESTED", "CONFIRMED", "READY", "COMPLETED", "CANCELLED", "EXPIRED"] as const;
+
+const CANCEL_REASONS: { value: CancellationReason; label: string }[] = [
+  { value: "CHANGED_MIND", label: "Changed their mind" },
+  { value: "FOUND_ELSEWHERE", label: "Found the card elsewhere" },
+  { value: "CANNOT_PICK_UP", label: "Cannot pick it up" },
+  { value: "WRONG_ITEM", label: "Wrong item or quantity" },
+  { value: "DUPLICATE", label: "Duplicate order" },
+  { value: "OTHER", label: "Other" },
+];
+
+const RELIABILITY_LABELS: Record<string, { text: string; tone: string }> = {
+  NEW: { text: "New customer", tone: "requested" },
+  RELIABLE: { text: "Reliable", tone: "completed" },
+  SOME_CANCELLATIONS: { text: "Some cancellations", tone: "quoted" },
+  FREQUENT_CANCELLATIONS: { text: "Frequent cancellations", tone: "cancelled" },
+};
+
+function cancellationReasonLabel(code: CancellationReason | null | undefined, t: (text: string) => string) {
+  if (!code) return "—";
+  return t(CANCEL_REASONS.find((item) => item.value === code)?.label ?? code);
+}
+
+function reliabilityBadge(summary: CustomerReliability, t: (text: string) => string) {
+  const config = RELIABILITY_LABELS[summary.label] ?? {
+    text: summary.label,
+    tone: "requested",
+  };
+  return <span className={`badge badge--${config.tone}`}>{t(config.text)}</span>;
+}
 
 export function ReservationsPage() {
   const { t, locale } = useLocale();
@@ -172,7 +208,9 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
   const { preferences } = usePreferences();
   const updateStatus = useUpdateReservationStatus();
   const complete = useCompleteReservation();
-  const [reason, setReason] = useState("");
+  const reliability = useCustomerReliability(reservation.id);
+  const [reasonCode, setReasonCode] = useState<CancellationReason | "">("");
+  const [note, setNote] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, { complete: string; cancel: string }>>(() =>
     Object.fromEntries(
@@ -186,6 +224,7 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
   const remaining = describeRemaining(reservation.expires_at, t);
   const allowed = NEXT_STATUS[reservation.status] ?? [];
   const active = ["REQUESTED", "CONFIRMED", "READY"].includes(reservation.status);
+  const cancelReasonValid = reasonCode !== "" && (reasonCode !== "OTHER" || note.trim().length > 0);
   const busy = updateStatus.isPending || complete.isPending;
   const failure = updateStatus.error ?? complete.error;
 
@@ -206,6 +245,15 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
     setQuantities((current) => ({
       ...current,
       [lineId]: { ...(current[lineId] ?? { complete: "0", cancel: "0" }), [field]: value },
+    }));
+  }
+
+  function markNotFound(lineId: string, remaining: number, notFound: boolean) {
+    setQuantities((current) => ({
+      ...current,
+      [lineId]: notFound
+        ? { complete: "0", cancel: String(Math.max(remaining, 0)) }
+        : { complete: String(Math.max(remaining, 0)), cancel: "0" },
     }));
   }
 
@@ -253,6 +301,75 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
         {reservation.note ? <p className="note">“{reservation.note}”</p> : null}
       </section>
 
+      <section aria-labelledby="reliability-title">
+        <h3 id="reliability-title">{t("Customer signals")}</h3>
+        <p className="muted small">
+          {t("Internal only. Derived from the last 30 days in this shop. Never shown to customers.")}
+        </p>
+        {reliability.data ? (
+          <>
+            <div>{reliabilityBadge(reliability.data, t)}</div>
+            <div className="facts">
+              <div>
+                <span className="muted small">{t("Reservations")}</span>
+                <div>{reliability.data.total}</div>
+              </div>
+              <div>
+                <span className="muted small">{t("Collected")}</span>
+                <div>{reliability.data.completed}</div>
+              </div>
+              <div>
+                <span className="muted small">{t("Customer cancellations")}</span>
+                <div>{reliability.data.customer_cancelled}</div>
+              </div>
+              <div>
+                <span className="muted small">{t("Late expiries")}</span>
+                <div>{reliability.data.confirmed_then_expired}</div>
+              </div>
+              <div>
+                <span className="muted small">{t("Shop cancellations")}</span>
+                <div>{reliability.data.staff_cancelled}</div>
+              </div>
+              <div>
+                <span className="muted small">{t("Expired before confirmation")}</span>
+                <div>{reliability.data.expired_before_confirm}</div>
+              </div>
+            </div>
+          </>
+        ) : reliability.error ? (
+          <p className="alert alert--error" role="alert">
+            {t(reliability.error.message)}
+          </p>
+        ) : (
+          <p className="muted">{t("Loading signals…")}</p>
+        )}
+      </section>
+
+      {reservation.status === "CANCELLED" ? (
+        <section aria-labelledby="cancellation-title">
+          <h3 id="cancellation-title">{t("Cancellation")}</h3>
+          <div className="facts">
+            <div>
+              <span className="muted small">{t("Reason")}</span>
+              <div>{cancellationReasonLabel(reservation.cancel_reason_code, t)}</div>
+            </div>
+            <div>
+              <span className="muted small">{t("Started by")}</span>
+              <div>
+                {reservation.cancel_source === "CUSTOMER"
+                  ? t("Customer")
+                  : reservation.cancel_source === "STAFF"
+                    ? t("Shop")
+                    : reservation.cancel_source === "SYSTEM"
+                      ? t("System")
+                      : "—"}
+              </div>
+            </div>
+          </div>
+          {reservation.cancel_note ? <p className="note">“{reservation.cancel_note}”</p> : null}
+        </section>
+      ) : null}
+
       <section aria-labelledby="lines-title">
         <h3 id="lines-title">{t("Cards")}</h3>
         <table className="table table--tight">
@@ -267,6 +384,9 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
               </th>
               <th scope="col" className="num">
                 {t("Done")}
+              </th>
+              <th scope="col" className="num">
+                {t("Cancelled / not found")}
               </th>
             </tr>
           </thead>
@@ -298,6 +418,7 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
                 <td className="num">{line.quantity}</td>
                 <td className="num">{formatMoney(line.unit_price.amount_minor, line.unit_price.currency, locale)}</td>
                 <td className="num">{line.completed_quantity}</td>
+                <td className="num">{line.cancelled_quantity}</td>
               </tr>
             ))}
           </tbody>
@@ -341,23 +462,45 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
             {confirmCancel ? (
               <div className="confirm">
                 <div className="field">
-                  <label htmlFor="cancel-reason">{t("Reason (optional)")}</label>
-                  <input
+                  <label htmlFor="cancel-reason">{t("Reason")}</label>
+                  <select
                     id="cancel-reason"
-                    value={reason}
-                    maxLength={2000}
-                    onChange={(event) => setReason(event.target.value)}
-                    placeholder={t("Customer changed their mind, cards damaged…")}
-                  />
+                    value={reasonCode}
+                    onChange={(event) => setReasonCode(event.target.value as CancellationReason | "")}
+                  >
+                    <option value="">{t("Choose a reason…")}</option>
+                    {CANCEL_REASONS.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {t(item.label)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+                {reasonCode === "OTHER" ? (
+                  <div className="field">
+                    <label htmlFor="cancel-note">{t("Tell us more")}</label>
+                    <input
+                      id="cancel-note"
+                      value={note}
+                      maxLength={200}
+                      onChange={(event) => setNote(event.target.value)}
+                      placeholder={t("Short internal note")}
+                    />
+                  </div>
+                ) : null}
                 <div className="button-row">
                   <button
                     type="button"
                     className="btn btn--danger"
-                    disabled={busy}
+                    disabled={busy || !cancelReasonValid}
                     onClick={() =>
                       updateStatus.mutate(
-                        { id: reservation.id, status: "CANCELLED", reason: reason || undefined },
+                        {
+                          id: reservation.id,
+                          status: "CANCELLED",
+                          reason_code: reasonCode || undefined,
+                          note: note.trim() || undefined,
+                        },
                         { onSuccess: () => setConfirmCancel(false) },
                       )
                     }
@@ -368,7 +511,9 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
                     {t("Keep reservation")}
                   </button>
                 </div>
-                <p className="hint">{t("Cancelling releases the held stock immediately.")}</p>
+                <p className="hint">
+                  {t("Cancelling releases the held stock immediately. The reason is stored for the shop only.")}
+                </p>
               </div>
             ) : null}
           </section>
@@ -377,13 +522,14 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
             <h3 id="complete-title">{t("Complete at the counter")}</h3>
             <p className="muted small">
               {t(
-                "Adjust quantities if the customer takes fewer cards. Completed copies become sales; cancelled ones return to stock.",
+                "Adjust quantities if the customer takes fewer cards. Tick Not found when a card cannot be located; those copies return to stock while the rest of the order completes.",
               )}
             </p>
             <table className="table table--tight">
               <thead>
                 <tr>
                   <th scope="col">{t("Card")}</th>
+                  <th scope="col">{t("Not found")}</th>
                   <th scope="col">{t("Complete")}</th>
                   <th scope="col">{t("Cancel")}</th>
                 </tr>
@@ -392,6 +538,10 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
                 {reservation.lines.map((line) => {
                   const left = line.quantity - line.completed_quantity - line.cancelled_quantity;
                   const entry = quantities[line.line_id] ?? { complete: "0", cancel: "0" };
+                  const notFound =
+                    left > 0 &&
+                    Math.max(0, Number(entry.complete) || 0) === 0 &&
+                    Math.max(0, Number(entry.cancel) || 0) === left;
                   return (
                     <tr key={line.line_id}>
                       <td>
@@ -419,11 +569,21 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
                       </td>
                       <td>
                         <input
+                          aria-label={t("Mark {name} as not found", { name: line.name })}
+                          type="checkbox"
+                          checked={notFound}
+                          disabled={left === 0 || busy}
+                          onChange={(event) => markNotFound(line.line_id, left, event.target.checked)}
+                        />
+                      </td>
+                      <td>
+                        <input
                           aria-label={t("Copies of {name} to complete", { name: line.name })}
                           type="number"
                           min={0}
                           max={left}
                           value={entry.complete}
+                          disabled={left === 0 || busy}
                           onChange={(event) => setQuantity(line.line_id, "complete", event.target.value)}
                         />
                       </td>
@@ -434,6 +594,7 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
                           min={0}
                           max={left}
                           value={entry.cancel}
+                          disabled={left === 0 || busy}
                           onChange={(event) => setQuantity(line.line_id, "cancel", event.target.value)}
                         />
                       </td>

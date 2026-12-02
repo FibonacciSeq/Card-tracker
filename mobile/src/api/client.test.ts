@@ -72,6 +72,21 @@ describe("getStock", () => {
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(Object.fromEntries(url.searchParams)).toEqual({ sort: "relevance", limit: "40" });
   });
+
+  it("trims padded search text before sending requests", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://cards.example");
+    const fetchMock = mockFetch();
+    const { getShops, getStock } = await import("./client");
+
+    await getShops("  bolt  ");
+    await getStock("bolt-shop", { query: "  lightning  " });
+
+    const shopsUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(shopsUrl.searchParams.get("product")).toBe("bolt");
+
+    const stockUrl = new URL(String(fetchMock.mock.calls[1][0]));
+    expect(stockUrl.searchParams.get("query")).toBe("lightning");
+  });
 });
 
 describe("customer session refresh", () => {
@@ -131,5 +146,62 @@ describe("customer session refresh", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(unauthorized).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("cancellation requests", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the reason and note for a guest hold", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://cards.example");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({
+      ok: true,
+      text: async () => JSON.stringify({ id: "reservation-1", status: "CANCELLED" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { cancelReservation } = await import("./client");
+
+    await cancelReservation("reservation-1", "bolt-shop", "guest-token", {
+      reason: "OTHER",
+      note: "Store closed early",
+    });
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://cards.example/v1/reservations/reservation-1/cancel",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      reason: "OTHER",
+      note: "Store closed early",
+    });
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({
+      "X-Shop-Slug": "bolt-shop",
+      "X-Reservation-Token": "guest-token",
+    });
+  });
+
+  it("sends the reason with the account bearer token", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://cards.example");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({
+      ok: true,
+      text: async () => JSON.stringify({ id: "reservation-1", status: "CANCELLED" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { cancelMyReservation } = await import("./client");
+
+    await cancelMyReservation("reservation-1", "account-token", { reason: "FOUND_ELSEWHERE", note: "" });
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://cards.example/v1/me/reservations/reservation-1/cancel",
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      reason: "FOUND_ELSEWHERE",
+      note: "",
+    });
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({
+      Authorization: "Bearer account-token",
+    });
   });
 });

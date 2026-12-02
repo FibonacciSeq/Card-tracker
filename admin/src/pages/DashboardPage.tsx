@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
 import { useDashboard } from "../api/queries";
+import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
 
 export function DashboardPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { data, isPending, error, refetch, isFetching } = useDashboard();
 
   return (
@@ -53,6 +54,11 @@ export function DashboardPage() {
               label={t("Sold today")}
               value={`${data.today_sales_minor}`}
               hint={t("Copies sold through the app")}
+            />
+            <Stat
+              label={t("Sales total today")}
+              value={formatMoney(data.today_sales_total_minor, data.currency, locale)}
+              hint={t("Money from today's sales")}
             />
             <Stat
               label={t("Low stock")}

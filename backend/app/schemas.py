@@ -6,21 +6,26 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.constants import (
     CONDITIONS,
+    DEFAULT_AUDIT_LOG_RETENTION_DAYS,
     DEFAULT_HOLD_HOURS,
     DEFAULT_LOCALE,
     DEFAULT_ROUNDING_INCREMENT_MINOR,
     FINISHES,
     MAX_ARCHIVE_RETENTION_DAYS,
+    MAX_AUDIT_LOG_RETENTION_DAYS,
     MAX_HOLD_HOURS,
     MAX_MARKUP_PERCENT,
     MAX_PRICE_MINOR,
     MAX_ROUNDING_INCREMENT_MINOR,
     MINOR_UNITS_PER_MAJOR,
+    RELIABILITY_WINDOW_DAYS,
+    CancellationReason,
+    CancelSource,
     Condition,
     Finish,
     NotificationStatus,
@@ -114,6 +119,8 @@ class StaffShopOut(ShopOut):
     repriced_stock: int | None = None
     stock_without_scryfall_prices: int | None = None
     archive_retention_days: int = 0
+    audit_log_retention_days: int = DEFAULT_AUDIT_LOG_RETENTION_DAYS
+    allow_customer_cancel_after_confirm: bool = False
 
 
 class CardOut(BaseModel):
@@ -197,6 +204,17 @@ class ReservationLineOut(BaseModel):
     image_normal: str | None = None
 
 
+class ReservationCancelIn(BaseModel):
+    reason: CancellationReason
+    note: str = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def _note_required_for_other(self):
+        if self.reason == "OTHER" and not self.note.strip():
+            raise ValueError("A note is required when the reason is OTHER.")
+        return self
+
+
 class ReservationOut(BaseModel):
     id: uuid.UUID
     public_ref: str
@@ -208,6 +226,25 @@ class ReservationOut(BaseModel):
     customer_name: str
     lines: list[ReservationLineOut]
     access_token: str | None = None
+    can_cancel: bool = True
+    cancel_source: CancelSource | None = None
+    cancel_reason_code: CancellationReason | None = None
+    cancel_note: str | None = None
+    confirmed_at: datetime | None = None
+    ready_at: datetime | None = None
+
+
+class CustomerReliabilityOut(BaseModel):
+    """Staff-only reliability summary. Never returned to customers."""
+
+    window_days: int = RELIABILITY_WINDOW_DAYS
+    total: int
+    completed: int
+    customer_cancelled: int
+    confirmed_then_expired: int
+    staff_cancelled: int
+    expired_before_confirm: int
+    label: str
 
 
 class StaffReservationOut(ReservationOut):
@@ -399,6 +436,25 @@ class FavoriteShopListOut(BaseModel):
     items: list[FavoriteShopOut]
 
 
+class WishlistAddIn(BaseModel):
+    card_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
+
+
+class WishlistItemOut(BaseModel):
+    card_id: uuid.UUID
+    name: str
+    set_code: str
+    set_name: str
+    collector_number: str
+    rarity: str
+    image_small: str | None = None
+    created_at: datetime
+
+
+class WishlistListOut(BaseModel):
+    items: list[WishlistItemOut]
+
+
 class MeNotificationOut(BaseModel):
     id: int
     kind: str
@@ -535,6 +591,8 @@ class StockSellIn(BaseModel):
 class StatusUpdateIn(BaseModel):
     status: ReservationStatusUpdate
     reason: str | None = Field(default=None, max_length=2000)
+    reason_code: CancellationReason | None = None
+    note: str = Field(default="", max_length=200)
 
 
 class CompleteLineIn(BaseModel):
@@ -676,6 +734,13 @@ class AuditEventOut(BaseModel):
     created_at: datetime
 
 
+class AuditLogCleanupOut(BaseModel):
+    """Result of an owner-triggered activity-log cleanup."""
+
+    deleted: int
+    retention_days: int
+
+
 class StockImportErrorOut(BaseModel):
     row: int
     message: str
@@ -718,6 +783,7 @@ class DashboardOut(BaseModel):
     active_reservations: int
     open_requests: int = 0
     today_sales_minor: int
+    today_sales_total_minor: int
     currency: str
     low_stock: int
     stale_stock: int
@@ -742,6 +808,8 @@ class SettingsUpdateIn(BaseModel):
         default=None, ge=1, le=MAX_ROUNDING_INCREMENT_MINOR // MINOR_UNITS_PER_MAJOR
     )
     archive_retention_days: int | None = Field(default=None, ge=0, le=MAX_ARCHIVE_RETENTION_DAYS)
+    audit_log_retention_days: int | None = Field(default=None, ge=0, le=MAX_AUDIT_LOG_RETENTION_DAYS)
+    allow_customer_cancel_after_confirm: bool | None = None
 
 
 class ScryfallRefreshOut(BaseModel):

@@ -11,6 +11,7 @@ const FILTERS = [
   { value: "reservation", label: "Reservations" },
   { value: "settings", label: "Settings" },
   { value: "staff", label: "Team" },
+  { value: "audit", label: "Log cleanup" },
 ];
 
 const ACTION_LABELS: Record<string, string> = {
@@ -25,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   "stock.delete": "Archived card deleted",
   "stock.delete_all": "Archive deleted",
   "stock.delete_expired": "Expired archive cleaned",
+  "audit.cleanup": "Activity log cleaned",
   "reservation.status": "Reservation updated",
   "reservation.complete": "Reservation completed",
   "settings.update": "Settings changed",
@@ -37,6 +39,7 @@ const ACTION_TONES: Record<string, string> = {
   reservation: "badge--ready",
   settings: "badge--requested",
   staff: "badge--completed",
+  audit: "badge--requested",
 };
 
 export function ActivityPage() {
@@ -50,7 +53,11 @@ export function ActivityPage() {
       <header className="page__header">
         <div>
           <h1>{t("Activity")}</h1>
-          <p className="muted">{t("A record of who changed what, newest first. Entries cannot be edited.")}</p>
+          <p className="muted">
+            {t(
+              "A record of who changed what, newest first. Entries cannot be edited and are removed when they pass the retention period.",
+            )}
+          </p>
         </div>
         <label className="field field--inline">
           <span>{t("Show")}</span>

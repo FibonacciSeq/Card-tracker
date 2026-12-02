@@ -1,6 +1,7 @@
-# Product decisions — account lifecycle and special-order pricing
+# Product decisions — account lifecycle, hold cleanup, wishlist, and special-order pricing
 
-Status: **accepted 2026-11-07**, before the vendor pilot.
+Status: **accepted 2026-11-07**, before the vendor pilot. Customer-side hold
+cleanup and the card-level wishlist were accepted **2026-11-30**.
 
 This note closes the account-UX and special-order pricing questions from the
 Step 5 release checklist. It is the source of truth for the customer-facing copy
@@ -79,6 +80,68 @@ Email change is an identity change, not a security event on shop data:
   fresh token pair;
 - unowned guest rows matching the new address are claimed;
 - device-local guest data is not deleted.
+
+### 1.5 Delete a finished hold
+
+`DELETE /v1/reservations/{id}` (guest token) and
+`DELETE /v1/me/reservations/{id}` (customer account) remove a hold from the
+customer's view. This is a **soft delete**: `customer_deleted_at` is stamped on
+the reservation row; the row is not physically removed.
+
+| Area | Result |
+| --- | --- |
+| Eligible states | `COMPLETED`, `CANCELLED`, and `EXPIRED` holds; active holds return `409 invalid_state` |
+| Customer views | Deleted holds are hidden from account list/detail and guest detail/reference lookup |
+| Shop records | The reservation, its lines, stock movements, and staff/tenant history stay intact |
+| Local device | The app removes the hold and its stored guest token, so the customer cannot reopen it |
+| Repeated delete | Idempotent; deleting an already-hidden hold still succeeds |
+| Guest access | Requires `X-Shop-Slug` and `X-Reservation-Token`, the same headers as guest detail/cancel |
+| Account audit | Signed-in deletes record `reservation.deleted_for_customer` in the customer audit log |
+
+The confirmation copy says the hold will be removed from "your holds and this
+device" and that "the shop keeps its reservation history." Customers can still
+pick up or use an active hold; they must cancel or wait for expiry before
+deleting it.
+
+### 1.6 Card wishlist
+
+A wishlist entry is a **card**, not an exact shop/variant subscription. The
+customer saves a card once and hears about it when any shop stocks any matching
+online, non-archived stock row.
+
+| Area | Result |
+| --- | --- |
+| Scope | One `(user_id, card_id)` row; finish, condition, language, and shop do not split the entry |
+| Guest use | The visible list is local-first on the device and works without an account |
+| Account sync | Signed-in saves/removals call `/v1/me/wishlist`; local guest entries are pushed on sign-in and restored on other devices |
+| Guest notices | Guest entries stay device-local and receive no remote notice until the customer signs in |
+| Trigger | Any online, non-archived stock row for the card gains available quantity |
+| Delivery | `WISHLIST_STOCK` in-app + push row with shop, card, variant, price, and a card deep link |
+| Dedupe | At most one notice per customer per stock row; a new stock row for the card can notify again |
+| Removal | `DELETE /v1/me/wishlist/{card_id}` is idempotent; removing a card also removes it from the device list |
+| RLS | Customer rows are owner-scoped; the stock-arrival service uses a separate trusted wishlist worker context |
+
+This is intentionally separate from restock alerts (one shop/variant, one-shot)
+and favorite-shop subscriptions (one shop, every arriving card). A customer can
+use all three without merging their delivery semantics.
+
+### 1.7 Cancellation policy
+
+Cancellation protects the shop's staff time and stock after an order has been
+seen. The customer may cancel only while the hold is still `REQUESTED`. Once
+staff confirm it, the customer is told to contact the shop; the shop remains in
+control of any later cancellation.
+
+| Area | Result |
+| --- | --- |
+| Reason | Required for customer/guest cancellation; `OTHER` requires a short note |
+| Staff cancellation | Also chooses a reason from the reservation detail |
+| Owner opt-in | `allow_customer_cancel_after_confirm` (default off) restores cancellation for `CONFIRMED`/`READY` holds |
+| Client flag | `reservation_out.can_cancel` is the only source of truth for showing the customer button |
+| Reliability | Internal 30-day summary derived from reservation history, never a rating or customer-visible score |
+| Labels | `NEW`, `RELIABLE`, `SOME_CANCELLATIONS`, `FREQUENT_CANCELLATIONS`, always alongside raw counts |
+| Exclusions | Expiries before confirmation and staff cancellations never count against the customer |
+| Visibility | `GET /v1/staff/reservations/{id}/customer-reliability` is staff-only and tenant-scoped |
 
 ## 2. Special-order conversion pricing
 

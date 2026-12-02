@@ -31,7 +31,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app import models, schemas
 from app.constants import RESERVATION_ACTIVE_STATUSES
-from app.db import set_customer_context, set_push_worker_context, set_tenant_context
+from app.db import (
+    set_customer_context,
+    set_push_worker_context,
+    set_tenant_context,
+    set_wishlist_worker_context,
+)
 from app.services import accounts, audit, reservations
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
@@ -433,6 +438,35 @@ def test_push_tokens_are_customer_scoped_and_worker_visible(app_session: Session
     set_push_worker_context(app_session)
     visible = {row.id for row in app_session.scalars(select(models.PushToken)).all()}
     assert {token_a.id, token_b.id} <= visible
+
+
+def test_wishlist_items_are_customer_scoped_and_worker_visible(app_session: Session, admin: Session) -> None:
+    suffix = uuid.uuid4().hex[:8]
+    shop = _make_shop(admin)
+    customer_a = _make_customer(admin, f"wish-a-{suffix}@example.com")
+    customer_b = _make_customer(admin, f"wish-b-{suffix}@example.com")
+    a = models.WishlistItem(
+        id=uuid.uuid4(),
+        user_id=customer_a.id,
+        card_id=shop["card_id"],
+    )
+    b = models.WishlistItem(
+        id=uuid.uuid4(),
+        user_id=customer_b.id,
+        card_id=shop["card_id"],
+    )
+    admin.add_all([a, b])
+    admin.commit()
+
+    assert app_session.scalars(select(models.WishlistItem)).all() == []
+
+    set_customer_context(app_session, customer_a.id)
+    assert {row.id for row in app_session.scalars(select(models.WishlistItem)).all()} == {a.id}
+
+    app_session.rollback()
+    set_wishlist_worker_context(app_session)
+    visible = {row.id for row in app_session.scalars(select(models.WishlistItem)).all()}
+    assert {a.id, b.id} <= visible
 
 
 def test_notifications_are_customer_scoped(app_session: Session, admin: Session) -> None:

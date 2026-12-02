@@ -24,14 +24,18 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.constants import (
+    CANCEL_SOURCES,
+    CANCELLATION_REASONS,
     CARD_REQUEST_STATUSES,
     CONDITIONS,
+    DEFAULT_AUDIT_LOG_RETENTION_DAYS,
     DEFAULT_CURRENCY,
     DEFAULT_HOLD_HOURS,
     DEFAULT_LOCALE,
     DEFAULT_TIMEZONE,
     FINISHES,
     MAX_ARCHIVE_RETENTION_DAYS,
+    MAX_AUDIT_LOG_RETENTION_DAYS,
     MAX_HOLD_HOURS,
     PUSH_PLATFORMS,
     RESERVATION_STATUSES,
@@ -88,6 +92,14 @@ class TenantSettings(Base):
     stock_import_pricing: Mapped[dict | None] = mapped_column(JSON)
     scryfall_pricing: Mapped[dict | None] = mapped_column(JSON)
     archive_retention_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    audit_log_retention_days: Mapped[int] = mapped_column(
+        Integer,
+        default=DEFAULT_AUDIT_LOG_RETENTION_DAYS,
+        server_default=str(DEFAULT_AUDIT_LOG_RETENTION_DAYS),
+    )
+    allow_customer_cancel_after_confirm: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     tenant: Mapped[Tenant] = relationship(back_populates="settings")
@@ -97,6 +109,10 @@ class TenantSettings(Base):
         CheckConstraint(
             f"archive_retention_days >= 0 AND archive_retention_days <= {MAX_ARCHIVE_RETENTION_DAYS}",
             name="ck_settings_archive_retention_days",
+        ),
+        CheckConstraint(
+            f"audit_log_retention_days >= 0 AND audit_log_retention_days <= {MAX_AUDIT_LOG_RETENTION_DAYS}",
+            name="ck_settings_audit_log_retention_days",
         ),
     )
 
@@ -222,6 +238,26 @@ class FavoriteShop(Base):
     )
 
 
+class WishlistItem(Base):
+    """A card a signed-in customer wants to hear about when any shop stocks it."""
+
+    __tablename__ = "wishlist_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    card_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("cards.id", ondelete="CASCADE"), index=True)
+    # Dedupe marker: one notification per stock row per wishlisted card.
+    last_notified_stock_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("stock.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "card_id", name="uq_wishlist_items_card"),
+        Index("ix_wishlist_items_user_created", "user_id", "created_at"),
+    )
+
+
 class CustomerRefreshToken(Base):
     """A refresh token used to reissue a customer access token without a new OTP."""
 
@@ -328,6 +364,14 @@ class Reservation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_source: Mapped[str | None] = mapped_column(String(20))
+    cancel_reason_code: Mapped[str | None] = mapped_column(String(30))
+    cancel_note: Mapped[str | None] = mapped_column(Text)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Customer-side delete marker. The reservation row stays with the tenant so
+    # shops keep their sale/release history; only the customer's own views hide it.
+    customer_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     lines: Mapped[list[ReservationLine]] = relationship(
         back_populates="reservation", cascade="all, delete-orphan", order_by="ReservationLine.name"
@@ -339,6 +383,12 @@ class Reservation(Base):
         Index("ix_reservations_due", "status", "expires_at"),
         Index("ix_reservations_tenant_status", "tenant_id", "status", "created_at"),
         Index("ix_reservations_customer", "customer_id", "created_at"),
+        Index("ix_reservations_tenant_customer", "tenant_id", "customer_id", "created_at"),
+        CheckConstraint(sql_in("cancel_source", CANCEL_SOURCES), name="ck_reservations_cancel_source"),
+        CheckConstraint(
+            sql_in("cancel_reason_code", CANCELLATION_REASONS),
+            name="ck_reservations_cancel_reason_code",
+        ),
     )
 
 

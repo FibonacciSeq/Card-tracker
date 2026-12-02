@@ -354,7 +354,11 @@ def test_account_actions_and_token_boundaries(client, db, tenant, card, stock, a
     assert client.get("/v1/me", headers=auth).status_code == 401
     assert client.get("/v1/staff/me", headers=headers).status_code == 401
 
-    cancelled = client.post(f"/v1/me/reservations/{reservation['id']}/cancel", headers=headers)
+    cancelled = client.post(
+        f"/v1/me/reservations/{reservation['id']}/cancel",
+        json={"reason": "CHANGED_MIND"},
+        headers=headers,
+    )
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["status"] == "CANCELLED"
 

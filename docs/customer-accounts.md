@@ -4,7 +4,9 @@ Status: **implemented** on 2026-10-29; extended 2026-11-06 with refresh
 sessions, revoke-all, email change, customer account audit events, a customer
 notification delivery log, and push-token diagnostics. Account lifecycle copy
 and special-order pricing were settled on 2026-11-07 in
-[`product-decisions.md`](product-decisions.md).
+[`product-decisions.md`](product-decisions.md). Customer-side soft deletion of
+finished holds and account-backed card wishlists with stock-arrival notices were
+added on 2026-11-30.
 
 This records the Step 5 account slice: optional customer accounts, email OTP
 login, `/v1/me`, and automatic claiming of guest reservations, restock alerts,
@@ -37,6 +39,8 @@ and special orders. Guest checkout remains the default path.
 | Sign-out | Revoke this device's refresh session, remove account tokens and query cache; leave other devices and device-local guest rows alone |
 | Sign out everywhere | Revoke every refresh session, then remove this device's tokens and account cache |
 | Delete account | Soft-close the account, revoke every session, keep shop history and device-local guest rows; see the lifecycle matrix |
+| Delete finished hold | Stamp `customer_deleted_at` for `COMPLETED`, `CANCELLED`, or `EXPIRED` holds; hide it from customer views while shop history remains |
+| Wishlist | Save cards on the device first; sync `(user_id, card_id)` rows to the account when signed in; notify when any shop stocks the card |
 | App launch | Restore the persisted session, then refresh or return to sign-in if it is invalid |
 
 ### Why global identity
@@ -180,6 +184,42 @@ notification index, and the Postgres customer policy. Its downgrade drops the
 policy and index and removes the columns. The migration runner widens
 `alembic_version.version_num` to 64 characters on Postgres so the existing
 38-character `0006_customer_notification_preferences` revision id round-trips.
+
+### 3.5 Customer-side hold deletion
+
+Alembic `0021_customer_deleted_holds` adds a nullable `customer_deleted_at`
+column to `reservations`. It is a customer-view marker only: the reservation
+row, lines, stock movements, tenant audit rows, and staff records are unchanged.
+Guest and account detail/list paths filter rows where the marker is set; delete
+endpoints intentionally load deleted rows so repeat deletes are idempotent.
+
+### 3.6 Wishlist storage and RLS
+
+Alembic `0023_wishlist_items` adds `wishlist_items`, unique on
+`(user_id, card_id)`, with indexes for customer listing, card lookup, and the
+last-notified stock marker. The table is global like `cards`, not tenant-owned,
+because one customer can want the same card at any shop.
+
+Postgres RLS has two policies:
+
+- the owning customer can read/write rows where
+  `user_id = app.customer_id`;
+- the trusted stock-arrival service can read/update all wishlist rows while
+  `app.wishlist_worker = 'on'`, set by `set_wishlist_worker_context`.
+
+Account endpoints use the normal customer context. The stock-arrival path sets
+the separate worker context only while claiming waiters, so it can queue notices
+for customers at other shops without exposing their lists through account APIs.
+
+### 3.7 Cancellation policy storage
+
+Alembic `0024_cancellation_policy` adds `cancel_source`, `cancel_reason_code`,
+`cancel_note`, `confirmed_at`, and `ready_at` to `reservations`, a
+`(tenant_id, customer_id, created_at)` index, and the
+`allow_customer_cancel_after_confirm` tenant setting (default off). The cancel
+source/reason columns have check constraints so only the documented values can
+be stored. Reliability is computed from these history columns at read time;
+there is no separate rating table and no customer-facing score.
 
 ## 4. OTP lifecycle
 
@@ -509,8 +549,29 @@ POST /v1/me/reservations/{id}/cancel
 ```
 
 Both return the full existing `ReservationOut` shape, with no access token.
-Ownership is checked by `customer_id`; the detail handler sets the tenant
-context only after resolving the customer-owned row.
+`POST .../cancel` requires a body:
+`{"reason": "CHANGED_MIND", "note": ""}`. Valid reasons are `CHANGED_MIND`,
+`FOUND_ELSEWHERE`, `CANNOT_PICK_UP`, `WRONG_ITEM`, `DUPLICATE`, and `OTHER`;
+`OTHER` requires a non-empty `note`. Cancellation is accepted only while the
+hold is `REQUESTED` unless the shop opts into
+`allow_customer_cancel_after_confirm`. Ownership is checked by `customer_id`;
+the detail handler sets the tenant context only after resolving the
+customer-owned row.
+
+```http
+DELETE /v1/me/reservations/{id}
+204
+```
+
+Soft-delete a `COMPLETED`, `CANCELLED`, or `EXPIRED` hold by stamping
+`customer_deleted_at`. The hold disappears from customer list/detail views, but
+the shop keeps every reservation record. An active hold returns 409
+`invalid_state`; a repeat delete is a successful no-op.
+
+Guests can clean up the same terminal holds with
+`DELETE /v1/reservations/{id}`, using the existing `X-Shop-Slug` and
+`X-Reservation-Token` headers. Both delete paths remove the customer's device
+copy when the app handles the response.
 
 ```http
 GET /v1/me/card-requests
@@ -568,6 +629,51 @@ When a stock row gains available stock, the stock-changing transaction enqueues
 `FAVORITE_SHOP_STOCK` in-app + push rows for that shop's followers, with a card
 deep link and one notice per stock row. Guests have no backend favorite
 subscription and receive no remote notice.
+
+```http
+POST /v1/me/wishlist
+{ "card_ids": ["9a1b...", "4c2d..."] }
+
+201 {
+  "items": [
+    {
+      "card_id": "9a1b...",
+      "name": "Lightning Bolt",
+      "set_code": "LEB",
+      "set_name": "Limited Edition Beta",
+      "collector_number": "161",
+      "rarity": "common",
+      "image_small": "https://...",
+      "created_at": "..."
+    }
+  ]
+}
+```
+
+Save cards idempotently for the signed-in customer. `card_ids` is capped at 200;
+unknown card IDs return 404 before any row is written. A card is wishlisted once
+per customer, across every shop and variant, so a `wishlist_items` row is unique
+on `(user_id, card_id)`.
+
+```http
+GET /v1/me/wishlist
+DELETE /v1/me/wishlist/{card_id}
+204
+```
+
+`GET` returns the customer's saved cards newest first. `DELETE` is a safe no-op
+for a card the customer has not saved. The mobile app stores the visible list
+locally first, so guests can save cards without an account; signed-in saves and
+removals call these endpoints, and local guest entries are pushed to the account
+on sign-in. Another device restores the list from the account copy.
+
+When any online, non-archived stock row for a saved card gains available
+quantity, the stock-arrival transaction enqueues a `WISHLIST_STOCK` in-app + push
+row for each customer wishing for that card, with the shop, card name, variant,
+price, and a card deep link. Each stock row notifies a customer at most once;
+`wishlist_items.last_notified_stock_id` records the last delivered row, so a new
+stock row for the same card can notify again later. Guests keep their local list
+but receive no remote notice.
 
 ```http
 GET /v1/me/notifications?limit=50&cursor=123
@@ -667,6 +773,8 @@ No token means the current guest behavior, unchanged.
 - `customer_audit_events` is global because one customer spans tenants; RLS
   limits rows to the active `app.customer_id`.
 - `push_tokens` are customer-scoped and visible to the push worker context.
+- `wishlist_items` are customer-scoped and visible to the trusted wishlist
+  worker context used by the stock-arrival service.
 - `notifications` keeps its tenant policy and gains a permissive customer
   policy. Customer account reads therefore see only rows with the matching
   `user_id`, while the worker still drains a whole tenant's outbox.
@@ -683,7 +791,9 @@ Postgres coverage proves:
 - customer audit rows are isolated to their customer and reject cross-customer
   writes;
 - customer notification rows are isolated across customers and tenants, while
-  a tenant context still sees the tenant's whole notification outbox.
+  a tenant context still sees the tenant's whole notification outbox;
+- wishlist rows are isolated to their customer and become visible to the
+  wishlist worker context for stock-arrival matching.
 
 The Alembic `0008_customer_notifications` downgrade/upgrade round trip is
 verified separately on PostgreSQL and SQLite. The customer notification RLS
@@ -760,12 +870,33 @@ Detail screens:
 - try the account detail endpoint when signed in;
 - fall back to the local guest row/token when the account does not own it;
 - use account accept/cancel/unsubscribe when the row came from `/v1/me`;
-- use the existing guest-token action otherwise.
+- use the existing guest-token action otherwise;
+- show "Delete this hold" only for `COMPLETED`, `CANCELLED`, or `EXPIRED`
+  holds, with a confirmation that explains the shop keeps its reservation
+  history;
+- after deletion, remove the stored guest token, local hold, and React Query
+  cache entry, then return to the holds list.
 
 Create forms:
 
 - when signed in, show the account email as locked and send the Bearer token;
 - when signed out, keep the current email input and guest flow.
+
+### Wishlist state
+
+`WishlistProvider` keeps a local-first card list in AsyncStorage:
+
+- stock rows and card detail expose a heart; saving/removing is immediate and
+  deduped by `card.id`;
+- the screen and home shortcut count saved cards; tapping a saved card searches
+  the home directory by name;
+- while signed in, add/remove calls `/v1/me/wishlist`, and sign-in pushes any
+  local guest entries to the account before merging the remote list;
+- remote metadata wins on the same card, while a local saved timestamp is kept;
+- a failed sync leaves the local copy usable, and a later token rotation retries
+  the initial push;
+- the screen says whether in-stock alerts are on and links to account
+  notification settings; guest cards show a sign-in prompt instead.
 
 ### Notification delivery
 
@@ -852,6 +983,10 @@ Backend:
   overwrites another owner;
 - `/v1/me` lists and details return only the customer's rows across tenants;
 - account cancel/accept/unsubscribe works;
+- wishlist add/list/remove is idempotent and customer-scoped, unknown cards return
+  404, and a card is saved once across shops;
+- stock arrival notifies a wishlisted customer once per stock row, with in-app +
+  push payloads and no notice for offline, archived, or unavailable stock;
 - claimed restock alerts still work with the guest unsubscribe token;
 - inactive accounts are rejected;
 - refresh tokens rotate and reject replay;
@@ -875,7 +1010,7 @@ Backend:
   tokens, sets `revoked_at` for invalid tokens, and keeps the existing retry
   behavior;
 - Postgres RLS tests for global users, customer context, claim scope, push
-  tokens, customer audit rows, and notification rows.
+  tokens, customer audit rows, notification rows, and wishlist items.
 - migration downgrade/upgrade verified on PostgreSQL and SQLite.
 
 Mobile:
@@ -891,6 +1026,11 @@ Mobile:
   - signing out one device leaves the other able to refresh; sign-out-all and
     account deletion stop both devices from refreshing;
   - account-only hold detail/cancel works;
+  - finished holds can be deleted from guest and account details, disappear
+    from the list, and leave the shop's reservation history intact;
+  - a guest wishlist saves locally, pushes to the account on sign-in, restores on
+    another device, and a stock arrival at any shop produces one in-app + push
+    notice per stock row;
   - account alert unsubscribe and special-order accept/cancel work;
   - email change signs out other devices, applies the new address, and keeps
     the current device signed in;
@@ -918,6 +1058,12 @@ verifies that email.
 Rollback:
 
 - stop creating accounts/claims;
+- downgrade `0024_cancellation_policy` to drop cancellation columns, checks,
+  the tenant-customer index, and the settings flag; stored reasons disappear but
+  the reservation history itself remains;
+- downgrade `0023_wishlist_items` to drop the wishlist table, indexes, and both
+  RLS policies; already-queued `WISHLIST_STOCK` notification rows remain in the
+  outbox/feed history;
 - downgrade `0008_customer_notifications` to drop the notification customer
   policy, the customer-log index, and the push-token diagnostic columns; the
   tenant notification policy and existing outbox rows stay in place;

@@ -15,6 +15,29 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     restockAlerts: "Restock alerts",
     favorites: "Favorites",
     Favorites: "Favorites",
+    wishlist: "Wishlist",
+    Wishlist: "Wishlist",
+    "No wishlist cards yet": "No wishlist cards yet",
+    "Tap the heart on any card. We'll notify you when a shop adds it to stock.":
+      "Tap the heart on any card. We'll notify you when a shop adds it to stock.",
+    "Tap the heart on any card to save it here. Sign in to get an in-stock alert.":
+      "Tap the heart on any card to save it here. Sign in to get an in-stock alert.",
+    "Loading wishlist…": "Loading wishlist…",
+    "In-stock alerts are on": "In-stock alerts are on",
+    "Sign in for in-stock alerts": "Sign in for in-stock alerts",
+    "Add {name} to wishlist": "Add {name} to wishlist",
+    "Remove {name} from wishlist": "Remove {name} from wishlist",
+    "In your wishlist": "In your wishlist",
+    "Add to wishlist": "Add to wishlist",
+    "We'll notify you when any shop gets this card in stock.":
+      "We'll notify you when any shop gets this card in stock.",
+    "Sign in to get an alert when any shop gets this card in stock.":
+      "Sign in to get an alert when any shop gets this card in stock.",
+    "Save this card and hear when any shop adds it to stock.":
+      "Save this card and hear when any shop adds it to stock.",
+    "We'll alert you when any shop gets it": "We'll alert you when any shop gets it",
+    "Sign in to get in-stock alerts": "Sign in to get in-stock alerts",
+    "Searches shops for this card": "Searches shops for this card",
     "No favorite shops yet": "No favorite shops yet",
     "Tap the heart on a shop to keep it here for quick access.":
       "Tap the heart on a shop to keep it here for quick access.",
@@ -71,7 +94,7 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     alerts: "Alerts",
     turnOnPush: "Enable push notifications",
     pushInfo:
-      "Get a notification when a hold is ready, a special order is quoted, or a card is back in stock.",
+      "Get a notification when a hold is ready, a special order is quoted, a favorite shop adds new stock, or a wishlist card returns.",
     deviceNeedsNativePush:
       "Push notifications need a physical iOS or Android device. The web preview and simulators cannot register a native token.",
     languageHint: "Choose your preferred language for the app.",

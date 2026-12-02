@@ -144,6 +144,7 @@ def test_new_reservations_notify_every_active_staff_member(client, auth, tenant,
 
     cancelled = client.post(
         _cancel_url(created.json()["id"]),
+        json={"reason": "CHANGED_MIND"},
         headers={"X-Reservation-Token": created.json()["access_token"], "X-Shop-Slug": tenant.slug},
     )
     assert cancelled.status_code == 200, cancelled.text

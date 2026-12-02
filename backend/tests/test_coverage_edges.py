@@ -364,6 +364,7 @@ def test_expiry_worker_run_once_with_nothing_due(monkeypatch):
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
     assert expiry_worker.run_once() == 0
 
 
@@ -379,6 +380,7 @@ def test_expiry_worker_run_once_and_main(monkeypatch):
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 2)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 3)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
     assert expiry_worker.run_once() == 2
 
     monkeypatch.setattr(expiry_worker, "run_once", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
@@ -399,6 +401,23 @@ def test_expiry_worker_logs_purged_archive_rows(monkeypatch):
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 4)
+    monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
+    assert expiry_worker.run_once() == 0
+
+
+def test_expiry_worker_logs_purged_activity_rows(monkeypatch):
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 5)
     assert expiry_worker.run_once() == 0
 
 
@@ -527,11 +546,15 @@ def test_database_context_helpers_with_a_postgres_like_session():
     db_module.set_customer_context(session, uuid.uuid4())
     db_module.set_tenant_context(session, uuid.uuid4())
     db_module.set_push_worker_context(session)
-    assert len(executed) == 3
+    db_module.set_wishlist_worker_context(session)
+    assert len(executed) == 4
     assert session.info["tenant_id"]
     assert session.info["push_worker"] == "on"
+    assert session.info["wishlist_worker"] == "on"
     db_module.set_push_worker_context(session, enabled=False)
     assert session.info["push_worker"] is None
+    db_module.set_wishlist_worker_context(session, enabled=False)
+    assert session.info["wishlist_worker"] is None
 
     class FakeConnection:
         dialect = SimpleNamespace(name="postgresql")
@@ -544,11 +567,18 @@ def test_database_context_helpers_with_a_postgres_like_session():
 
     connection = FakeConnection()
     db_module._restore_rls_context(
-        SimpleNamespace(info={"tenant_id": "t", "customer_id": "c", "push_worker": "on"}),
+        SimpleNamespace(
+            info={
+                "tenant_id": "t",
+                "customer_id": "c",
+                "push_worker": "on",
+                "wishlist_worker": "on",
+            }
+        ),
         None,
         connection,
     )
-    assert len(connection.executed) == 3
+    assert len(connection.executed) == 4
 
     connection = FakeConnection()
     db_module._restore_rls_context(SimpleNamespace(info={}), None, connection)

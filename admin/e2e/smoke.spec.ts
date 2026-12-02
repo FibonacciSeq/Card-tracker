@@ -111,6 +111,16 @@ test("confirms and completes a reservation, releasing the hold", async ({ page, 
   await detail.getByRole("button", { name: "Mark ready for pickup" }).click();
   await expect(detail.getByText("Ready", { exact: true })).toBeVisible();
 
+  const notFound = detail.getByLabel(`Mark ${item!.card.name} as not found`);
+  const completeQty = detail.getByLabel(`Copies of ${item!.card.name} to complete`);
+  const cancelQty = detail.getByLabel(`Copies of ${item!.card.name} to cancel`);
+  await notFound.check();
+  await expect(completeQty).toHaveValue("0");
+  await expect(cancelQty).toHaveValue("1");
+  await notFound.uncheck();
+  await expect(completeQty).toHaveValue("1");
+  await expect(cancelQty).toHaveValue("0");
+
   await detail.getByRole("button", { name: "Complete reservation" }).click();
   await expect(detail.getByText("This reservation is closed.")).toBeVisible();
 
@@ -139,6 +149,7 @@ test("saves shop settings", async ({ page }) => {
   await name.fill("Bolt Shop Deluxe");
   await page.getByLabel("Hold duration (hours)").fill("48");
   await page.getByLabel("Delete archived cards after (days)").fill("0");
+  await page.getByLabel("Delete activity entries after (days)").fill("45");
   const specialOrders = page.getByLabel("Accept special orders for cards that are out of stock");
   await expect(specialOrders).toBeChecked();
   await specialOrders.uncheck();
@@ -150,7 +161,11 @@ test("saves shop settings", async ({ page }) => {
   await expect(page.getByLabel("Display name")).toHaveValue("Bolt Shop Deluxe");
   await expect(page.getByLabel("Hold duration (hours)")).toHaveValue("48");
   await expect(page.getByLabel("Delete archived cards after (days)")).toHaveValue("0");
+  await expect(page.getByLabel("Delete activity entries after (days)")).toHaveValue("45");
   await expect(page.getByLabel("Accept special orders for cards that are out of stock")).not.toBeChecked();
+
+  await page.getByTestId("audit-cleanup").click();
+  await expect(page.getByTestId("audit-cleanup-result")).toHaveText(/^Removed \d+ old activity entries\.$/);
 
   // Restore the seeded setting for the special-order test that follows.
   await page.getByLabel("Accept special orders for cards that are out of stock").check();

@@ -4,8 +4,9 @@ Expo + React Native + TypeScript customer app for the multi-vendor platform.
 The Step 5 slice covers shop discovery, storefront browsing, card detail,
 QR/deep-link entry, local cart, guest reservation, restock alerts,
 special-order requests, confirmation, history, cancellation, optional
-email-OTP customer accounts with `/v1/me` data, native push notifications, and
-a signed-in notification delivery log with push-device diagnostics.
+email-OTP customer accounts with `/v1/me` data, favorite shops, a local-first
+card wishlist with stock-arrival notices, native push notifications, and a
+signed-in notification delivery log with push-device diagnostics.
 
 The API is the source of truth. Guest checkout works without an account; the
 app keeps a local cart and the guest tokens/metadata needed to reopen a hold,
@@ -33,13 +34,22 @@ persisted in secure device storage, restored on cold launch, and combines
   The visible list stays device-local; while signed in, the same shops are also
   registered as account subscriptions so a stock arrival triggers an in-app and
   push notification with a card deep link. Guest favorites stay device-only.
+- Card wishlist saved on the device from any stock card or card-detail heart.
+  Open **Wishlist** from the home shortcut to review or remove saved cards, or
+  tap a card to search every shop for it. The visible list is local-first and
+  works for guests; signed-in saves/removals sync to the account, and guest
+  entries are pushed to the account on sign-in. Any online, non-archived stock
+  row that gains availability at any shop sends a `WISHLIST_STOCK` in-app and
+  push notice, deduped per stock row. Guests receive no remote notices.
 - Local cart persisted on the device, per shop.
 - Guest reservation form with name/email/phone/note validation.
 - Reservation confirmation with reference, countdown, line items, total, and
   payment instructions.
 - Hold history on the home screen, combining account and device-local rows.
 - Reservation detail refreshes from the API using the account or guest token.
-- Cancel a hold from the app; stock is released immediately.
+- Cancel a hold from the app while the API says it is still cancellable;
+  stock is released immediately. A reason is required; after the shop confirms
+  the order the detail screen asks the customer to contact the shop instead.
 - Sold-out card detail shows a single-opt-in restock form. Alerts are listed on
   a dedicated screen, can be removed from the app, and are unsubscribed with a
   signed, stateless token.
@@ -166,12 +176,29 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 1. Tap the heart on any shop card in the directory, or the heart in a shop
    storefront header.
 2. Open **Favorites** from the home screen to see saved shops.
-3. Open a favorite shop to browse it again, or tap its heart to remove it.
-   Favorites stay on this device after sign-out.
-4. While signed in with native push enabled, new stock at a favorite shop also
-   appears in **Notifications** and arrives as a push with a card deep link.
+3. The Favorites screen shows whether new-stock alerts are on, marks each
+   followed shop with a bell, and links to account notification settings. Open a
+   favorite shop to browse it again, or tap its heart to remove it. Favorites
+   stay on this device after sign-out.
+4. While signed in, new stock at a favorite shop appears in **Notifications**;
+   with native push enabled it also arrives as a push with a card deep link.
    The account copy is only a delivery subscription; the visible list remains
    device-local. Guest favorites do not receive remote notifications.
+
+### Wishlist
+
+1. Tap the heart on any stock row or on a card detail page. The card is saved
+   once for the customer, across shops, not per shop or variant.
+2. Open **Wishlist** from the home screen to see saved cards, whether in-stock
+   alerts are on, and a link to account notification settings. Tap a card to
+   search every shop for it, or tap the filled heart to remove it.
+3. The list saves immediately on the device, so it works while signed out.
+   Signed-in saves and removals sync to the account; local guest entries are
+   pushed to the account on sign-in and restored on another device.
+4. While signed in, a restock at any shop for a saved card queues a
+   `WISHLIST_STOCK` in-app + push notice with the shop, variant, price, and a
+   card deep link. Each stock row notifies at most once per customer. Guest
+   wishlist entries are device-local and receive no remote notice.
 
 ### Restock alerts and special orders
 
@@ -193,9 +220,10 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
    code response is shown in the app; in production it arrives by email.
 3. Enter the six-digit code. The backend creates a global customer account on
    first use and claims unowned guest rows with the same email.
-4. While signed in, the home screen, alerts, and special orders show account
-   data for all shops, plus any remaining device-local guest rows. Detail
-   screens use account actions where possible and fall back to guest tokens.
+4. While signed in, the home screen, alerts, wishlist, and special orders show
+   account data for all shops, plus any remaining device-local guest rows.
+   Detail screens use account actions where possible and fall back to guest
+   tokens.
 5. **Sign out** revokes this device's refresh session and clears stored tokens
    plus the account query cache; other devices stay signed in. **Sign out all
    devices** revokes every refresh session. Both actions keep local guest data
@@ -307,6 +335,7 @@ src/
   app/                         Expo Router routes
     index.tsx                  shop directory + combined holds/requests
     favorites.tsx              device-local favorite shops
+    wishlist.tsx               local-first card wishlist + account sync
     account.tsx                email OTP sign-in / signed-in account
     scan.tsx                   QR scanner + manual code entry
     shop/[slug]/index.tsx      storefront
@@ -321,7 +350,7 @@ src/
   api/                         generated schema, client, query hooks
   components/                  reusable UI
   lib/                         config, deeplink parser, formatting, account merge, timers
-  state/                       auth (persisted session), push, cart, favorites, reservations, alerts, requests
+  state/                       auth (persisted session), push, cart, favorites, wishlist, reservations, alerts, requests
   theme.ts                     colours, spacing, type scale
 ```
 
@@ -331,8 +360,8 @@ Current local verification:
 
 - `npm run typecheck` — clean
 - `npm run lint` — clean
-- `npm run test:coverage` — **67 tests, 100% statements/branches/functions/lines**
-  for `src/lib/**` (excluding the `useNow` timer hook)
+- `npm run test` — **73 tests**; `npm run test:coverage` keeps `src/lib/**` at
+  100% statements/branches/functions/lines (excluding the `useNow` timer hook)
 - `npm run export:web` — production web bundle builds
 - `npm run doctor` — 20/20 checks
 - Browser smoke test against the local API: scan entry by hand → storefront →

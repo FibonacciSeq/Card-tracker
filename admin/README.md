@@ -14,13 +14,13 @@ staff-only.
 | Route | Purpose |
 | --- | --- |
 | `/login` | Shop address + email + password (staff JWT) |
-| `/` | Dashboard: pending requests, active holds, sold today, low/stale stock |
+| `/` | Dashboard: pending requests, active holds, sold today (copies and money), low/stale stock |
 | `/stock` | Search, on-hand/price/visibility edits, adjustments, in-store sales, stale-stock filter and confirmation, CSV import/export, archive-all, archived-view restore/delete, retention-aware archived view |
-| `/reservations` | Queue by status, accept/ready/cancel, complete with per-line quantities |
+| `/reservations` | Queue by status, accept/ready/cancel with a required reason, complete with per-line quantities and a not-found option, and see the internal customer reliability summary |
 | `/requests` | Special orders: quote, decline, and convert an accepted request into a reservation |
 | `/team` | Owner-only: add staff, change roles, deactivate accounts |
 | `/activity` | Owner-only: audit trail with action filters |
-| `/settings` | Branding, hold duration, payment instructions, contact address with a customer visibility toggle, directory opt-in, out-of-stock special orders, printable shop QR code |
+| `/settings` | Branding, hold duration, payment instructions, contact address with a customer visibility toggle, directory opt-in, out-of-stock special orders, optional late customer cancellation, printable shop QR code |
 
 Stock numbers always pair colour with a text label (available / reserved / out)
 so they remain readable without colour vision. A "N waiting" badge on a stock
@@ -72,9 +72,13 @@ an in-app install.
 
 The reservation queue only offers transitions the API accepts:
 `REQUESTED → CONFIRMED → READY → COMPLETED`, with cancellation from any active
-state. It does not offer the invalid `REQUESTED → READY` jump. The dashboard,
-reservation list, and reservation detail poll every 20 seconds so new guest
-holds appear without a manual refresh.
+state. It does not offer the invalid `REQUESTED → READY` jump. Staff
+cancellation now requires a reason (and a short note for "Other"); the reason,
+its source, and the internal 30-day reliability counts appear in the detail
+panel. Customers only see a cancel button while the API returns `can_cancel`,
+which is before confirmation unless the owner enables late cancellation in
+settings. The dashboard, reservation list, and reservation detail poll every 20
+seconds so new guest holds appear without a manual refresh.
 
 ## Security and error handling
 
@@ -133,7 +137,7 @@ functions, and lines**. UI screens are intentionally outside the line-coverage
 set; the Playwright suite exercises them end to end.
 
 The Playwright suite starts a throwaway API (`e2e/api-server.sh`) with a seeded
-SQLite database and runs the real UI against it (8 tests). It uses ports 8011
+SQLite database and runs the real UI against it (9 tests). It uses ports 8011
 and 5174 by default so an API or Vite development server on the usual ports
 does not block the tests. Override these with `CARDTRACKER_E2E_API_PORT` and
 `CARDTRACKER_E2E_ADMIN_PORT` if needed:
@@ -142,8 +146,9 @@ does not block the tests. Override these with `CARDTRACKER_E2E_API_PORT` and
 - adjusting stock is visible to the public storefront API;
 - a reservation can be confirmed, marked ready, and completed, and stock is
   released exactly once;
-- settings save and survive a reload, and the shop QR code and its deep link
-  are rendered;
+- settings save and survive a reload (including the activity-log retention
+  field and manual clear action), and the shop QR code and its deep link are
+  rendered;
 - a special order can be quoted, accepted by the customer, and converted into a
   confirmed reservation (stock availability drops by one);
 - restock-alert demand appears as a "waiting" badge on the stock row.
