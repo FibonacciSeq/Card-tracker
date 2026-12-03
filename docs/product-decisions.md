@@ -56,7 +56,7 @@ What happens:
 | Area | Result |
 | --- | --- |
 | Account status | The customer row is deactivated (`is_active = false`); it is not physically deleted |
-| Sign-in | OTP verification for the same email returns `403 This account is unavailable.` The email is not reusable through the app |
+| Sign-in | Password login and OTP verification for the same email return `403 This account is unavailable.` The email is not reusable through the app |
 | Sessions | Every refresh token is revoked. Every protected request using an old access token is rejected immediately because `is_active` is checked while resolving the customer |
 | Notifications | Email and push delivery stop because the worker only delivers to active customers; queued rows are recorded as skipped |
 | Shop records | Reservations, special orders, and restock alerts stay with their tenants and keep the `customer_id` link. They are not reassigned to another account |

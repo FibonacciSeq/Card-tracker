@@ -44,6 +44,10 @@ The platform components have separate setup instructions:
   headers.
 - [`mobile/README.md`](mobile/README.md) — Expo customer app, API host
   resolution, guest flow, current scope.
+- [`contracts/README.md`](contracts/README.md) — API contract generation and
+  drift checks.
+- [`docs/runbooks/local-development.md`](docs/runbooks/local-development.md) —
+  shared bootstrap, commands, and troubleshooting.
 
 ## Legacy desktop app is frozen
 
@@ -151,8 +155,9 @@ relevant `tests/` directory.
 
 - Keep each PR focused and describe the user-visible change.
 - Include the commands you ran and note any platform-specific UI testing.
-- Update the relevant README, `STATUS.md`, or mobile app docs when behaviour,
-  setup, or commands change.
+- Update the relevant README, `STATUS.md`, `CHANGELOG.md` (for implemented
+  changes), or `docs/` when behaviour, setup, or commands change. API schema
+  changes must include regenerated files in `contracts/`.
 - Make sure CI is green. The required jobs cover the legacy desktop checks,
   backend SQLite/PostgreSQL coverage, admin unit coverage/build/Playwright,
   mobile unit coverage/lint/typecheck/web export, and the SQL Server Docker

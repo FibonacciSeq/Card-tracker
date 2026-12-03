@@ -131,7 +131,7 @@ find dist -name '*.map'   # must print nothing
 npm run test:e2e      # Playwright, starts its own API and dev server
 ```
 
-The Vitest gate currently covers **23 tests** across `src/api/client.ts`,
+The Vitest gate currently covers **31 tests** across `src/api/client.ts`,
 `src/auth/session.ts`, and `src/lib/**` at **100% statements, branches,
 functions, and lines**. UI screens are intentionally outside the line-coverage
 set; the Playwright suite exercises them end to end.

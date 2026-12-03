@@ -10,8 +10,8 @@ Multi-vendor platform for Magic: The Gathering card shops:
   background workers.
 - `admin/` — Vite/React owner dashboard for stock, reservations, requests, and
   settings.
-- `mobile/` — Expo customer app with guest browsing plus optional email-OTP
-  accounts and cross-device data.
+- `mobile/` — Expo customer app with guest browsing plus optional password
+  accounts (OTP verification/reset) and cross-device data.
 - `contracts/` — committed OpenAPI snapshot and generated TypeScript types
   shared by the admin and mobile apps.
 
@@ -52,7 +52,7 @@ admin/         Vendor web admin (Vite/React/TypeScript)
 mobile/        Customer app (Expo/React Native)
 contracts/     OpenAPI snapshot and generated TypeScript types
 legacy/        Frozen Tkinter/SQL Server desktop app
-docs/          Account design, product decisions, and platform documentation
+docs/          Architecture, decisions, roadmap, ADRs, and runbooks
 scripts/       Platform development scripts
 ```
 
@@ -61,7 +61,8 @@ scripts/       Platform development scripts
 The platform checks are split by component:
 
 ```bash
-make test-backend          # Backend Ruff, mypy, pytest, 100% coverage (SQLite)
+make test-backend          # Backend pytest (SQLite)
+make coverage-backend      # Backend pytest with 100% coverage gate (SQLite)
 make test-backend-postgres # Backend PostgreSQL, RLS, and locking checks
 make test-admin            # Admin lint, types, Vitest, build, Playwright
 make test-mobile           # Mobile lint, types, Vitest, web export
@@ -75,6 +76,14 @@ documented in [`legacy/README.md`](legacy/README.md).
 ## Documentation
 
 - [`STATUS.md`](STATUS.md) — current implementation state and validation matrix
+- [`CHANGELOG.md`](CHANGELOG.md) — implemented changes and dated validation logs
+- [`docs/README.md`](docs/README.md) — documentation index
+- [`docs/architecture.md`](docs/architecture.md) — system boundaries and runtime
+  topology
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — forward-looking work
+- [`docs/adr/`](docs/adr/README.md) — architecture decision records
+- [`docs/runbooks/`](docs/runbooks/README.md) — local development, deployment,
+  and legacy SQL Server operation
 - [`docs/customer-accounts.md`](docs/customer-accounts.md) — customer account
   and identity design
 - [`docs/product-decisions.md`](docs/product-decisions.md) — product policy and

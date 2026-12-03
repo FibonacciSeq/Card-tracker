@@ -4,9 +4,10 @@ Expo + React Native + TypeScript customer app for the multi-vendor platform.
 The Step 5 slice covers shop discovery, storefront browsing, card detail,
 QR/deep-link entry, local cart, guest reservation, restock alerts,
 special-order requests, confirmation, history, cancellation, optional
-email-OTP customer accounts with `/v1/me` data, favorite shops, a local-first
+password customer accounts with `/v1/me` data, favorite shops, a local-first
 card wishlist with stock-arrival notices, native push notifications, and a
-signed-in notification delivery log with push-device diagnostics.
+signed-in notification delivery log with push-device diagnostics. Email OTPs
+are used for signup verification, password reset, and email change.
 
 The API is the source of truth. Guest checkout works without an account; the
 app keeps a local cart and the guest tokens/metadata needed to reopen a hold,
@@ -72,11 +73,13 @@ persisted in secure device storage, restored on cold launch, and combines
   with pending/retrying/sent/skipped/failed status, the shop, timestamps, and
   sanitized errors. The same screen lists active/revoked push devices with
   failure counts, and supports pull-to-refresh plus cursor pagination.
-- Optional email OTP account. Signing in claims unowned guest reservations,
-  restock alerts, and special orders with the same verified email, then shows
-  account data across shops and devices. Signed-in create forms use the
-  account email and still work with the existing guest response. Account
-  settings require a phone number before the profile can be saved.
+- Optional email + password account. Signup verifies the email with an OTP;
+  OTPs are also used for password reset and email change. Signing in claims
+  unowned guest reservations, restock alerts, and special orders with the same
+  verified email, then shows account data across shops and devices. Signed-in
+  create forms use the account email and still work with the existing guest
+  response. Account settings require a phone number before the profile can be
+  saved.
 - Guest tokens are stored with Expo SecureStore on native platforms. Customer
   access and refresh tokens are persisted the same way (AsyncStorage on web), so
   a cold launch restores the session and rotates the access token through the
@@ -123,7 +126,8 @@ cd backend
 The local development database currently contains `bolt-shop` with three
 stock rows. It is git-ignored.
 
-For account sign-in, run the notification worker to drain the OTP outbox:
+For signup verification, password reset, and email change, run the notification
+worker to drain the OTP outbox. Password sign-in does not need it:
 
 ```bash
 cd backend
@@ -338,7 +342,7 @@ src/
     index.tsx                  shop directory + combined holds/requests
     favorites.tsx              device-local favorite shops
     wishlist.tsx               local-first card wishlist + account sync
-    account.tsx                email OTP sign-in / signed-in account
+    account.tsx                password sign-in / signed-in account
     scan.tsx                   QR scanner + manual code entry
     shop/[slug]/index.tsx      storefront
     shop/[slug]/card/[stockId].tsx  card detail

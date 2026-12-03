@@ -14,5 +14,5 @@
 - [ ] Mobile checks pass when touching `mobile/` (lint, typecheck, web export, expo-doctor)
 - [ ] Contracts regenerated when touching the API schema (`make contracts-check`)
 - [ ] Added or updated tests for the change
-- [ ] Updated the relevant README/STATUS documentation if behaviour or setup changed
+- [ ] Updated `STATUS.md`, `CHANGELOG.md`, or the relevant `docs/`/README page if behaviour or setup changed
 - [ ] No customer data, `cardtracker_shop.db`, `cardtracker_platform.db`, or `image_cache/` committed

@@ -1,4 +1,4 @@
-.PHONY: help install dev install-backend run run-customer run-owner dev-api test cov coverage \
+.PHONY: help install dev install-backend run run-customer run-owner dev-api dev-admin dev-mobile test cov coverage \
 	lint typecheck security format check test-backend coverage-backend \
 	test-backend-postgres test-admin coverage-admin test-mobile coverage-mobile \
 	test-sqlserver test-matrix test-all contracts contracts-check clean refresh-db
@@ -36,6 +36,12 @@ run-owner:  ## Pokreni vlasnicku aplikaciju
 
 dev-api:  ## Pokreni API sa workerima (migracije + notifications + expiry)
 	./scripts/dev_api.sh
+
+dev-admin:  ## Pokreni Vite admin dev server
+	cd admin && npm run dev
+
+dev-mobile:  ## Pokreni Expo dev server
+	cd mobile && npm start
 
 test:  ## Pokreni legacy testove
 	cd legacy && $(PYTHON) -m pytest

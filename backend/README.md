@@ -13,11 +13,12 @@ desktop app is unchanged and still uses its own SQLite database.
   reservation create, reservation lookup, reservation cancel,
   restock-alert subscribe/unsubscribe,
   special-order request create/track/accept/cancel.
-- Optional global customer accounts: email OTP sign-in, `/v1/me` reservations,
-  special orders, restock alerts, favorite shops, wishlist, a notification
-  delivery log, and push-device diagnostics, plus automatic claiming of unowned
-  guest rows that match the verified email. Guest tokens and guest flows remain
-  valid and unchanged.
+- Optional global customer accounts: email + password sign-in with OTP
+  verification for signup/reset/email change, `/v1/me` reservations, special
+  orders, restock alerts, favorite shops, wishlist, a notification delivery log,
+  and push-device diagnostics, plus automatic claiming of unowned guest rows
+  that match the verified email. Guest tokens and guest flows remain valid and
+  unchanged.
 - Staff API: login, stock list/create/update/adjust/sell/confirm, archive-all,
   archived-stock restore, permanent archive deletion (single and whole
   archive), reservation queue, status transitions, completion with partial
@@ -100,7 +101,8 @@ cd backend
 ../.venv/bin/python -m app.workers.notifications
 ```
 
-OTP sign-in, email, and push delivery stay queued until that worker runs.
+Account-verification/reset OTP email and push delivery stay queued until that
+worker runs. Password sign-in does not need it.
 
 Interactive docs: `http://127.0.0.1:8000/docs`.
 
@@ -358,14 +360,15 @@ cd backend
 ../.venv/bin/python -m pytest --cov=app --cov-branch --cov-report=term-missing
 ```
 
-The current local result is **458 passed, 13 PostgreSQL tests skipped, 100%
+The current local result is **484 passed, 14 PostgreSQL tests skipped, 100%
 line and branch coverage**. The coverage floor is 100% in `pyproject.toml`, so
 any new uncovered line or branch fails the command.
 
 With the Postgres URLs exported, the same run includes the isolation,
-customer-account, notification, and locking tests and reports **471 passed,
+customer-account, notification, and locking tests and reports **498 passed,
 100% coverage**.
-The repository helper starts the portable server and applies the URLs for you:
+From the repository root, the helper starts the portable server and applies the
+URLs for you:
 
 ```bash
 ./scripts/test_backend_postgres.sh
@@ -376,7 +379,7 @@ CI runs both SQLite and PostgreSQL coverage, plus
 enabled on every tenant table. The migration runner widens
 `alembic_version.version_num` to 64 characters on Postgres so the existing
 38-character `0006_customer_notification_preferences` revision id can be
-written. The root `tox.ini` runs the legacy Python matrix; `make test-matrix`
+written. `legacy/tox.ini` runs the legacy Python matrix; `make test-matrix`
 skips interpreters that are not installed.
 
 ## Error responses
@@ -417,16 +420,20 @@ Public:
 - `POST /v1/card-requests/{id}/accept` with the same headers
 - `POST /v1/card-requests/{id}/cancel` with the same headers
 
-Customer account (Bearer customer token unless noted; OTP request/verify and
-refresh are public):
+Customer account (Bearer customer token unless noted; auth exchanges are
+public):
 
-- `POST /v1/auth/otp/request`
-- `POST /v1/auth/otp/verify`
+- `POST /v1/auth/signup/request` / `POST /v1/auth/signup/verify`
+- `POST /v1/auth/login` — email + password
+- `POST /v1/auth/password/reset/request` / `POST /v1/auth/password/reset/verify`
+- `POST /v1/auth/otp/request` / `POST /v1/auth/otp/verify` — legacy OTP exchange
 - `POST /v1/auth/refresh`
 - `POST /v1/auth/logout` — optional `{"refresh_token": "..."}` body; with a token
   only that device's session is revoked, while an empty body keeps the legacy
   account-wide revocation
 - `POST /v1/me/sessions/revoke-all`
+- `POST /v1/me/password` — set or replace the password, proving the current one
+  when it exists
 - `GET|PATCH /v1/me`
 - `DELETE /v1/me` — soft-close the account, revoke every session, and stop
   notification delivery while keeping shop history
@@ -491,8 +498,8 @@ The Expo customer app lives in [`../mobile`](../mobile). It is guest-first
 with an optional account: shop directory, storefront search and pagination,
 local cart, guest or signed-in reservation create/lookup/cancel, hold history,
 restock alerts, favorite shops, a local-first card wishlist, special-order
-request/quote/cancel flows, and email OTP sign-in. Account data is fetched from
-`/v1/me` and combined with device-local guest rows. Access and refresh tokens
+request/quote/cancel flows, and email + password sign-in. Account data is
+fetched from `/v1/me` and combined with device-local guest rows. Access and refresh tokens
 are persisted with SecureStore on native platforms and AsyncStorage for the web
 preview. Sign-out sends the current refresh token to revoke only this device;
 sign-out-all revokes every session; both clear account queries. Deleting the
@@ -501,11 +508,12 @@ account is a soft close that keeps shop history. See
 
 ## Phase 0 gaps / before pilot
 
-- Customer accounts are optional and use email OTP only. Refresh-token rotation,
-  per-device logout, revoke-all sessions, profile editing, email change with OTP
-  re-validation, and account deletion are implemented. Logout without a refresh
-  token still revokes every session for older clients; the mobile app sends its
-  current token. Account emails are global per verified email across shops.
+- Customer accounts are optional and password-first; OTPs are limited to
+  signup verification, password reset, and email change. Refresh-token rotation,
+  per-device logout, revoke-all sessions, profile editing, and account deletion
+  are implemented. Logout without a refresh token still revokes every session
+  for older clients; the mobile app sends its current token. Account emails are
+  global per verified email across shops.
 - Deleting an account is a soft close: it deactivates the customer, revokes every
   refresh session, stops notification delivery, and keeps reservations, special
   orders, and restock alerts with their shops. An already-issued access token is
@@ -514,17 +522,18 @@ account is a soft close that keeps shop history. See
   at the stock row's current shelf price, not at the quoted price.
 - Native FCM/APNs delivery is implemented, but a real end-to-end send needs a
   Firebase service-account JSON, an APNs `.p8` key, provider project setup, and
-  a physical device. Staff in-app notifications still exist only in the outbox;
-  they are not surfaced in the admin yet.
+  a physical device. Staff in-app notifications are surfaced in the admin
+  inbox; they do not send email.
 - Restock alerts and special orders created while signed out stay device-local
   until a customer verifies the same email and claims them. The persisted query
   cache can include account data while signed in; sign-out removes account
   queries from it.
 - The mobile app has native push registration/deep links, QR/deep-link entry,
-  card detail, restock alerts, special orders, optional OTP accounts, offline
-  query caching, localization, and a browser smoke suite. A real-device signed-in
-  E2E suite is still outstanding.
+  card detail, restock alerts, special orders, optional password accounts,
+  offline query caching, localization, and a browser smoke suite. A real-device
+  signed-in E2E suite is still outstanding.
 - PostgreSQL-only tests skip unless `CARDTRACKER_TEST_POSTGRES_ADMIN_URL` and
   `CARDTRACKER_TEST_POSTGRES_URL` are set; SQLite cannot prove RLS or locking.
 - Rate limiting is in-process, so it assumes a single API worker.
-- The root `make check` excludes `backend/`; use the backend commands above.
+- The root `make check` covers the legacy desktop app only; use the backend
+  commands above.

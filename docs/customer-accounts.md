@@ -6,15 +6,23 @@ notification delivery log, and push-token diagnostics. Account lifecycle copy
 and special-order pricing were settled on 2026-11-07 in
 [`product-decisions.md`](product-decisions.md). Customer-side soft deletion of
 finished holds and account-backed card wishlists with stock-arrival notices were
-added on 2026-11-30.
+added on 2026-11-30. Password-first sign-in was added on 2026-11-13.
 
-This records the Step 5 account slice: optional customer accounts, email OTP
-login, `/v1/me`, and automatic claiming of guest reservations, restock alerts,
-and special orders. Guest checkout remains the default path.
+This records the Step 5 account slice: optional customer accounts, password
+sign-in with email verification, `/v1/me`, and automatic claiming of guest
+reservations, restock alerts, and special orders. Guest checkout remains the
+default path.
+
+> **Current auth note (2026-11-13):** accounts are password-first. OTPs are
+> limited to signup verification, password reset, and email change. The
+> OTP-only sign-in details retained below describe the original design and are
+> historical; the current decision is recorded in
+> [`adr/0005-password-first-customer-accounts.md`](adr/0005-password-first-customer-accounts.md).
 
 ## 1. Goals
 
-- Let a customer sign in with an email OTP from the mobile app.
+- Let a customer create an account and sign in with email + password from the
+  mobile app, verifying the email with an OTP during signup.
 - Let the same account see its data across devices.
 - Claim guest rows created before sign-in, and rows created on another device.
 - Preserve guest checkout and every existing guest-token flow.
@@ -27,10 +35,12 @@ and special orders. Guest checkout remains the default path.
 | Decision | Choice |
 | --- | --- |
 | Identity model | One global customer account per normalized email, across all shops |
-| Guest claiming | Automatic on every successful OTP verification, matched by verified email |
-| Account creation | Created lazily on first successful OTP verification |
-| OTP delivery | Existing notification worker drains OTP challenges; no synchronous SMTP call |
-| OTP storage | No plaintext code at rest; code is derived from the challenge id and server secret |
+| Guest claiming | Automatic on successful signup verification or password login, matched by verified email |
+| Account creation | Created during signup verification after a password is set; legacy passwordless accounts set one through the same flow |
+| Sign-in | Email + password; everyday sign-in sends no email |
+| Password storage | Server-side hash in `users.password_hash`; never returned by the API |
+| OTP delivery | Existing notification worker drains signup/reset/email-change challenges; no synchronous SMTP call |
+| OTP storage | No plaintext code at rest; code is derived from the challenge id, purpose, and server secret |
 | Session token | HS256 JWT, 12 hours, persisted in secure device storage |
 | Refresh token | Opaque server-side token, 7 days, rotates on use; logout revokes the current device's token when supplied, revoke-all revokes every session |
 | Email change | New address must prove ownership with an OTP before the account email changes |
@@ -69,7 +79,8 @@ A customer account is:
 - lower-cased `email`
 - `is_active = true`
 - `email_verified_at` set on first successful verification
-- no password hash
+- `password_hash` set during signup verification; legacy passwordless accounts
+  may keep it null until the customer sets a first password
 
 Add a partial unique index:
 
