@@ -43,3 +43,9 @@ repos:
         additional_dependencies: ["bandit>=1.7"]
         args: [-q, -c, legacy/pyproject.toml, -r, legacy]
         pass_filenames: false
+      - id: markdown-links
+        name: markdown links
+        entry: python scripts/check_markdown_links.py
+        language: python
+        files: \.md$
+        pass_filenames: false

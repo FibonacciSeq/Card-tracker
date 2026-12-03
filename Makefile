@@ -1,7 +1,7 @@
 .PHONY: help install dev install-backend run run-customer run-owner dev-api dev-admin dev-mobile test cov coverage \
 	lint typecheck security format check test-backend coverage-backend \
 	test-backend-postgres test-admin coverage-admin test-mobile coverage-mobile \
-	test-sqlserver test-matrix test-all contracts contracts-check clean refresh-db
+	test-sqlserver test-matrix test-all contracts contracts-check docs-check audit-backend clean refresh-db
 
 # Prefer the project virtualenv so Make targets do not depend on the caller's
 # shell having activated it. An explicit `make PYTHON=...` still wins.
@@ -9,7 +9,6 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 RUFF ?= $(PYTHON) -m ruff
 MYPY ?= $(PYTHON) -m mypy
 BANDIT ?= $(PYTHON) -m bandit
-PIP_AUDIT ?= $(PYTHON) -m pip_audit
 TOX ?= $(PYTHON) -m tox
 
 help:  ## Prikazi dostupne komande
@@ -57,6 +56,14 @@ test-backend:  ## Pokreni backend testove (SQLite)
 coverage-backend:  ## Backend testovi + coverage (SQLite)
 	cd backend && $(PYTHON) -m pytest --cov=app --cov-branch --cov-report=term-missing
 
+audit-backend:  ## Backend provera zavisnosti u cistom okruzenju (pip-audit)
+	@tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	$(PYTHON) -m virtualenv -q "$$tmp/venv"; \
+	"$$tmp/venv/bin/python" -m pip install -q -e "backend[dev]"; \
+	VIRTUAL_ENV= PIPAPI_PYTHON_LOCATION="$$tmp/venv/bin/python" \
+		"$$tmp/venv/bin/python" -m pip_audit --skip-editable
+
 test-backend-postgres:  ## Backend testovi + coverage nad lokalnim PostgreSQL
 	./scripts/test_backend_postgres.sh
 
@@ -78,7 +85,7 @@ test-sqlserver:  ## SQL Server E2E (preskace se ako Docker nije dostupan)
 test-matrix:  ## Pokreni legacy testove na svim dostupnim Python verzijama
 	cd legacy && $(TOX)
 
-test-all: check coverage security test-backend test-backend-postgres test-admin test-mobile test-sqlserver  ## Sve provere
+test-all: check coverage security audit-backend docs-check contracts-check test-backend test-backend-postgres test-admin test-mobile test-sqlserver  ## Sve provere
 
 lint:  ## Provera formata i lint pravila (bez izmena)
 	cd legacy && $(RUFF) check .
@@ -103,6 +110,9 @@ contracts:  ## Regenerisi OpenAPI snapshot i TypeScript tipove
 
 contracts-check: contracts  ## Proveri da committed contract nije zastareo
 	git diff --exit-code -- contracts/openapi.json contracts/schema.d.ts
+
+docs-check:  ## Proveri da lokalni Markdown linkovi postoje
+	$(PYTHON) scripts/check_markdown_links.py
 
 clean:  ## Obrisi privremene fajlove
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

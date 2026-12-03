@@ -191,9 +191,10 @@ cd backend
 docker compose up --build
 ```
 
-The API container runs `alembic upgrade head` before starting. The `worker`
-container releases expired reservations and quotes, and purges archived stock
-past each shop's retention setting, every 60 seconds; the `notifications`
+The API image runs as the unprivileged `appuser` account. The API container runs
+`alembic upgrade head` before starting. The `worker` container releases expired
+reservations and quotes, and purges archived stock past each shop's retention
+setting, every 60 seconds; the `notifications`
 container drains the email and native-push outboxes every 10 seconds; and
 `scryfall-pricing` refreshes catalog prices nightly.
 

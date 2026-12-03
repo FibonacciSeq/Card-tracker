@@ -112,13 +112,18 @@ Do not edit `contracts/openapi.json` or `contracts/schema.d.ts` by hand. See
 | Legacy desktop coverage | `make cov` |
 | Backend SQLite suite | `make test-backend` |
 | Backend PostgreSQL suite | `make test-backend-postgres` |
+| Backend dependency audit | `make audit-backend` |
 | Admin lint, types, coverage, build, Playwright | `make test-admin` |
 | Mobile lint, types, coverage, web export | `make test-mobile` |
+| API contract drift | `make contracts-check` |
+| Markdown links | `make docs-check` |
 | SQL Server schema/E2E | `make test-sqlserver` |
 | Full local matrix | `make test-all` |
 
-`make test-backend-postgres` starts the disposable local PostgreSQL server,
-applies both test URLs, runs the suite, and stops the server if it started it.
+`make audit-backend` creates a temporary virtualenv so unrelated packages in the
+developer environment cannot affect the result. `make test-backend-postgres`
+starts the disposable local PostgreSQL server, applies both test URLs, runs the
+suite, and stops the server if it started it.
 Without those URLs, SQLite reports 14 PostgreSQL-only skips. With them, the
 suite reports 498 passed.
 

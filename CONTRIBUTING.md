@@ -159,9 +159,10 @@ relevant `tests/` directory.
   changes), or `docs/` when behaviour, setup, or commands change. API schema
   changes must include regenerated files in `contracts/`.
 - Make sure CI is green. The required jobs cover the legacy desktop checks,
-  backend SQLite/PostgreSQL coverage, admin unit coverage/build/Playwright,
-  mobile unit coverage/lint/typecheck/web export, and the SQL Server Docker
-  schema/E2E check.
+  backend dependency audit, backend SQLite/PostgreSQL coverage, admin unit
+  coverage/build/Playwright, mobile unit coverage/lint/typecheck/web export,
+  Markdown links, API contract drift, and the SQL Server Docker schema/E2E
+  check.
 
 For security issues, follow [`SECURITY.md`](SECURITY.md) instead of opening a
 public issue.

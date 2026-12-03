@@ -54,6 +54,7 @@ are in [`CHANGELOG.md`](CHANGELOG.md).
 | Check | Result |
 | --- | --- |
 | Pre-commit hooks | `pre-commit run --all-files`: all hooks pass |
+| Markdown links | `make docs-check`: all local links resolve |
 | Legacy desktop suite (`pytest --cov --cov-branch`) | **351 passed, 100% line/branch** |
 | Backend SQLite suite | **484 passed, 14 PostgreSQL tests skipped, 100% line/branch** |
 | Backend with PostgreSQL test URLs | **498 passed, 100% line/branch** |
@@ -65,6 +66,7 @@ are in [`CHANGELOG.md`](CHANGELOG.md).
 | Backend wishlist tests | `tests/test_wishlist.py`: idempotent add/list/remove, account-only sync, stock-arrival dedupe, push payloads, and notification rendering |
 | Backend cancellation policy tests | `tests/test_cancellation_policy.py`: reason validation/status gate, owner opt-in, staff reason/timestamps, reliability labels/counts, and staff-only endpoint |
 | Backend Ruff lint / formatting / mypy | Clean |
+| Backend dependency audit | `pip-audit --skip-editable`: no known vulnerabilities |
 | Alembic `0008_customer_notifications` downgrade → upgrade | Verified on SQLite and PostgreSQL; notification customer RLS policy and push diagnostics recreated; `alembic_version` widened to 64 chars |
 | Admin ESLint / TypeScript / production build | Clean |
 | Admin Vitest logic/API-client coverage | **31 passed, 100% statements/branches/functions/lines** |
@@ -80,7 +82,7 @@ are in [`CHANGELOG.md`](CHANGELOG.md).
 | Mobile deep-link parser cases | Passed: custom scheme, https, Expo Go, path, slug, bad UUID, traversal, foreign scheme |
 | SQL Server Docker schema/E2E | Wired in CI/Makefile; 21/21 assertions pass locally; skips cleanly without Docker |
 | Alembic downgrade base → upgrade head | Verified on PostgreSQL and SQLite, including `0024_cancellation_policy` |
-| RLS enabled + forced | All 10 tenant tables, plus customer-scoped `push_tokens`, `customer_audit_events`, `wishlist_items`, and customer-readable `notifications` |
+| RLS enabled + forced | All 11 tenant tables (including customer-readable `notifications`) plus customer-scoped `push_tokens`, `customer_audit_events`, and `wishlist_items`; CI also asserts each has a policy |
 
 ---
 
@@ -94,11 +96,13 @@ Run these from the repository root unless noted:
 | Legacy desktop coverage | `make cov` |
 | Backend SQLite suite | `make test-backend` |
 | Backend PostgreSQL suite | `make test-backend-postgres` |
+| Backend dependency audit | `make audit-backend` |
 | Admin lint, types, coverage, build, Playwright | `make test-admin` |
 | Mobile lint, types, coverage, web export | `make test-mobile` |
 | SQL Server schema and end-to-end check | `make test-sqlserver` |
 | Regenerate the API contract | `make contracts` |
 | Verify generated contract files are current | `make contracts-check` |
+| Verify Markdown links | `make docs-check` |
 | Start the local API and workers | `make dev-api` |
 | Full local matrix | `make test-all` |
 

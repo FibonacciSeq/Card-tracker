@@ -17,6 +17,16 @@ work see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Split the former monolithic status document into the current `STATUS.md`,
   `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/architecture.md`, ADRs, and runbooks.
 
+### CI and operations hardening — 2026-12-03
+
+- Expanded Dependabot to cover backend pip and both npm projects in addition to
+  legacy pip and GitHub Actions.
+- Added a backend `pip-audit` job and tightened the PostgreSQL CI assertion to
+  require RLS enabled, forced, and policy-covered on all 14 protected tables.
+- Added a dependency-free Markdown link checker, exposed as `make docs-check`,
+  run in pre-commit, and wired into a docs CI workflow.
+- The backend container now runs as the unprivileged `appuser`.
+
 ### Phase 0 — backend foundation
 
 - Tenant/settings/user/card/stock/reservation models and Alembic baseline.
@@ -506,6 +516,18 @@ public HTTPS domain are configured but not yet validated in production.
   reset, and email-change forms, so no client-side change was required.
 
 ## Validation history
+
+Latest CI and operations hardening validation (2026-12-03):
+
+- `pre-commit run --all-files`: all hooks pass.
+- `make docs-check`: 107 local links resolve.
+- `make audit-backend`: no known vulnerabilities in a clean environment.
+- `make contracts-check`: no generated contract drift.
+- `make test-backend`: 484 passed, 14 PostgreSQL tests skipped.
+- The PostgreSQL RLS assertion passed on all 14 protected tables, including
+  enabled, forced, and policy checks.
+- The backend Docker image built, runs as uid 10001 (`appuser`), and imports
+  the application.
 
 Latest documentation restructure validation (2026-12-03):
 

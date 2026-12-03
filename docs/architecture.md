@@ -166,17 +166,19 @@ untouched instead of dropping it.
 
 ## CI and quality gates
 
-CI runs five workflows: `legacy.yml`, `backend.yml`, `admin.yml`,
-`mobile.yml`, and `contracts.yml`.
+CI runs six workflows: `legacy.yml`, `backend.yml`, `admin.yml`, `mobile.yml`,
+`contracts.yml`, and `docs.yml`.
 
 - Legacy runs Ruff, formatting, mypy, Bandit, pytest with the 100% coverage
   gate, and a disposable SQL Server E2E job.
-- Backend runs SQLite and PostgreSQL coverage, the migration round trip, and
-  per-table RLS assertions.
+- Backend runs SQLite and PostgreSQL coverage, a `pip-audit` dependency check,
+  the migration round trip, and assertions that every protected table has RLS
+  enabled, RLS forced, and at least one policy.
 - Admin runs unit coverage, build, and Playwright.
 - Mobile runs unit coverage, lint, typecheck, and the production web export.
 - Contracts regenerates the OpenAPI snapshot and TypeScript types and fails if
   either generated file changes.
+- Docs checks that relative Markdown links resolve.
 
 The root `Makefile` exposes the same component checks for local use; see
 [`STATUS.md`](../STATUS.md) and the

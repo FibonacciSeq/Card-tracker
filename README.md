@@ -64,9 +64,11 @@ The platform checks are split by component:
 make test-backend          # Backend pytest (SQLite)
 make coverage-backend      # Backend pytest with 100% coverage gate (SQLite)
 make test-backend-postgres # Backend PostgreSQL, RLS, and locking checks
+make audit-backend         # Backend dependency audit (pip-audit)
 make test-admin            # Admin lint, types, Vitest, build, Playwright
 make test-mobile           # Mobile lint, types, Vitest, web export
 make contracts-check       # Regenerate and verify the API contract
+make docs-check            # Verify relative Markdown links
 make test-all              # Full matrix, including legacy and SQL Server
 ```
 
