@@ -1,0 +1,205 @@
+"""Staff reservation routes."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from app import models, schemas, serializers
+from app.api.staff.common import (
+    _staff_tenant,
+    _tenant,
+)
+from app.constants import (
+    STAFF_RESERVATION_MAX_PAGE_SIZE,
+    STAFF_RESERVATION_PAGE_SIZE,
+)
+from app.db import get_db
+from app.deps import get_current_staff
+from app.services import (
+    audit,
+    customer_reliability,
+    notifications,
+)
+from app.services import reservations as reservation_service
+
+router = APIRouter()
+
+
+@router.get("/reservations", response_model=list[schemas.ReservationSummaryOut])
+def list_reservations(
+    status_filter: str | None = Query(default=None, alias="status", max_length=20),
+    query: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=STAFF_RESERVATION_PAGE_SIZE, ge=1, le=STAFF_RESERVATION_MAX_PAGE_SIZE),
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    stmt = (
+        select(models.Reservation)
+        .options(selectinload(models.Reservation.lines))
+        .where(models.Reservation.tenant_id == _staff_tenant(user))
+        .order_by(models.Reservation.created_at.desc())
+        .limit(limit)
+    )
+    if status_filter:
+        stmt = stmt.where(models.Reservation.status == status_filter.upper())
+    if query:
+        needle = f"%{query.lower()}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(models.Reservation.customer_name).like(needle),
+                func.lower(models.Reservation.public_ref).like(needle),
+                func.lower(models.Reservation.email).like(needle),
+            )
+        )
+    return [serializers.reservation_summary_out(res) for res in db.scalars(stmt).all()]
+
+
+@router.get("/reservations/{reservation_id}", response_model=schemas.StaffReservationOut)
+def get_reservation(
+    reservation_id: uuid.UUID,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    reservation = db.scalar(
+        select(models.Reservation).where(
+            models.Reservation.id == reservation_id,
+            models.Reservation.tenant_id == _staff_tenant(user),
+        )
+    )
+    if reservation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+    tenant = _tenant(db, user)
+    return serializers.staff_reservation_out(reservation, tenant)
+
+
+@router.get("/reservations/{reservation_id}/customer-reliability", response_model=schemas.CustomerReliabilityOut)
+def get_customer_reliability(
+    reservation_id: uuid.UUID,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    reservation = db.scalar(
+        select(models.Reservation).where(
+            models.Reservation.id == reservation_id,
+            models.Reservation.tenant_id == _staff_tenant(user),
+        )
+    )
+    if reservation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+    return customer_reliability.summarize(db, tenant_id=_staff_tenant(user), customer_id=reservation.customer_id)
+
+
+@router.post("/reservations/{reservation_id}/status", response_model=schemas.StaffReservationOut)
+def update_reservation_status(
+    reservation_id: uuid.UUID,
+    payload: schemas.StatusUpdateIn,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    reservation = db.scalar(
+        select(models.Reservation).where(
+            models.Reservation.id == reservation_id,
+            models.Reservation.tenant_id == _staff_tenant(user),
+        )
+    )
+    if reservation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+
+    audit.record(
+        db,
+        tenant_id=_staff_tenant(user),
+        actor_id=user.id,
+        action="reservation.status",
+        entity_type="reservation",
+        entity_id=reservation.id,
+        summary=f"Reservation {reservation.public_ref}: {reservation.status} -> {payload.status}",
+        data={
+            "from": reservation.status,
+            "to": payload.status,
+            "reason": payload.reason,
+            "reason_code": payload.reason_code,
+            "note": payload.note,
+        },
+    )
+    if payload.status == "CANCELLED":
+        reservation = reservation_service.cancel_reservation(
+            db,
+            reservation,
+            reason=payload.reason or "cancelled by staff",
+            reason_code=payload.reason_code,
+            note=payload.note,
+            actor_id=user.id,
+        )
+        db.commit()
+    else:
+        allowed = {
+            "REQUESTED": {"CONFIRMED"},
+            "CONFIRMED": {"READY"},
+            "READY": set(),
+        }
+        if payload.status not in allowed.get(reservation.status, set()):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot change {reservation.status} to {payload.status}",
+            )
+        reservation.status = payload.status
+        reservation.updated_at = models.utcnow()
+        timestamp_field = {"CONFIRMED": "confirmed_at", "READY": "ready_at"}[payload.status]
+        setattr(reservation, timestamp_field, reservation.updated_at)
+        if reservation.customer_id is not None:
+            notifications.enqueue(
+                db,
+                _staff_tenant(user),
+                f"RESERVATION_{payload.status}",
+                {
+                    "reservation_id": str(reservation.id),
+                    "public_ref": reservation.public_ref,
+                    "status": payload.status,
+                    "customer_name": reservation.customer_name,
+                    "expires_at": reservation.expires_at.isoformat(),
+                },
+                user_id=reservation.customer_id,
+                push=True,
+            )
+        db.commit()
+        db.refresh(reservation)
+
+    tenant = _tenant(db, user)
+    return serializers.staff_reservation_out(reservation, tenant)
+
+
+@router.post("/reservations/{reservation_id}/complete", response_model=schemas.StaffReservationOut)
+def complete_reservation(
+    reservation_id: uuid.UUID,
+    payload: schemas.CompleteIn,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    reservation = db.scalar(
+        select(models.Reservation).where(
+            models.Reservation.id == reservation_id,
+            models.Reservation.tenant_id == _staff_tenant(user),
+        )
+    )
+    if reservation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
+
+    audit.record(
+        db,
+        tenant_id=_staff_tenant(user),
+        actor_id=user.id,
+        action="reservation.complete",
+        entity_type="reservation",
+        entity_id=reservation.id,
+        summary=f"Completed reservation {reservation.public_ref}",
+        data={"lines": [line.model_dump(mode="json") for line in payload.lines] if payload.lines else None},
+    )
+    reservation = reservation_service.complete_reservation(
+        db, reservation, line_quantities=payload.lines, actor_id=user.id
+    )
+    tenant = _tenant(db, user)
+    return serializers.staff_reservation_out(reservation, tenant)

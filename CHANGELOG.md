@@ -17,6 +17,15 @@ work see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Split the former monolithic status document into the current `STATUS.md`,
   `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/architecture.md`, ADRs, and runbooks.
 
+### Staff API module split — 2026-12-03
+
+- Split the 1,800-line `app/api/staff.py` into an `app/api/staff/` package with
+  a shared helper module and separate route modules for authentication,
+  notifications, team/audit, catalog search, stock, reservations, card
+  requests, dashboard, and settings.
+- Preserved every route path, response model, and the OpenAPI contract; only
+  the test monkeypatch targets for stock pricing moved to the new module.
+
 ### CI and operations hardening — 2026-12-03
 
 - Expanded Dependabot to cover backend pip and both npm projects in addition to
@@ -516,6 +525,14 @@ public HTTPS domain are configured but not yet validated in production.
   reset, and email-change forms, so no client-side change was required.
 
 ## Validation history
+
+Latest staff API refactor validation (2026-12-03):
+
+- `make coverage-backend`: 484 passed, 14 PostgreSQL tests skipped, 100%
+  line/branch coverage.
+- `make test-backend-postgres`: 498 passed with 100% coverage.
+- `mypy app tests` and Ruff checks are clean.
+- `make contracts-check`: no OpenAPI or generated TypeScript drift.
 
 Latest CI and operations hardening validation (2026-12-03):
 

@@ -1,0 +1,68 @@
+"""Staff authentication and profile routes."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import models, schemas
+from app.api.staff.common import (
+    _staff_tenant,
+)
+from app.config import settings
+from app.constants import (
+    STAFF_ROLES,
+)
+from app.db import get_db, set_tenant_context
+from app.deps import get_current_staff
+from app.security import create_access_token, verify_password
+from app.services import (
+    ratelimit,
+)
+
+router = APIRouter()
+
+
+@router.post("/auth/login", response_model=schemas.TokenOut)
+def login(payload: schemas.StaffLoginIn, request: Request, db: Session = Depends(get_db)):
+    ratelimit.enforce(
+        request,
+        scope="staff-login",
+        limit=settings.login_rate_limit,
+        window_seconds=settings.login_rate_window_seconds,
+        extra=payload.tenant_slug,
+    )
+    tenant = db.scalar(select(models.Tenant).where(models.Tenant.slug == payload.tenant_slug))
+    if tenant is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+
+    set_tenant_context(db, tenant.id)
+    user = db.scalar(
+        select(models.User).where(
+            models.User.tenant_id == tenant.id,
+            func.lower(models.User.email) == str(payload.email).lower(),
+            models.User.role.in_(STAFF_ROLES),
+        )
+    )
+    if (
+        user is None
+        or not user.is_active
+        or not user.password_hash
+        or not verify_password(user.password_hash, payload.password)
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+
+    token = create_access_token(user.id, tenant.id, user.role)
+    return schemas.TokenOut(access_token=token, expires_in=settings.access_token_minutes * 60)
+
+
+@router.get("/me", response_model=schemas.StaffMeOut)
+def me(user: models.User = Depends(get_current_staff)):
+    return schemas.StaffMeOut(
+        id=user.id,
+        tenant_id=_staff_tenant(user),
+        email=user.email,
+        role=user.role,
+        display_name=user.display_name,
+    )

@@ -186,13 +186,13 @@ def test_legacy_purchase_price_import_surfaces_pricing_failures(
         "Lightning Bolt,LEB,161,normal,1,1.00,near_mint,en,EUR\n"
     )
     if isinstance(failure, exchange_rates.ExchangeRateError):
-        monkeypatch.setattr("app.api.staff.exchange_rate_service.get_latest_rate", lambda *_args: _raise(failure))
+        monkeypatch.setattr("app.api.staff.stock.exchange_rate_service.get_latest_rate", lambda *_args: _raise(failure))
     else:
         monkeypatch.setattr(
-            "app.api.staff.exchange_rate_service.get_latest_rate",
+            "app.api.staff.stock.exchange_rate_service.get_latest_rate",
             lambda *_args: exchange_rates.ExchangeRate("EUR", "RSD", Decimal("1"), date(2026, 11, 6)),
         )
-        monkeypatch.setattr("app.api.staff.stock_csv.price_purchase_rows", lambda *_args: _raise(failure))
+        monkeypatch.setattr("app.api.staff.stock.stock_csv.price_purchase_rows", lambda *_args: _raise(failure))
 
     response = _upload(client, auth, body, dry_run=True)
     assert response.status_code == status_code
@@ -416,7 +416,7 @@ def test_purchase_price_import_applies_rules_and_daily_rate(client, tenant, stoc
     }
 
     monkeypatch.setattr(
-        "app.api.staff.exchange_rate_service.get_latest_rate",
+        "app.api.staff.stock.exchange_rate_service.get_latest_rate",
         lambda source, target: exchange_rates.ExchangeRate(source, target, Decimal("100"), date(2026, 11, 6)),
     )
     body = (

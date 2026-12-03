@@ -70,8 +70,9 @@ routers:
 
 - `app/api/public.py` — storefronts, stock search, reservations, restock
   alerts, special orders, and public customer flows.
-- `app/api/staff.py` — staff authentication, stock, reservations, settings,
-  audit, team management, card requests, and the staff notification inbox.
+- `app/api/staff/` — staff routes split by area: authentication, notifications,
+  team/audit, catalog search, stock, reservations, card requests, dashboard,
+  and settings.
 - `app/api/account.py` — customer signup, password login/reset, `/v1/me`,
   sessions, profile, wishlist, favorite shops, notifications, and push tokens.
 
