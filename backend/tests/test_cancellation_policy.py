@@ -144,6 +144,7 @@ def test_cancel_policy_blocks_confirmed_holds_but_staff_can_cancel(
     headers = _guest_headers(tenant, first)
     assert client.get(f"/v1/reservations/{first['id']}", headers=headers).json()["can_cancel"] is True
 
+    before = datetime.now(UTC)
     confirmed = client.post(
         f"/v1/staff/reservations/{first['id']}/status",
         json={"status": "CONFIRMED"},
@@ -152,6 +153,12 @@ def test_cancel_policy_blocks_confirmed_holds_but_staff_can_cancel(
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["confirmed_at"] is not None
     assert confirmed.json()["can_cancel"] is False
+    exp = confirmed.json()["expires_at"]
+    exp_dt = datetime.fromisoformat(exp.replace("Z", "+00:00")) if isinstance(exp, str) else exp
+    if exp_dt.tzinfo is None:
+        exp_dt = exp_dt.replace(tzinfo=UTC)
+    assert exp_dt >= before + timedelta(hours=23, minutes=59)
+    assert exp_dt <= datetime.now(UTC) + timedelta(hours=24, minutes=1)
 
     blocked = client.post(
         f"/v1/reservations/{first['id']}/cancel",

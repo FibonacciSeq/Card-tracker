@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
@@ -13,6 +14,7 @@ from app.api.staff.common import (
     _staff_tenant,
     _tenant,
 )
+from app.config import settings
 from app.constants import (
     STAFF_RESERVATION_MAX_PAGE_SIZE,
     STAFF_RESERVATION_PAGE_SIZE,
@@ -150,6 +152,10 @@ def update_reservation_status(
         reservation.updated_at = models.utcnow()
         timestamp_field = {"CONFIRMED": "confirmed_at", "READY": "ready_at"}[payload.status]
         setattr(reservation, timestamp_field, reservation.updated_at)
+        if payload.status == "CONFIRMED":
+            tenant = _tenant(db, user)
+            hold_hours = tenant.settings.hold_hours if tenant.settings else settings.default_hold_hours
+            reservation.expires_at = reservation.updated_at + timedelta(hours=hold_hours)
         if reservation.customer_id is not None:
             notifications.enqueue(
                 db,
