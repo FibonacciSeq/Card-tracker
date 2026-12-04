@@ -12,24 +12,24 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { accountKeys, useMyCardRequests, useMyReservations, useMyRestockAlerts } from "../api/queries";
-import type { ClaimedCounts, CustomerAccount, CustomerProfileUpdate } from "../api/types";
-import { Field } from "../components/Field";
-import { LoadingState } from "../components/LoadingState";
-import { PrimaryButton } from "../components/PrimaryButton";
-import { formatDateTime } from "../lib/format";
+import { accountKeys, useMyCardRequests, useMyReservations, useMyRestockAlerts } from "../../api/queries";
+import type { ClaimedCounts, CustomerAccount, CustomerProfileUpdate } from "../../api/types";
+import { Field } from "../../components/Field";
+import { LoadingState } from "../../components/LoadingState";
+import { PrimaryButton } from "../../components/PrimaryButton";
+import { formatDateTime } from "../../lib/format";
 import {
   APPEARANCE_OPTIONS,
   SORT_OPTIONS,
   TIME_FORMAT_OPTIONS,
   type AppearancePreference,
   type TimeFormatPreference,
-} from "../lib/preferences";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
-import { useAuth } from "../state/auth";
-import { usePush, type PushStatus } from "../state/push";
-import { colors, radii, spacing, type } from "../theme";
+} from "../../lib/preferences";
+import { useLocale } from "../../state/locale";
+import { usePreferences } from "../../state/preferences";
+import { useAuth } from "../../state/auth";
+import { usePush, type PushStatus } from "../../state/push";
+import { colors, radii, spacing, type } from "../../theme";
 
 type EmailChangeStep = "idle" | "code";
 type AccountAction = "delete" | "sign-out" | "sign-out-all" | null;

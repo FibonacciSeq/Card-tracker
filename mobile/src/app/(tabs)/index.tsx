@@ -19,23 +19,23 @@ import {
   useMyReservations,
   useMyRestockAlerts,
   useShops,
-} from "../api/queries";
-import { EmptyState } from "../components/EmptyState";
-import { HoldCard } from "../components/HoldCard";
-import { ErrorState, LoadingState } from "../components/LoadingState";
-import { RequestCard } from "../components/RequestCard";
-import { SearchField } from "../components/SearchField";
-import { ShopCard } from "../components/ShopCard";
-import { mergeCardRequests, mergeReservations, mergeRestockAlerts } from "../lib/accountMerge";
-import { API_BASE_URL, shopPath } from "../lib/config";
-import { useFavorites } from "../state/favorites";
-import { useLocale } from "../state/locale";
-import { useAuth } from "../state/auth";
-import { useReservations } from "../state/reservations";
-import { useRestockAlerts } from "../state/restockAlerts";
-import { useSpecialOrders } from "../state/specialOrders";
-import { useWishlist } from "../state/wishlist";
-import { colors, radii, spacing, type } from "../theme";
+} from "../../api/queries";
+import { EmptyState } from "../../components/EmptyState";
+import { HoldCard } from "../../components/HoldCard";
+import { ErrorState, LoadingState } from "../../components/LoadingState";
+import { RequestCard } from "../../components/RequestCard";
+import { SearchField } from "../../components/SearchField";
+import { ShopCard } from "../../components/ShopCard";
+import { mergeCardRequests, mergeReservations, mergeRestockAlerts } from "../../lib/accountMerge";
+import { API_BASE_URL, shopPath } from "../../lib/config";
+import { useFavorites } from "../../state/favorites";
+import { useLocale } from "../../state/locale";
+import { useAuth } from "../../state/auth";
+import { useReservations } from "../../state/reservations";
+import { useRestockAlerts } from "../../state/restockAlerts";
+import { useSpecialOrders } from "../../state/specialOrders";
+import { useWishlist } from "../../state/wishlist";
+import { colors, radii, spacing, type } from "../../theme";
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();

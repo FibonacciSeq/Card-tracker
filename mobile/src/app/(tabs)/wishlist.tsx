@@ -3,13 +3,13 @@ import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { EmptyState } from "../components/EmptyState";
-import { LoadingState } from "../components/LoadingState";
-import { WishlistCard } from "../components/WishlistCard";
-import { useAuth } from "../state/auth";
-import { useLocale } from "../state/locale";
-import { useWishlist } from "../state/wishlist";
-import { colors, radii, spacing, type } from "../theme";
+import { EmptyState } from "../../components/EmptyState";
+import { LoadingState } from "../../components/LoadingState";
+import { WishlistCard } from "../../components/WishlistCard";
+import { useAuth } from "../../state/auth";
+import { useLocale } from "../../state/locale";
+import { useWishlist } from "../../state/wishlist";
+import { colors, radii, spacing, type } from "../../theme";
 
 export default function WishlistScreen() {
   const router = useRouter();

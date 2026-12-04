@@ -8,6 +8,8 @@ export type TranslationParams = Record<string, string | number>;
 /** English-only build: translations removed, English strings are returned. */
 export const translationMap: Record<AppLocale, Record<TranslationKey, string>> = {
   en: {
+    Home: "Home",
+    Account: "Account",
     homeTitle: "Find the card you need.",
     homeSubtitle: "Browse local card shops, put a card on hold, and collect it in store.",
     scanShopCode: "Scan a shop code",

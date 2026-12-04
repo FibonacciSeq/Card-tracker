@@ -100,18 +100,13 @@ function RootNavigator() {
       }}
     >
       <Stack.Protected guard={canEnter} redirectTo={loginRedirect}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="favorites" options={{ title: t("Favorites") }} />
-        <Stack.Screen name="wishlist" options={{ title: t("Wishlist") }} />
-        <Stack.Screen name="account" options={{ title: t("Your account") }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ title: t("Scan a code"), presentation: "modal" }} />
         <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />
         <Stack.Screen name="shop/[slug]/cart" options={{ title: t("Your hold") }} />
         <Stack.Screen name="shop/[slug]/card/[stockId]" options={{ title: t("Card") }} />
         <Stack.Screen name="reservation/[id]" options={{ title: t("Reservation") }} />
-        <Stack.Screen name="alerts" options={{ title: t("Restock alerts") }} />
         <Stack.Screen name="notifications" options={{ title: t("Notifications") }} />
-        <Stack.Screen name="requests/index" options={{ title: t("Special orders") }} />
         <Stack.Screen name="requests/new" options={{ title: t("Request a card") }} />
         <Stack.Screen name="requests/[id]" options={{ title: t("Special order") }} />
       </Stack.Protected>

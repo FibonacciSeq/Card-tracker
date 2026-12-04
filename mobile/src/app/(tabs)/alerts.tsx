@@ -5,18 +5,18 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { deleteMyRestockAlert, unsubscribeRestockAlert } from "../api/client";
-import { accountKeys, useMyRestockAlerts } from "../api/queries";
-import { EmptyState } from "../components/EmptyState";
-import { LoadingState } from "../components/LoadingState";
-import { PrimaryButton } from "../components/PrimaryButton";
-import { mergeRestockAlerts, type AlertListItem } from "../lib/accountMerge";
-import { formatDateTime, titleCase } from "../lib/format";
-import { useAuth } from "../state/auth";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
-import { useRestockAlerts } from "../state/restockAlerts";
-import { colors, radii, spacing, type } from "../theme";
+import { deleteMyRestockAlert, unsubscribeRestockAlert } from "../../api/client";
+import { accountKeys, useMyRestockAlerts } from "../../api/queries";
+import { EmptyState } from "../../components/EmptyState";
+import { LoadingState } from "../../components/LoadingState";
+import { PrimaryButton } from "../../components/PrimaryButton";
+import { mergeRestockAlerts, type AlertListItem } from "../../lib/accountMerge";
+import { formatDateTime, titleCase } from "../../lib/format";
+import { useAuth } from "../../state/auth";
+import { useLocale } from "../../state/locale";
+import { usePreferences } from "../../state/preferences";
+import { useRestockAlerts } from "../../state/restockAlerts";
+import { colors, radii, spacing, type } from "../../theme";
 
 export default function AlertsScreen() {
   const router = useRouter();

@@ -78,7 +78,7 @@ are in [`CHANGELOG.md`](CHANGELOG.md).
 | Mobile Vitest suite | **74 passed**, including cancellation request bodies and reason helpers |
 | Mobile `expo-doctor` | **20/20** |
 | Mobile production web export | Passed |
-| Mobile browser smoke test (local API) | **2 passed**: forced sign-in, and protected-route redirect |
+| Mobile browser smoke test | **3 passed**: forced sign-in, protected-route redirect, and signed-in tab navigation |
 | Mobile deep-link parser cases | Passed: custom scheme, https, Expo Go, path, slug, bad UUID, traversal, foreign scheme |
 | SQL Server Docker schema/E2E | Wired in CI/Makefile; 21/21 assertions pass locally; skips cleanly without Docker |
 | Alembic downgrade base → upgrade head | Verified on PostgreSQL and SQLite, including `0024_cancellation_policy` |

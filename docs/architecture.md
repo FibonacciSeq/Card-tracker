@@ -146,10 +146,13 @@ notifications, card thumbnails, and archive flows.
 
 `mobile/` is an Expo SDK 58 + React Native + TypeScript app using Expo Router
 and TanStack Query. The customer app requires a password sign-in before shop,
-cart, hold, or account screens open. Session persistence, refresh-token
-rotation, guest-row claiming, offline read caching, push registration, deep
-links, notification preferences, the delivery log, and wishlists are
-implemented. Writes still require a live API request.
+cart, hold, or account screens open. Signed-in top-level sections use a
+persistent bottom tab bar for Home, Favorites, Wishlist, Restock alerts, Special
+orders, and Account; detail, checkout, scanner, request-detail, and
+notification-log screens stay on the root stack above the tabs. Session
+persistence, refresh-token rotation, guest-row claiming, offline read caching,
+push registration, deep links, notification preferences, the delivery log, and
+wishlists are implemented. Writes still require a live API request.
 
 ## Notifications
 

@@ -26,6 +26,20 @@ work see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Preserved every route path, response model, and the OpenAPI contract; only
   the test monkeypatch targets for stock pricing moved to the new module.
 
+### Mobile tab navigation — 2026-12-03
+
+- Added persistent bottom tabs for Home, Favorites, Wishlist, Restock alerts,
+  Special orders, and Account. The tabs sit inside the existing authenticated
+  stack guard, so signing out still removes them immediately.
+- Moved the six top-level screens under `mobile/src/app/(tabs)/`. Their URLs
+  stay the same, and the existing home shortcuts, deep links, and post-login
+  redirects keep working.
+- Detail, checkout, scanner, request-detail, and notification-log screens stay
+  on the root stack above the tabs, preserving back navigation and modal
+  presentation.
+- Added an end-to-end check that a signed-in customer can see and move between
+  the top-level tabs.
+
 ### CI and operations hardening — 2026-12-03
 
 - Expanded Dependabot to cover backend pip and both npm projects in addition to

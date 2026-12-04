@@ -17,6 +17,10 @@ persisted in secure device storage, restored on cold launch, and combines
 
 ## What works
 
+- Persistent bottom navigation for Home, Favorites, Wishlist, Restock alerts,
+  Special orders, and Account. Detail screens such as shops, cards, holds,
+  requests, the scanner, and the notification log stay on the root stack above
+  the tabs, so back navigation and modal presentation keep working.
 - Shop directory with product search and pull-to-refresh. Searching a card,
   set, or collector number lists every shop carrying that product, including
   shops that are currently sold out; available shops are listed first and each
@@ -30,14 +34,14 @@ persisted in secure device storage, restored on cold launch, and combines
   endpoint. The shop header shows the contact address when the owner has made it
   public.
 - Favorite shops saved on the device. Tap the heart on a shop card or storefront,
-  then open **Favorites** from the home shortcut to revisit or remove saved
-  shops. Favorites work for guests and signed-in customers on the same device.
+  then open the **Favorites** tab to revisit or remove saved shops. Favorites
+  work for guests and signed-in customers on the same device.
   The visible list stays device-local; while signed in, the same shops are also
   registered as account subscriptions so a stock arrival triggers an in-app and
   push notification with a card deep link. Guest favorites stay device-only.
 - Card wishlist saved on the device from any stock card or card-detail heart.
-  Open **Wishlist** from the home shortcut to review or remove saved cards, or
-  tap a card to search every shop for it. The visible list is local-first and
+  Open the **Wishlist** tab to review or remove saved cards, or tap a card to
+  search every shop for it. The visible list is local-first and
   works for guests; signed-in saves/removals sync to the account, and guest
   entries are pushed to the account on sign-in. Any online, non-archived stock
   row that gains availability at any shop sends a `WISHLIST_STOCK` in-app and
@@ -179,7 +183,7 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 
 1. Tap the heart on any shop card in the directory, or the heart in a shop
    storefront header.
-2. Open **Favorites** from the home screen to see saved shops.
+2. Open the **Favorites** tab to see saved shops.
 3. The Favorites screen shows whether new-stock alerts are on, marks each
    followed shop with a bell, and links to account notification settings. Open a
    favorite shop to browse it again, or tap its heart to remove it. Favorites
@@ -193,8 +197,8 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 
 1. Tap the heart on any stock row or on a card detail page. The card is saved
    once for the customer, across shops, not per shop or variant.
-2. Open **Wishlist** from the home screen to see saved cards, whether in-stock
-   alerts are on, and a link to account notification settings. Tap a card to
+2. Open the **Wishlist** tab to see saved cards, whether in-stock alerts are on,
+   and a link to account notification settings. Tap a card to
    search every shop for it, or tap the filled heart to remove it.
 3. The list saves immediately on the device, so it works while signed out.
    Signed-in saves and removals sync to the account; local guest entries are
@@ -208,12 +212,12 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 
 1. Open a sold-out card at a shop and fill in **Notify me**. The app keeps the
    alert metadata locally and the signed manage token in SecureStore.
-2. Open **Restock alerts** from the home screen to review or remove an alert.
+2. Open the **Restock alerts** tab to review or remove an alert.
 3. Open a shop and choose **Request a special order**, or on any card choose
    **Need a different copy?** to prefill that card. The request is sent directly
    to the shop and tracked locally with its guest token.
-4. Open **Special orders** from the home screen to track status, accept a quote,
-   or cancel the request. Accepting does not take payment; the quote is
+4. Open the **Special orders** tab to track status, accept a quote, or cancel
+   the request. Accepting does not take payment; the quote is
    indicative and the shop converts the request into a normal hold at the card's
    current shelf price.
 

@@ -3,14 +3,14 @@ import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { EmptyState } from "../components/EmptyState";
-import { FavoriteShopCard } from "../components/FavoriteShopCard";
-import { LoadingState } from "../components/LoadingState";
-import { shopPath } from "../lib/config";
-import { useAuth } from "../state/auth";
-import { useFavorites } from "../state/favorites";
-import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { EmptyState } from "../../components/EmptyState";
+import { FavoriteShopCard } from "../../components/FavoriteShopCard";
+import { LoadingState } from "../../components/LoadingState";
+import { shopPath } from "../../lib/config";
+import { useAuth } from "../../state/auth";
+import { useFavorites } from "../../state/favorites";
+import { useLocale } from "../../state/locale";
+import { colors, radii, spacing, type } from "../../theme";
 
 export default function FavoritesScreen() {
   const router = useRouter();
