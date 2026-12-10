@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 from app import models
-from app.security import create_customer_access_token
+from app.security import create_customer_access_token, restock_unsubscribe_token
 
 
 def _customer(db, email: str = "reader@example.com") -> models.User:
@@ -64,20 +65,27 @@ def _sold_out(db, stock):
     db.refresh(stock)
 
 
-def test_subscribe_is_idempotent_and_shows_on_the_stock_list(client, auth, tenant, card, stock, db):
+def test_subscribe_is_idempotent_and_does_not_disclose_manage_token(client, auth, tenant, card, stock, db):
     _sold_out(db, stock)
 
     first = _subscribe(client, tenant, card)
     assert first.status_code == 201, first.text
-    assert first.json()["already_subscribed"] is False
-    assert first.json()["email"] == "reader@example.com"
-    assert first.json()["manage_token"]
+    body = first.json()
+    assert body["already_subscribed"] is False
+    assert body["email"] == "reader@example.com"
+    assert body["manage_token"]
 
     second = _subscribe(client, tenant, card)
     assert second.status_code == 201
-    assert second.json()["already_subscribed"] is True
-    assert second.json()["id"] == first.json()["id"]
-    assert second.json()["manage_token"] == first.json()["manage_token"]
+    repeat = second.json()
+    assert repeat["already_subscribed"] is True
+    assert repeat["id"] == body["id"]
+    # Repeating a subscription must not hand out the bearer management token.
+    assert repeat["manage_token"] is None
+
+    rows = client.get("/v1/staff/stock", headers=auth).json()["items"]
+    row = next(item for item in rows if item["stock_id"] == str(stock.id))
+    assert row["restock_waiting"] == 1
 
     rows = client.get("/v1/staff/stock", headers=auth).json()["items"]
     row = next(item for item in rows if item["stock_id"] == str(stock.id))
@@ -225,20 +233,20 @@ def test_csv_import_triggers_restock_alerts(client, auth, tenant, card, stock, d
     assert len(_restock_notes(db)) == 2
 
 
-def test_unsubscribe_requires_the_matching_email(client, tenant, card, stock, db):
+def test_unsubscribe_requires_a_valid_token_not_email(client, tenant, card, stock, db):
     alert = _subscribe(client, tenant, card).json()
 
-    wrong = client.post(
+    email_only = client.post(
         f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe",
         json={"email": "other@example.com"},
     )
-    assert wrong.status_code == 204
+    assert email_only.status_code == 400
     db.expire_all()
     assert db.query(models.RestockAlert).count() == 1
 
     ok = client.post(
-        f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe",
-        json={"email": "READER@example.com"},
+        f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe"
+        f"?token={alert['manage_token']}"
     )
     assert ok.status_code == 204
     db.expire_all()
@@ -248,7 +256,7 @@ def test_unsubscribe_requires_the_matching_email(client, tenant, card, stock, db
         f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe",
         json={"email": "reader@example.com"},
     )
-    assert again.status_code == 204
+    assert again.status_code == 400
 
 
 def test_manage_token_unsubscribes_without_email(client, tenant, card, stock, db):
@@ -277,9 +285,11 @@ def test_manage_token_unsubscribes_without_email(client, tenant, card, stock, db
     db.expire_all()
     assert db.query(models.RestockAlert).count() == 0
 
+    # The random token was valid once; after deletion the alert's hash is gone,
+    # so the link can no longer be verified (legacy HMAC links remain verifiable).
     repeat = client.post(f"{path}/one-click?token={alert['manage_token']}")
-    assert repeat.status_code == 200
-    assert "Unsubscribed" in repeat.text
+    assert repeat.status_code == 400
+    assert "Invalid link" in repeat.text
 
 
 def test_invalid_unsubscribe_page_is_not_actionable(client, tenant, card, stock):
@@ -291,9 +301,84 @@ def test_invalid_unsubscribe_page_is_not_actionable(client, tenant, card, stock)
     assert "<button" not in response.text
 
 
+def test_legacy_hmac_token_still_works_and_is_idempotent(client, tenant, card, stock, db):
+    _sold_out(db, stock)
+    alert = _subscribe(client, tenant, card).json()
+    alert_id = uuid.UUID(alert["id"])
+
+    # Simulate a pre-migration alert: no stored hash, so legacy HMAC applies.
+    row = db.query(models.RestockAlert).filter_by(id=alert_id).one()
+    row.manage_token_hash = None
+    row.manage_token_expires_at = None
+    db.commit()
+
+    legacy_token = restock_unsubscribe_token(tenant.id, alert_id)
+    path = f"/v1/shops/{tenant.slug}/restock-alerts/{alert_id}/unsubscribe"
+
+    first = client.post(f"{path}?token={legacy_token}")
+    assert first.status_code == 204
+    db.expire_all()
+    assert db.query(models.RestockAlert).count() == 0
+
+    # Legacy token is deterministic; idempotent repeat is still safe/valid.
+    repeat = client.post(f"{path}/one-click?token={legacy_token}")
+    assert repeat.status_code == 200
+    assert "Unsubscribed" in repeat.text
+
+
+def test_stored_manage_token_expiry_is_enforced(client, tenant, card, stock, db):
+    _sold_out(db, stock)
+    alert = _subscribe(client, tenant, card).json()
+    path = f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe"
+    token = alert["manage_token"]
+
+    row = db.query(models.RestockAlert).filter_by(id=uuid.UUID(alert["id"])).one()
+    row.manage_token_expires_at = datetime(2000, 1, 1, tzinfo=UTC)
+    db.commit()
+
+    expired = client.post(f"{path}?token={token}")
+    assert expired.status_code == 400
+    db.expire_all()
+    assert db.query(models.RestockAlert).count() == 1
+
+    # No-expiry stored token remains usable (backward-safe).
+    row = db.query(models.RestockAlert).filter_by(id=uuid.UUID(alert["id"])).one()
+    row.manage_token_expires_at = None
+    db.commit()
+    ok = client.post(f"{path}?token={token}")
+    assert ok.status_code == 204
+
+
 def test_unknown_card_is_rejected(client, tenant):
     response = client.post(
         f"/v1/shops/{tenant.slug}/restock-alerts",
         json={"email": "reader@example.com", "card_id": "00000000-0000-0000-0000-000000000000"},
     )
     assert response.status_code == 404
+
+
+def test_repeat_subscription_does_not_disclose_token_to_signed_in_owner(client, tenant, card, stock, db):
+    _sold_out(db, stock)
+    customer = _customer(db)
+
+    first = _subscribe_signed_in(client, tenant, card, customer)
+    assert first.status_code == 201
+    assert first.json()["manage_token"]
+
+    repeat = _subscribe_signed_in(client, tenant, card, customer)
+    assert repeat.status_code == 201
+    assert repeat.json()["already_subscribed"] is True
+    assert repeat.json()["manage_token"] is None
+
+    # The owner can still manage the alert through the account endpoint.
+    listed = client.get("/v1/me/restock-alerts", headers=_customer_headers(customer))
+    assert listed.status_code == 200
+    assert len(listed.json()["items"]) == 1
+
+    deleted = client.delete(
+        f"/v1/me/restock-alerts/{first.json()['id']}",
+        headers=_customer_headers(customer),
+    )
+    assert deleted.status_code == 204
+    db.expire_all()
+    assert db.query(models.RestockAlert).count() == 0

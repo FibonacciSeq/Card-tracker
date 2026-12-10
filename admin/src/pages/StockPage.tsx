@@ -18,8 +18,8 @@ import type { StaffStock, StockImportReportWithRates } from "../api/types";
 import { StockLevels } from "../components/StockLevels";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 
 export function StockPage() {
   const { t } = useLocale();

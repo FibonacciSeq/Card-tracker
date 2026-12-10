@@ -146,7 +146,7 @@ SQL Server credentials are read only from environment variables:
 | `CARDTRACKER_MSSQL_ENCRYPT` | Encrypt the connection |
 | `CARDTRACKER_MSSQL_TRUST_CERT` | Trust a server certificate |
 | `CARDTRACKER_MSSQL_ODBC_DRIVER` | ODBC driver name |
-| `CARDTRACKER_MSSQL_DRIVER` | Force `pyodbc` or `pymssql` |
+| `CARDTRACKER_MSSQL_DRIVER` | Force `pyodbc`; `pymssql` is rejected |
 
 Do not commit credentials, `.env` files, or connection strings. `.env` and
 `.env.*` are git-ignored; `.env.example` contains placeholders only.

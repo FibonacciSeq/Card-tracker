@@ -167,6 +167,9 @@ def run_once(client: requests.Session | None = None) -> tuple[int, int, int]:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.workers import ensure_schema_ready
+
+    ensure_schema_ready()
     logger.info("Scryfall pricing worker started; daily refresh is scheduled for %02d:00 UTC", REFRESH_HOUR_UTC)
     while True:
         try:

@@ -6,8 +6,8 @@ import {
   useStaffNotifications,
 } from "../api/queries";
 import { formatDateTime } from "../lib/format";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 
 export function NotificationsPage() {
   const { t, locale } = useLocale();

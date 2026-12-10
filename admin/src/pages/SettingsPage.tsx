@@ -3,8 +3,8 @@ import { QRCodeCanvas } from "qrcode.react";
 import { ApiError } from "../api/client";
 import { useCleanupAuditLog, useRefreshScryfallPrices, useSettings, useUpdateSettings } from "../api/queries";
 import type { SettingsUpdate, StaffShop } from "../api/types";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 import {
   THEME_OPTIONS,
   TIME_FORMAT_OPTIONS,

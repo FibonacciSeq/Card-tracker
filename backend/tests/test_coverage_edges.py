@@ -333,6 +333,7 @@ def test_worker_main_runs_one_pass(monkeypatch):
 
     monkeypatch.setattr(worker, "run_once", fake_run_once)
     monkeypatch.setattr(worker.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         worker.main()
     assert calls == [True]
@@ -341,6 +342,7 @@ def test_worker_main_runs_one_pass(monkeypatch):
 def test_worker_main_handles_an_empty_pass(monkeypatch):
     monkeypatch.setattr(worker, "run_once", lambda **_kwargs: 0)
     monkeypatch.setattr(worker.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         worker.main()
 
@@ -348,8 +350,131 @@ def test_worker_main_handles_an_empty_pass(monkeypatch):
 def test_worker_main_logs_a_failed_pass(monkeypatch):
     monkeypatch.setattr(worker, "run_once", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
     monkeypatch.setattr(worker.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         worker.main()
+
+
+def test_ensure_schema_ready_requires_alembic_table(monkeypatch):
+    from app import workers
+
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class FakeEngine:
+        def connect(self):
+            return FakeConn()
+
+    monkeypatch.setattr(workers, "engine", FakeEngine())
+    monkeypatch.setattr(workers, "inspect", lambda _conn: type("I", (), {"has_table": lambda self, name: False})())
+    with pytest.raises(RuntimeError, match="alembic_version table is missing"):
+        workers.ensure_schema_ready()
+
+
+def test_ensure_schema_ready_accepts_recorded_version(monkeypatch):
+    from app import workers
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return "20260408_0010"
+
+    class FakeConn:
+        def execute(self, _stmt):
+            return FakeResult()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class FakeEngine:
+        def connect(self):
+            return FakeConn()
+
+    monkeypatch.setattr(workers, "engine", FakeEngine())
+    monkeypatch.setattr(workers, "inspect", lambda _conn: type("I", (), {"has_table": lambda self, name: True})())
+    monkeypatch.setattr(workers, "_current_alembic_head", lambda: "20260408_0010")
+    workers.ensure_schema_ready()
+
+
+def test_ensure_schema_ready_rejects_stale_version(monkeypatch):
+    from app import workers
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return "20260408_0009"
+
+    class FakeConn:
+        def execute(self, _stmt):
+            return FakeResult()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class FakeEngine:
+        def connect(self):
+            return FakeConn()
+
+    monkeypatch.setattr(workers, "engine", FakeEngine())
+    monkeypatch.setattr(workers, "inspect", lambda _conn: type("I", (), {"has_table": lambda self, name: True})())
+    monkeypatch.setattr(workers, "_current_alembic_head", lambda: "20260408_0010")
+    with pytest.raises(RuntimeError, match="database revision is 20260408_0009"):
+        workers.ensure_schema_ready()
+
+
+def test_ensure_schema_ready_requires_version_record(monkeypatch):
+    from app import workers
+
+    class FakeResult:
+        def scalar_one_or_none(self):
+            return None
+
+    class FakeConn:
+        def execute(self, _stmt):
+            return FakeResult()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class FakeEngine:
+        def connect(self):
+            return FakeConn()
+
+    monkeypatch.setattr(workers, "engine", FakeEngine())
+    monkeypatch.setattr(workers, "inspect", lambda _conn: type("I", (), {"has_table": lambda self, name: True})())
+    with pytest.raises(RuntimeError, match="no Alembic version"):
+        workers.ensure_schema_ready()
+
+
+def test_current_alembic_head_requires_configured_head(monkeypatch):
+    from app import workers
+
+    class FakeScript:
+        def get_current_head(self):
+            return None
+
+    monkeypatch.setattr(workers, "Config", lambda _path: object())
+    monkeypatch.setattr(workers.ScriptDirectory, "from_config", lambda _config: FakeScript())
+    with pytest.raises(RuntimeError, match="no configured head revision"):
+        workers._current_alembic_head()
+
+
+def test_current_alembic_head_returns_revision():
+    from app import workers
+
+    head = workers._current_alembic_head()
+    assert head
 
 
 def test_expiry_worker_run_once_with_nothing_due(monkeypatch):
@@ -385,6 +510,7 @@ def test_expiry_worker_run_once_and_main(monkeypatch):
 
     monkeypatch.setattr(expiry_worker, "run_once", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
     monkeypatch.setattr(expiry_worker.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         expiry_worker.main()
 

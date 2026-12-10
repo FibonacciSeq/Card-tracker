@@ -221,7 +221,7 @@ services/
   card_lookup.py      Lookup contract shared by both database backends
   card_query.py       Lazy, pageable result set over SQLite
   card_collection.py  Collection operations and totals
-  mssql.py            SQL Server connection (pyodbc or pymssql)
+  mssql.py            SQL Server connection (pyodbc only)
   mssql_database.py   SQL Server-backed catalog (optional backend)
   spreadsheet.py      Header detection shared by the spreadsheet importers
   pricing.py          Exchange rates and RSD retail pricing

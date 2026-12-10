@@ -410,6 +410,9 @@ def run_once(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.workers import ensure_schema_ready
+
+    ensure_schema_ready()
     logger.info(
         "Notification worker started (email=%s push=%s)",
         settings.notification_backend,

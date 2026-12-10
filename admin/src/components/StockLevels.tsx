@@ -1,4 +1,4 @@
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 type Props = {
   onHand: number;

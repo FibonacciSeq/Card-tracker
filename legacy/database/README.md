@@ -130,9 +130,9 @@ Agent job history.
 | `CARDTRACKER_MSSQL_USER` / `_PASSWORD` | SQL login |
 | `CARDTRACKER_MSSQL_TRUSTED` | `1` for Windows authentication |
 | `CARDTRACKER_MSSQL_ENCRYPT` | `1` to encrypt the connection (default) |
-| `CARDTRACKER_MSSQL_TRUST_CERT` | `1` to trust a self-signed certificate; use `0` in production |
+| `CARDTRACKER_MSSQL_TRUST_CERT` | `0` (default) validates the server certificate. Set `1` only for local/dev SQL Server with a trusted self-signed certificate; production startup rejects `1`. |
 | `CARDTRACKER_MSSQL_ODBC_DRIVER` | ODBC driver name (default `ODBC Driver 18 for SQL Server`) |
-| `CARDTRACKER_MSSQL_DRIVER` | Force `pyodbc` or `pymssql` |
+| `CARDTRACKER_MSSQL_DRIVER` | Force `pyodbc`; `pymssql` is rejected |
 | `CARDTRACKER_DROP_FOLDER` | Where spreadsheets are picked up from |
 
 The repository includes `.env.example` as a safe template. Never commit `.env`
@@ -209,11 +209,10 @@ export MSSQL_PASSWORD='...'
 
 ## Python driver
 
-`services/mssql.py` supports both `pyodbc` (the normal choice on Windows, with
-*ODBC Driver 18 for SQL Server*) and `pymssql` (no ODBC needed). It picks
-whichever is installed; force one with `CARDTRACKER_MSSQL_DRIVER`.
+`services/mssql.py` supports `pyodbc` with *ODBC Driver 18 for SQL Server*.
+It rejects `pymssql` because it cannot guarantee the required certificate
+validation. Set `CARDTRACKER_MSSQL_DRIVER=pyodbc` explicitly in deployment.
 
 ```bash
-pip install pyodbc     # Windows
-pip install pymssql    # Linux/macOS, or when you'd rather skip ODBC
+pip install pyodbc
 ```

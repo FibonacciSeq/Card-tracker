@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useDashboard } from "../api/queries";
 import { formatMoney } from "../lib/format";
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 export function DashboardPage() {
   const { t, locale } = useLocale();

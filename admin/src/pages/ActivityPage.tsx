@@ -2,8 +2,8 @@ import { useState } from "react";
 import { ApiError } from "../api/client";
 import { useAudit } from "../api/queries";
 import { formatDateTime } from "../lib/format";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 
 const FILTERS = [
   { value: "", label: "All activity" },

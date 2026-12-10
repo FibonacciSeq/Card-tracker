@@ -1,5 +1,5 @@
 import type { ReservationStatus } from "../api/types";
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 /** Colour is never the only signal: every badge also prints its label. */
 export function StatusBadge({ status }: { status: ReservationStatus | string }) {

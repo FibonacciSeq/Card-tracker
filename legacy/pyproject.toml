@@ -32,10 +32,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# SQL Server backend. pyodbc is the usual choice on Windows (needs
-# "ODBC Driver 18 for SQL Server"); pymssql needs no ODBC setup.
+# SQL Server backend. pyodbc requires "ODBC Driver 18 for SQL Server".
 mssql = ["pyodbc>=5.0"]
-mssql-pymssql = ["pymssql>=2.3"]
 dev = [
     "pre-commit>=4.6.2",
     "pytest>=8.0",

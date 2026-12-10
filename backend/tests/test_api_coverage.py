@@ -315,7 +315,7 @@ def test_restock_subscription_attaches_an_existing_guest_alert(client, db, tenan
 
 def test_restock_unsubscribe_validation_paths(client, tenant, card):
     missing_payload = client.post(f"/v1/shops/{tenant.slug}/restock-alerts/{uuid.uuid4()}/unsubscribe")
-    assert missing_payload.status_code == 422
+    assert missing_payload.status_code == 400
 
     bad_token = client.post(
         f"/v1/shops/{tenant.slug}/restock-alerts/{uuid.uuid4()}/unsubscribe",
@@ -704,7 +704,7 @@ def test_public_price_desc_sort_and_valid_token_unsubscribe(client, db, tenant, 
     )
     assert alert.status_code == 201, alert.text
     body = alert.json()
-    token = restock_unsubscribe_token(tenant.id, uuid.UUID(body["id"]))
+    token = body["manage_token"]
     removed = client.post(
         f"/v1/shops/{tenant.slug}/restock-alerts/{body['id']}/unsubscribe",
         params={"token": token},

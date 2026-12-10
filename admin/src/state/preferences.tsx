@@ -1,27 +1,13 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   DEFAULT_ADMIN_PREFERENCES,
   normalizeAdminPreferences,
   type AdminPreferences,
 } from "../lib/preferences";
+import { PreferencesContext } from "./preferencesContext";
 
 const STORAGE_KEY = "cardtracker.admin.preferences.v1";
-
-type PreferencesContextValue = {
-  preferences: AdminPreferences;
-  updatePreferences: (patch: Partial<AdminPreferences>) => void;
-};
-
-const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
 function readStored(): AdminPreferences {
   try {
@@ -61,10 +47,4 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
-}
-
-export function usePreferences(): PreferencesContextValue {
-  const context = useContext(PreferencesContext);
-  if (!context) throw new Error("usePreferences must be used inside PreferencesProvider");
-  return context;
 }

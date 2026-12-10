@@ -538,6 +538,8 @@ class RestockAlert(Base):
     condition: Mapped[str] = mapped_column(String(10), default=CONDITIONS[0])
     language: Mapped[str] = mapped_column(String(10), default=DEFAULT_LOCALE)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    manage_token_hash: Mapped[str | None] = mapped_column(String(64))
+    manage_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     __table_args__ = (

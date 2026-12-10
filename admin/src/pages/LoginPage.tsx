@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/context";
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 const LAST_SLUG_KEY = "cardtracker.admin.last-slug";
 

@@ -41,9 +41,16 @@ from app.services import accounts, audit, reservations
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
 APP_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_URL")
+_missing_pg_urls = not (ADMIN_URL and APP_URL)
+
+if _missing_pg_urls and os.environ.get("GITHUB_ACTIONS") == "true":
+    raise RuntimeError(
+        "CARDTRACKER_TEST_POSTGRES_ADMIN_URL and CARDTRACKER_TEST_POSTGRES_URL "
+        "must be configured in CI; PostgreSQL isolation tests must not be skipped."
+    )
 
 pytestmark = pytest.mark.skipif(
-    not (ADMIN_URL and APP_URL),
+    _missing_pg_urls,
     reason=(
         "set CARDTRACKER_TEST_POSTGRES_ADMIN_URL and CARDTRACKER_TEST_POSTGRES_URL "
         "to run the Postgres isolation and locking tests"

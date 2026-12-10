@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { logger } from "../lib/logger";
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 type Props = { children: ReactNode };
 type State = { failed: boolean };

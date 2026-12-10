@@ -6,7 +6,7 @@ import base64
 import html
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
@@ -20,9 +20,14 @@ from app.config import settings
 from app.constants import CARD_COLORS, PUBLIC_MAX_PAGE_SIZE, PUBLIC_PAGE_SIZE, TENANT_ACTIVE_STATUSES
 from app.db import get_db, set_tenant_context
 from app.deps import get_optional_customer, get_tenant_by_slug
-from app.security import hash_guest_token, restock_unsubscribe_token, verify_restock_unsubscribe_token
+from app.security import (
+    hash_guest_token,
+    hash_restock_manage_token,
+    new_restock_manage_token,
+    verify_restock_unsubscribe_token,
+)
+from app.services import audit, ratelimit
 from app.services import card_requests as card_request_service
-from app.services import ratelimit
 from app.services import reservations as reservation_service
 from app.services.search import card_search_predicate
 
@@ -517,8 +522,12 @@ def subscribe_restock_alert(
             existing.customer_id = customer.id
             db.commit()
             db.refresh(existing)
+        # Never disclose the management capability on repeat subscription.
+        # New alerts receive a token; existing alerts are managed via the
+        # account endpoint (signed-in) or the original unsubscribe link.
         return _restock_alert_out(existing, already_subscribed=True)
 
+    manage_token = new_restock_manage_token()
     alert = models.RestockAlert(
         tenant_id=tenant.id,
         customer_id=customer.id if customer is not None else None,
@@ -528,6 +537,8 @@ def subscribe_restock_alert(
         finish=payload.finish,
         condition=payload.condition,
         language=language,
+        manage_token_hash=hash_restock_manage_token(manage_token),
+        manage_token_expires_at=datetime.now(UTC) + timedelta(days=180),
     )
     db.add(alert)
     try:
@@ -539,18 +550,30 @@ def subscribe_restock_alert(
             raise
         return _restock_alert_out(existing, already_subscribed=True)
     db.refresh(alert)
-    return _restock_alert_out(alert)
+    audit.record(
+        db,
+        tenant_id=tenant.id,
+        actor_id=customer.id if customer is not None else None,
+        action="restock_alert.created",
+        entity_type="restock_alert",
+        entity_id=alert.id,
+        summary="Created a restock alert",
+        data={"card_id": str(card.id)},
+    )
+    db.commit()
+    return _restock_alert_out(alert, manage_token=manage_token)
 
 
 def _restock_alert_out(
     alert: models.RestockAlert,
     *,
     already_subscribed: bool = False,
+    manage_token: str | None = None,
 ) -> schemas.RestockAlertOut:
     return serializers.restock_alert_out(
         alert,
         already_subscribed=already_subscribed,
-        manage_token=restock_unsubscribe_token(alert.tenant_id, alert.id),
+        manage_token=manage_token,
     )
 
 
@@ -561,38 +584,51 @@ def _restock_alert_out(
 def unsubscribe_restock_alert(
     slug: str,
     alert_id: uuid.UUID,
+    request: Request,
     payload: schemas.RestockUnsubscribeIn | None = None,
     token: str | None = Query(default=None),
     header_token: str | None = Header(default=None, alias="X-Restock-Unsubscribe-Token"),
     db: Session = Depends(get_db),
 ):
+    ratelimit.enforce(
+        request,
+        scope="restock-unsubscribe",
+        limit=settings.restock_alert_rate_limit,
+        window_seconds=settings.restock_alert_rate_window_seconds,
+    )
     tenant = get_tenant_by_slug(slug, db)
     token = token or header_token
-    if token is not None:
-        if not verify_restock_unsubscribe_token(tenant.id, alert_id, token):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid unsubscribe token")
-        alert = db.scalar(
-            select(models.RestockAlert).where(
-                models.RestockAlert.id == alert_id,
-                models.RestockAlert.tenant_id == tenant.id,
-            )
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide a valid restock-alert unsubscribe token.",
         )
-    else:
-        if payload is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Provide either an email or an unsubscribe token.",
-            )
-        alert = db.scalar(
-            select(models.RestockAlert).where(
-                models.RestockAlert.id == alert_id,
-                models.RestockAlert.tenant_id == tenant.id,
-                func.lower(models.RestockAlert.email) == str(payload.email).lower().strip(),
-            )
+    alert = db.scalar(
+        select(models.RestockAlert).where(
+            models.RestockAlert.id == alert_id,
+            models.RestockAlert.tenant_id == tenant.id,
         )
+    )
+    if not verify_restock_unsubscribe_token(
+        tenant.id,
+        alert_id,
+        token,
+        stored_hash=alert.manage_token_hash if alert is not None else None,
+        expires_at=alert.manage_token_expires_at if alert is not None else None,
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid unsubscribe token")
     # Always 204: whether or not the row existed, the caller is unsubscribed.
     if alert is not None:
         db.delete(alert)
+        audit.record(
+            db,
+            tenant_id=tenant.id,
+            actor_id=None,
+            action="restock_alert.unsubscribed",
+            entity_type="restock_alert",
+            entity_id=alert.id,
+            summary="Unsubscribed a restock alert",
+        )
         db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -667,18 +703,24 @@ def restock_unsubscribe_page(
     db: Session = Depends(get_db),
 ):
     tenant = get_tenant_by_slug(slug, db)
-    if not verify_restock_unsubscribe_token(tenant.id, alert_id, token):
-        return _unsubscribe_page(
-            "Invalid link",
-            "This unsubscribe link is invalid. Ask the shop to remove the alert instead.",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
     alert = db.scalar(
         select(models.RestockAlert).where(
             models.RestockAlert.id == alert_id,
             models.RestockAlert.tenant_id == tenant.id,
         )
     )
+    if not verify_restock_unsubscribe_token(
+        tenant.id,
+        alert_id,
+        token,
+        stored_hash=alert.manage_token_hash if alert is not None else None,
+        expires_at=alert.manage_token_expires_at if alert is not None else None,
+    ):
+        return _unsubscribe_page(
+            "Invalid link",
+            "This unsubscribe link is invalid. Ask the shop to remove the alert instead.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
     if alert is None:
         return _unsubscribe_page(
             "Already unsubscribed",
@@ -705,20 +747,35 @@ def restock_unsubscribe_one_click(
 ):
     """RFC 8058 one-click target used by the List-Unsubscribe header."""
     tenant = get_tenant_by_slug(slug, db)
-    if not verify_restock_unsubscribe_token(tenant.id, alert_id, token):
-        return _unsubscribe_page(
-            "Invalid link",
-            "This unsubscribe link is invalid. Ask the shop to remove the alert instead.",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
     alert = db.scalar(
         select(models.RestockAlert).where(
             models.RestockAlert.id == alert_id,
             models.RestockAlert.tenant_id == tenant.id,
         )
     )
+    if not verify_restock_unsubscribe_token(
+        tenant.id,
+        alert_id,
+        token,
+        stored_hash=alert.manage_token_hash if alert is not None else None,
+        expires_at=alert.manage_token_expires_at if alert is not None else None,
+    ):
+        return _unsubscribe_page(
+            "Invalid link",
+            "This unsubscribe link is invalid. Ask the shop to remove the alert instead.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
     if alert is not None:
         db.delete(alert)
+        audit.record(
+            db,
+            tenant_id=tenant.id,
+            actor_id=None,
+            action="restock_alert.unsubscribed",
+            entity_type="restock_alert",
+            entity_id=alert.id,
+            summary="Unsubscribed a restock alert",
+        )
         db.commit()
     return _unsubscribe_page(
         "Unsubscribed",

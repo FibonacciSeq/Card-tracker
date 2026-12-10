@@ -343,7 +343,8 @@ def test_pricing_eur_to_rsd_handles_a_zero_eur_rate(monkeypatch):
 
 def test_forced_driver_is_used(monkeypatch):
     monkeypatch.setenv("CARDTRACKER_MSSQL_DRIVER", "pymssql")
-    assert mssql._available_driver() == "pymssql"
+    with pytest.raises(RuntimeError, match="cannot verify SQL Server TLS certificates"):
+        mssql._available_driver()
 
 
 def _import_hook(available):
@@ -365,10 +366,11 @@ def test_driver_discovery_prefers_pyodbc(monkeypatch):
     assert mssql._available_driver() == "pyodbc"
 
 
-def test_driver_discovery_falls_back_to_pymssql(monkeypatch):
+def test_driver_discovery_does_not_fallback_to_pymssql(monkeypatch):
     monkeypatch.delenv("CARDTRACKER_MSSQL_DRIVER", raising=False)
-    monkeypatch.setattr(builtins, "__import__", _import_hook({"pymssql"}))
-    assert mssql._available_driver() == "pymssql"
+    monkeypatch.setattr(builtins, "__import__", _import_hook(set()))
+    with pytest.raises(RuntimeError, match="pyodbc"):
+        mssql._available_driver()
 
 
 def test_driver_discovery_reports_missing_drivers(monkeypatch):
@@ -395,25 +397,21 @@ def test_connect_uses_pyodbc(monkeypatch):
 
 
 def test_connect_uses_pymssql(monkeypatch):
-    captured = {}
-    fake_pymssql = types.SimpleNamespace(
-        connect=lambda **kwargs: captured.update(kwargs) or "connection",
-    )
     monkeypatch.setenv("CARDTRACKER_MSSQL_DRIVER", "pymssql")
-    monkeypatch.setitem(__import__("sys").modules, "pymssql", fake_pymssql)
-
-    assert mssql.connect(ConnectionSettings(host="db", user="u", password="p")) == "connection"
-    assert captured["server"] == "db"
-    assert captured["database"] == "CardTracker"
+    with pytest.raises(RuntimeError, match="cannot verify SQL Server TLS certificates"):
+        mssql.connect(ConnectionSettings(host="db", user="u", password="p"))
 
 
 def test_pymssql_rejects_windows_authentication(monkeypatch):
-    fake_pymssql = types.SimpleNamespace(connect=lambda **kwargs: "connection")
     monkeypatch.setenv("CARDTRACKER_MSSQL_DRIVER", "pymssql")
-    monkeypatch.setitem(__import__("sys").modules, "pymssql", fake_pymssql)
-
-    with pytest.raises(RuntimeError, match="Windows"):
+    with pytest.raises(RuntimeError, match="cannot verify SQL Server TLS certificates"):
         mssql.connect(ConnectionSettings(trusted=True))
+
+
+def test_connect_rejects_unsupported_driver(monkeypatch):
+    monkeypatch.setattr(mssql, "_available_driver", lambda: "pymssql")
+    with pytest.raises(RuntimeError, match="cannot verify SQL Server TLS certificates"):
+        mssql.connect(ConnectionSettings(host="db", user="u", password="p"))
 
 
 class _FakeConnection:

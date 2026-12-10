@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -79,6 +79,10 @@ export default function AccountScreen() {
     const timer = setInterval(() => setEmailResendIn((value) => Math.max(0, value - 1)), 1000);
     return () => clearInterval(timer);
   }, [emailResendIn]);
+
+  if (hydrated && !isAuthenticated) {
+    return <Redirect href={{ pathname: "/login", params: { next: "/account" } }} />;
+  }
 
   async function saveProfile(values: CustomerProfileUpdate) {
     setError(null);

@@ -132,12 +132,16 @@ def hash_guest_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def restock_unsubscribe_token(tenant_id: uuid.UUID, alert_id: uuid.UUID | str) -> str:
-    """Signed, stateless token for restock-alert unsubscribe links.
+def new_restock_manage_token() -> str:
+    return secrets.token_urlsafe(32)
 
-    The token is deterministic so re-subscribing can return a fresh link
-    without storing the plaintext token in the database.
-    """
+
+def hash_restock_manage_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def restock_unsubscribe_token(tenant_id: uuid.UUID, alert_id: uuid.UUID | str) -> str:
+    """Legacy signed, stateless token for old restock-alert unsubscribe links."""
     secret = settings.unsubscribe_secret or settings.jwt_secret
     return hmac.new(
         secret.encode("utf-8"),
@@ -150,7 +154,17 @@ def verify_restock_unsubscribe_token(
     tenant_id: uuid.UUID,
     alert_id: uuid.UUID | str,
     token: str | None,
+    *,
+    stored_hash: str | None = None,
+    expires_at: datetime | None = None,
 ) -> bool:
     if not token:
         return False
+    if stored_hash:
+        if expires_at is not None:
+            expiry = expires_at if expires_at.tzinfo is not None else expires_at.replace(tzinfo=UTC)
+            if expiry < datetime.now(UTC):
+                return False
+        return hmac.compare_digest(stored_hash, hash_restock_manage_token(token))
+    # Backward compatibility for links issued before random stored tokens.
     return hmac.compare_digest(restock_unsubscribe_token(tenant_id, alert_id), token)

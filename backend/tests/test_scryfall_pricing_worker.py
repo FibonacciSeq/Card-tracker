@@ -278,5 +278,6 @@ def test_reprice_configured_shops_skips_missing_tenants_and_unconfigured_setting
 def test_worker_main_logs_refresh_errors_and_retries_next_day(monkeypatch, failure):
     monkeypatch.setattr(worker, "run_once", lambda: (_ for _ in ()).throw(failure))
     monkeypatch.setattr(worker.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         worker.main()

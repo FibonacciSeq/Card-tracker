@@ -4,8 +4,8 @@ import { useCreateStaff, useTeam, useUpdateStaff } from "../api/queries";
 import type { StaffUser, StaffUserUpdate } from "../api/types";
 import { useAuth } from "../auth/context";
 import { formatDateTime } from "../lib/format";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 
 type Role = "staff" | "owner";
 

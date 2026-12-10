@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useStaffUnreadCount } from "../api/queries";
 import { useAuth } from "../auth/context";
-import { useLocale } from "../state/locale";
+import { useLocale } from "../state/localeContext";
 
 const NAV = [
   { to: "/", label: "Dashboard", end: true },

@@ -9,7 +9,6 @@ from pydantic import ValidationError
 from app import models, schemas
 from app.security import create_customer_access_token
 from app.services import customer_reliability, notifications
-from app.services import reservations as reservation_service
 
 
 def _customer(db, email: str) -> models.User:
@@ -90,9 +89,7 @@ def test_customer_cancel_requires_reason_note_for_other():
     assert schemas.ReservationCancelIn(reason="OTHER", note="Other issue").note == "Other issue"
 
 
-def test_customer_cancel_stores_reason_and_notifies_shop(
-    client, db, tenant, stock, reservation_payload, owner
-):
+def test_customer_cancel_stores_reason_and_notifies_shop(client, db, tenant, stock, reservation_payload, owner):
     reservation = _create(client, tenant, reservation_payload)
     customer = _customer(db, "cancel-reason@example.com")
     _attach(db, reservation, customer)
@@ -201,9 +198,7 @@ def test_cancel_policy_blocks_confirmed_holds_but_staff_can_cancel(
     assert blocked_ready.status_code == 409
 
 
-def test_owner_can_restore_cancellation_after_confirmation(
-    client, db, tenant, stock, reservation_payload, auth
-):
+def test_owner_can_restore_cancellation_after_confirmation(client, db, tenant, stock, reservation_payload, auth):
     updated = client.patch(
         "/v1/staff/settings",
         json={"allow_customer_cancel_after_confirm": True},
@@ -247,13 +242,9 @@ def test_reliability_summarizes_and_exposes_staff_only_counts(client, db, tenant
     for index in range(3):
         _reliability_row(db, tenant, reliable, f"REL-R{index}", "COMPLETED", created_at=now)
     for index in range(3):
-        _reliability_row(
-            db, tenant, frequent, f"REL-F{index}", "CANCELLED", created_at=now, cancel_source="CUSTOMER"
-        )
+        _reliability_row(db, tenant, frequent, f"REL-F{index}", "CANCELLED", created_at=now, cancel_source="CUSTOMER")
     _reliability_row(db, tenant, some, "REL-S1", "COMPLETED", created_at=now)
-    _reliability_row(
-        db, tenant, some, "REL-S2", "CANCELLED", created_at=now, cancel_source="CUSTOMER"
-    )
+    _reliability_row(db, tenant, some, "REL-S2", "CANCELLED", created_at=now, cancel_source="CUSTOMER")
     _reliability_row(db, tenant, some, "REL-S3", "CANCELLED", created_at=now, cancel_source="STAFF")
     _reliability_row(db, tenant, some, "REL-S4", "CANCELLED", created_at=now, cancel_source="SYSTEM")
     _reliability_row(db, tenant, some, "REL-S5", "EXPIRED", created_at=now, confirmed_at=now)
@@ -261,22 +252,14 @@ def test_reliability_summarizes_and_exposes_staff_only_counts(client, db, tenant
     _reliability_row(db, tenant, some, "REL-S7", "REQUESTED", created_at=now)
     _reliability_row(db, tenant, None, "REL-G1", "COMPLETED", created_at=now)
 
-    assert customer_reliability.summarize(
-        db, tenant_id=tenant.id, customer_id=new.id, now=now
-    ).label == "NEW"
-    assert customer_reliability.summarize(
-        db, tenant_id=tenant.id, customer_id=reliable.id, now=now
-    ).label == "RELIABLE"
+    assert customer_reliability.summarize(db, tenant_id=tenant.id, customer_id=new.id, now=now).label == "NEW"
+    assert customer_reliability.summarize(db, tenant_id=tenant.id, customer_id=reliable.id, now=now).label == "RELIABLE"
 
-    frequent_summary = customer_reliability.summarize(
-        db, tenant_id=tenant.id, customer_id=frequent.id, now=now
-    )
+    frequent_summary = customer_reliability.summarize(db, tenant_id=tenant.id, customer_id=frequent.id, now=now)
     assert frequent_summary.label == "FREQUENT_CANCELLATIONS"
     assert frequent_summary.customer_cancelled == 3
 
-    some_summary = customer_reliability.summarize(
-        db, tenant_id=tenant.id, customer_id=some.id, now=now
-    )
+    some_summary = customer_reliability.summarize(db, tenant_id=tenant.id, customer_id=some.id, now=now)
     assert some_summary.label == "SOME_CANCELLATIONS"
     assert some_summary.completed == 1
     assert some_summary.customer_cancelled == 1
@@ -284,9 +267,7 @@ def test_reliability_summarizes_and_exposes_staff_only_counts(client, db, tenant
     assert some_summary.confirmed_then_expired == 1
     assert some_summary.expired_before_confirm == 1
 
-    guest_summary = customer_reliability.summarize(
-        db, tenant_id=tenant.id, customer_id=None, now=now
-    )
+    guest_summary = customer_reliability.summarize(db, tenant_id=tenant.id, customer_id=None, now=now)
     assert guest_summary.label == "NEW"
     assert guest_summary.total == 0
 
@@ -310,11 +291,7 @@ def test_reliability_summarizes_and_exposes_staff_only_counts(client, db, tenant
     )
     assert missing.status_code == 404
 
-    guest_row = (
-        db.query(models.Reservation)
-        .filter(models.Reservation.customer_id.is_(None))
-        .first()
-    )
+    guest_row = db.query(models.Reservation).filter(models.Reservation.customer_id.is_(None)).first()
     assert guest_row is not None
     guest_endpoint = client.get(
         f"/v1/staff/reservations/{guest_row.id}/customer-reliability",
@@ -324,9 +301,7 @@ def test_reliability_summarizes_and_exposes_staff_only_counts(client, db, tenant
     assert guest_endpoint.json()["total"] == 0
 
 
-def test_service_cancels_unknown_reservation_and_handles_missing_customer(
-    db, tenant, stock, reservation_payload
-):
+def test_service_cancels_unknown_reservation_and_handles_missing_customer(db, tenant, stock, reservation_payload):
     from app.services import reservations as service
 
     phantom = models.Reservation(

@@ -99,16 +99,16 @@ function RootNavigator() {
         contentStyle: { backgroundColor: navColors.background },
       }}
     >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />
+      <Stack.Screen name="shop/[slug]/cart" options={{ title: t("Your hold") }} />
+      <Stack.Screen name="shop/[slug]/card/[stockId]" options={{ title: t("Card") }} />
+      <Stack.Screen name="reservation/[id]" options={{ title: t("Reservation") }} />
+      <Stack.Screen name="requests/new" options={{ title: t("Request a card") }} />
+      <Stack.Screen name="requests/[id]" options={{ title: t("Special order") }} />
       <Stack.Protected guard={canEnter} redirectTo={loginRedirect}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="scan" options={{ title: t("Scan a code"), presentation: "modal" }} />
-        <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />
-        <Stack.Screen name="shop/[slug]/cart" options={{ title: t("Your hold") }} />
-        <Stack.Screen name="shop/[slug]/card/[stockId]" options={{ title: t("Card") }} />
-        <Stack.Screen name="reservation/[id]" options={{ title: t("Reservation") }} />
         <Stack.Screen name="notifications" options={{ title: t("Notifications") }} />
-        <Stack.Screen name="requests/new" options={{ title: t("Request a card") }} />
-        <Stack.Screen name="requests/[id]" options={{ title: t("Special order") }} />
       </Stack.Protected>
       <Stack.Screen name="login" options={{ headerShown: false }} />
     </Stack>

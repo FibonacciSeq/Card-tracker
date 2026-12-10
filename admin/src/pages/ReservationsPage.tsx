@@ -17,8 +17,8 @@ import {
 } from "../api/types";
 import { StatusBadge } from "../components/StatusBadge";
 import { describeRemaining, formatDateTime, formatMoney } from "../lib/format";
-import { useLocale } from "../state/locale";
-import { usePreferences } from "../state/preferences";
+import { useLocale } from "../state/localeContext";
+import { usePreferences } from "../state/preferencesContext";
 
 const FILTERS = ["ALL", "REQUESTED", "CONFIRMED", "READY", "COMPLETED", "CANCELLED", "EXPIRED"] as const;
 
