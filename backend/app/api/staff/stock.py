@@ -189,7 +189,7 @@ def import_stock_csv(
     raw = file.file.read(MAX_IMPORT_BYTES + 1)
     if len(raw) > MAX_IMPORT_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail="File is larger than 5 MB. Split the import into batches.",
         )
     try:
@@ -214,7 +214,7 @@ def import_stock_csv(
         except exchange_rate_service.ExchangeRateError as exc:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     exchange_rate_rows: list[schemas.ExchangeRateOut] = []
     purchase_rows = [row for row in rows if row.uses_pricing_rules]
@@ -242,7 +242,7 @@ def import_stock_csv(
         except exchange_rate_service.ExchangeRateError as exc:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
     created, updated, unchanged, apply_errors = stock_csv.apply_rows(db, tenant, user.id, rows, dry_run=dry_run)
     if dry_run:

@@ -34,6 +34,7 @@ dev = [
     "mypy>=1.11",
     "pip-audit>=2.10",
     "virtualenv>=20",
+    "httpx2>=2.18",
 ]
 
 [tool.setuptools.packages.find]
