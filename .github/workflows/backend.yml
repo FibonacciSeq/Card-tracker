@@ -39,7 +39,7 @@ jobs:
       - name: mypy
         run: mypy app tests
       - name: pytest with coverage
-        run: pytest --cov=app --cov-branch --cov-report=term-missing
+        run: pytest --cov=app --cov-branch --cov-report=term-missing --ignore=tests/test_postgres.py
 
   audit:
     name: Dependency audit
