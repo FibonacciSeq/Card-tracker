@@ -97,9 +97,7 @@ class TenantSettings(Base):
         default=DEFAULT_AUDIT_LOG_RETENTION_DAYS,
         server_default=str(DEFAULT_AUDIT_LOG_RETENTION_DAYS),
     )
-    allow_customer_cancel_after_confirm: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default="false"
-    )
+    allow_customer_cancel_after_confirm: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     tenant: Mapped[Tenant] = relationship(back_populates="settings")

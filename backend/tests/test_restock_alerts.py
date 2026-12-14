@@ -244,10 +244,7 @@ def test_unsubscribe_requires_a_valid_token_not_email(client, tenant, card, stoc
     db.expire_all()
     assert db.query(models.RestockAlert).count() == 1
 
-    ok = client.post(
-        f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe"
-        f"?token={alert['manage_token']}"
-    )
+    ok = client.post(f"/v1/shops/{tenant.slug}/restock-alerts/{alert['id']}/unsubscribe?token={alert['manage_token']}")
     assert ok.status_code == 204
     db.expire_all()
     assert db.query(models.RestockAlert).count() == 0

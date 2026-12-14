@@ -42,9 +42,7 @@ def upgrade() -> None:
             batch_op.add_column(sa.Column("ready_at", sa.DateTime(timezone=True), nullable=True))
             batch_op.create_check_constraint("ck_reservations_cancel_source", SOURCE_CHECK)
             batch_op.create_check_constraint("ck_reservations_cancel_reason_code", REASON_CHECK)
-            batch_op.create_index(
-                "ix_reservations_tenant_customer", ["tenant_id", "customer_id", "created_at"]
-            )
+            batch_op.create_index("ix_reservations_tenant_customer", ["tenant_id", "customer_id", "created_at"])
         with op.batch_alter_table("tenant_settings", recreate="always") as batch_op:
             batch_op.add_column(
                 sa.Column(
@@ -63,9 +61,7 @@ def upgrade() -> None:
     op.add_column("reservations", sa.Column("ready_at", sa.DateTime(timezone=True), nullable=True))
     op.create_check_constraint("ck_reservations_cancel_source", "reservations", SOURCE_CHECK)
     op.create_check_constraint("ck_reservations_cancel_reason_code", "reservations", REASON_CHECK)
-    op.create_index(
-        "ix_reservations_tenant_customer", "reservations", ["tenant_id", "customer_id", "created_at"]
-    )
+    op.create_index("ix_reservations_tenant_customer", "reservations", ["tenant_id", "customer_id", "created_at"])
     op.add_column(
         "tenant_settings",
         sa.Column(

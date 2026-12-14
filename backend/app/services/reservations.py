@@ -572,9 +572,7 @@ def cancel_reservation(
         tenant = db.get(models.Tenant, locked.tenant_id)
         assert tenant is not None
         allow_after_confirm = bool(tenant.settings and tenant.settings.allow_customer_cancel_after_confirm)
-        allowed = locked.status == "REQUESTED" or (
-            allow_after_confirm and locked.status in RESERVATION_ACTIVE_STATUSES
-        )
+        allowed = locked.status == "REQUESTED" or (allow_after_confirm and locked.status in RESERVATION_ACTIVE_STATUSES)
         if not allowed:
             raise ReservationError(
                 "invalid_state",

@@ -1491,7 +1491,10 @@ export interface components {
         };
         /** Body_import_stock_csv_v1_staff_stock_import_post */
         Body_import_stock_csv_v1_staff_stock_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Dry Run
