@@ -45,3 +45,6 @@ mobile/coverage/
 *.swp
 .DS_Store
 Thumbs.db
+
+# --- Local planning notes ---
+card-tracker-next-steps.md
