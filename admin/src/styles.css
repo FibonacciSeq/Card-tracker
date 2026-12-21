@@ -913,6 +913,18 @@ input[aria-invalid="true"] {
   object-fit: cover;
   background: var(--surface-2);
   flex: none;
+  position: relative;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+img.card-cell__thumb {
+  cursor: zoom-in;
+}
+
+img.card-cell__thumb:hover {
+  transform: scale(2.8);
+  z-index: 20;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .card-cell__thumb--placeholder {

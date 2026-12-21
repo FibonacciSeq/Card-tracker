@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { StockItem } from "../api/types";
 import { formatMoney, titleCase } from "../lib/format";
@@ -29,7 +30,9 @@ export function StockCard({
   onToggleWishlist,
 }: StockCardProps) {
   const { t, locale } = useLocale();
+  const [previewOpen, setPreviewOpen] = useState(false);
   const soldOut = item.available <= 0;
+  const previewUri = item.card.image_normal ?? item.card.image_small;
   const image = (
     <View style={styles.imageWrap}>
       {item.card.image_small ? (
@@ -66,11 +69,12 @@ export function StockCard({
   );
   return (
     <View style={styles.card}>
-      {onPress ? (
+      {previewUri ? (
         <Pressable
-          accessibilityLabel={t("View {name}", { name: item.card.name })}
+          accessibilityHint={t("Shows a larger card image")}
+          accessibilityLabel={t("Preview {name}", { name: item.card.name })}
           accessibilityRole="button"
-          onPress={onPress}
+          onPress={() => setPreviewOpen(true)}
           style={({ pressed }) => pressed && styles.pressed}
         >
           {image}
@@ -78,6 +82,28 @@ export function StockCard({
       ) : (
         image
       )}
+      <Modal
+        animationType="fade"
+        transparent
+        visible={previewOpen}
+        onRequestClose={() => setPreviewOpen(false)}
+      >
+        <Pressable
+          accessibilityLabel={t("Close image preview")}
+          accessibilityRole="button"
+          onPress={() => setPreviewOpen(false)}
+          style={styles.previewBackdrop}
+        >
+          {previewUri ? (
+            <Image
+              accessibilityLabel={item.card.name}
+              contentFit="contain"
+              source={{ uri: previewUri }}
+              style={styles.previewImage}
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
       <View style={styles.body}>
         <View style={styles.summaryRow}>
           {onPress ? (
@@ -299,5 +325,18 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: type.tiny,
     fontWeight: "700",
+  },
+  previewBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.82)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.lg,
+  },
+  previewImage: {
+    width: "88%",
+    maxWidth: 360,
+    aspectRatio: 63 / 88,
+    borderRadius: radii.md,
   },
 });

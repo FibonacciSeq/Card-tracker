@@ -18,6 +18,8 @@ type FieldProps = {
   | "maxLength"
   | "multiline"
   | "numberOfLines"
+  | "onBlur"
+  | "onFocus"
   | "returnKeyType"
   | "secureTextEntry"
   | "textContentType"

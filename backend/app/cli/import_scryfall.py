@@ -33,6 +33,22 @@ def card_cmc(obj: dict[str, Any]) -> float:
         return 0.0
 
 
+def _card_finishes(obj: dict[str, Any]) -> list[str]:
+    finishes = [str(f) for f in (obj.get("finishes") or [])]
+    valid = [f for f in finishes if f in {"nonfoil", "foil", "etched"}]
+    if valid:
+        return valid
+    # Scryfall also exposes boolean flags; use them when finishes is absent.
+    fallback = []
+    if obj.get("nonfoil"):
+        fallback.append("nonfoil")
+    if obj.get("foil"):
+        fallback.append("foil")
+    if obj.get("etched"):
+        fallback.append("etched")
+    return fallback
+
+
 def _card_fields(obj: dict[str, Any], store_raw: bool) -> dict[str, Any]:
     images = _images(obj)
     faces = obj.get("card_faces") or []
@@ -54,7 +70,9 @@ def _card_fields(obj: dict[str, Any], store_raw: bool) -> dict[str, Any]:
         "image_normal": images.get("normal"),
         "image_large": images.get("large"),
         "scryfall_prices": obj.get("prices") if isinstance(obj.get("prices"), dict) else {},
-        "raw": obj if store_raw else {},
+        # Keep finish info even without --store-raw so the app can determine
+        # exactly which finishes a printed card has.
+        "raw": obj if store_raw else {"finishes": _card_finishes(obj)},
     }
 
 

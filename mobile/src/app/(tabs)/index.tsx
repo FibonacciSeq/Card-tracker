@@ -17,7 +17,6 @@ import {
   useDebouncedValue,
   useMyCardRequests,
   useMyReservations,
-  useMyRestockAlerts,
   useShops,
 } from "../../api/queries";
 import { EmptyState } from "../../components/EmptyState";
@@ -26,7 +25,7 @@ import { ErrorState, LoadingState } from "../../components/LoadingState";
 import { RequestCard } from "../../components/RequestCard";
 import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
-import { mergeCardRequests, mergeReservations, mergeRestockAlerts } from "../../lib/accountMerge";
+import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../../lib/config";
 import { useFavorites } from "../../state/favorites";
 import { useLocale } from "../../state/locale";
@@ -34,7 +33,6 @@ import { useAuth } from "../../state/auth";
 import { useReservations } from "../../state/reservations";
 import { useRestockAlerts } from "../../state/restockAlerts";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { useWishlist } from "../../state/wishlist";
 import { colors, radii, spacing, type } from "../../theme";
 
 export default function HomeScreen() {
@@ -61,13 +59,11 @@ export default function HomeScreen() {
   const emptyActionLabel = debouncedSearch ? t("Clear search") : t("Try again");
   const { customer, isAuthenticated, token } = useAuth();
   const { hydrated, reservations } = useReservations();
-  const { hydrated: alertsHydrated, alerts } = useRestockAlerts();
+  const { hydrated: alertsHydrated } = useRestockAlerts();
   const { hydrated: requestsHydrated, requests } = useSpecialOrders();
   const favorites = useFavorites();
-  const wishlist = useWishlist();
   const accountReservations = useMyReservations(token);
   const accountRequests = useMyCardRequests(token);
-  const accountAlerts = useMyRestockAlerts(token);
 
   // Never render cached account rows while the session is absent. The query
   // cache can hold the last signed-in account across a restart; the guest
@@ -76,20 +72,15 @@ export default function HomeScreen() {
     ? (accountReservations.data?.items ?? [])
     : [];
   const accountRequestRows = isAuthenticated ? (accountRequests.data?.items ?? []) : [];
-  const accountAlertRows = isAuthenticated ? (accountAlerts.data?.items ?? []) : [];
   // Device-local guest rows are claimed by the backend on login and then
   // returned by the account endpoints. Showing them again under a different
   // signed-in identity would leak the previous account's data.
   const guestReservations = isAuthenticated ? [] : reservations;
   const guestRequests = isAuthenticated ? [] : requests;
-  const guestAlerts = isAuthenticated ? [] : alerts;
   const allReservations = mergeReservations(accountReservationRows, guestReservations);
   const allRequests = mergeCardRequests(accountRequestRows, guestRequests);
-  const allAlerts = mergeRestockAlerts(accountAlertRows, guestAlerts);
   const accountRefreshing =
-    accountReservations.isRefetching ||
-    accountRequests.isRefetching ||
-    accountAlerts.isRefetching;
+    accountReservations.isRefetching || accountRequests.isRefetching;
   const listsHydrated = hydrated && requestsHydrated && alertsHydrated;
 
   const hasNoShops = shops.isSuccess && shops.data.length === 0;
@@ -163,32 +154,6 @@ export default function HomeScreen() {
             {t("Search by product to see which shops carry it. Sold-out shops are still listed.")}
           </Text>
 
-          <View style={styles.quickRow}>
-            <QuickAction
-              count={listsHydrated ? allRequests.length : 0}
-              icon="sparkles-outline"
-              label={t("specialOrders")}
-              onPress={() => router.push("/requests")}
-            />
-            <QuickAction
-              count={listsHydrated ? allAlerts.length : 0}
-              icon="notifications-outline"
-              label={t("restockAlerts")}
-              onPress={() => router.push("/alerts")}
-            />
-            <QuickAction
-              count={favorites.hydrated ? favorites.favorites.length : 0}
-              icon="heart-outline"
-              label={t("favorites")}
-              onPress={() => router.push("/favorites")}
-            />
-            <QuickAction
-              count={wishlist.hydrated ? wishlist.items.length : 0}
-              icon="bookmark-outline"
-              label={t("wishlist")}
-              onPress={() => router.push("/wishlist")}
-            />
-          </View>
 
           {listsHydrated && allReservations.length > 0 ? (
             <View style={styles.section}>
@@ -319,37 +284,6 @@ export default function HomeScreen() {
   );
 }
 
-function QuickAction({
-  count,
-  icon,
-  label,
-  onPress,
-}: {
-  count: number;
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  const { t } = useLocale();
-  return (
-    <Pressable
-      accessibilityLabel={count ? t("{label}, {count} saved", { label, count }) : label}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.quickCard, pressed && styles.scanPressed]}
-    >
-      <View style={styles.quickIcon}>
-        <Ionicons name={icon} size={17} color={colors.primary} />
-      </View>
-      <View style={styles.quickText}>
-        <Text style={styles.quickLabel}>{label}</Text>
-        <Text style={styles.quickCount}>{count === 0 ? t("None yet") : t("{count} saved", { count })}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.inkMuted} />
-    </Pressable>
-  );
-}
-
 function Step({
   icon,
   number,
@@ -446,31 +380,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     gap: spacing.xl,
   },
-  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  quickCard: {
-    flexBasis: "48%",
-    flexGrow: 1,
-    minWidth: 150,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: spacing.md,
-  },
-  quickIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: colors.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quickText: { flex: 1, gap: 1 },
-  quickLabel: { color: colors.ink, fontSize: type.small, fontWeight: "800" },
-  quickCount: { color: colors.inkMuted, fontSize: type.tiny },
   seeAll: {
     flexDirection: "row",
     alignItems: "center",

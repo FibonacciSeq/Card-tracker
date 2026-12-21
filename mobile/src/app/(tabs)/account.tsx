@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, Tabs, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Modal,
@@ -243,6 +243,21 @@ export default function AccountScreen() {
     const linkedCount = lastClaimed ? totalClaimed(lastClaimed) : 0;
     return (
       <>
+        <Tabs.Screen
+          options={{
+            headerLeft: () => (
+              <Pressable
+                accessibilityLabel={t("Go back")}
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => router.navigate("/")}
+                style={({ pressed }) => [{ marginLeft: spacing.xs }, pressed && styles.pressed]}
+              >
+                <Ionicons name="arrow-back" size={24} color={colors.white} />
+              </Pressable>
+            ),
+          }}
+        />
         <ScrollView
           contentContainerStyle={{
             padding: spacing.lg,

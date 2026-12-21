@@ -148,6 +148,10 @@ def list_shops(
     limit: int = Query(default=PUBLIC_PAGE_SIZE, ge=1, le=PUBLIC_MAX_PAGE_SIZE),
     db: Session = Depends(get_db),
 ):
+    if query is not None:
+        query = query.strip() or None
+    if product is not None:
+        product = product.strip() or None
     stmt = (
         select(models.Tenant)
         .join(models.TenantSettings, models.TenantSettings.tenant_id == models.Tenant.id)
@@ -181,6 +185,37 @@ def list_shops(
         )
     )
     return [_shop_search_out(tenant, product_stats[tenant.id]) for tenant in tenants[:limit]]
+
+
+@router.get("/cards", response_model=list[schemas.CardOut])
+def search_cards(
+    query: str | None = Query(default=None, max_length=200),
+    name: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    """Public card catalog search for special-order autocomplete."""
+    stmt = select(models.Card)
+    if name and name.strip():
+        stmt = stmt.where(func.lower(models.Card.name) == name.strip().lower()).order_by(
+            func.lower(models.Card.set_name),
+            models.Card.collector_number,
+            models.Card.id,
+        )
+    else:
+        predicate = card_search_predicate(
+            query,
+            (models.Card.name, models.Card.set_name, models.Card.collector_number),
+        )
+        if predicate is None:
+            return []
+        stmt = stmt.where(predicate).order_by(
+            func.lower(models.Card.name),
+            func.lower(models.Card.set_name),
+            models.Card.collector_number,
+            models.Card.id,
+        )
+    return [serializers.card_out(card) for card in db.scalars(stmt.limit(limit)).all()]
 
 
 @router.get("/shops/{slug}", response_model=schemas.ShopOut)

@@ -106,7 +106,28 @@ def staff_shop_out(
 
 
 def card_out(card: models.Card) -> schemas.CardOut:
-    return schemas.CardOut.model_validate(card)
+    raw = card.raw if isinstance(card.raw, dict) else {}
+    raw_finishes = raw.get("finishes")
+    finishes = [f for f in (raw_finishes or []) if f in {"nonfoil", "foil", "etched"}]
+    if not finishes:
+        # Unknown finish data: keep a conservative default rather than offering
+        # finishes that may not exist. Imported Scryfall cards have real data.
+        finishes = ["nonfoil"]
+    return schemas.CardOut(
+        id=card.id,
+        name=card.name,
+        set_code=card.set_code,
+        set_name=card.set_name,
+        collector_number=card.collector_number,
+        rarity=card.rarity,
+        type_line=card.type_line,
+        cmc=card.cmc,
+        colors=card.colors or [],
+        image_small=card.image_small,
+        image_normal=card.image_normal,
+        image_large=card.image_large,
+        finishes=finishes,
+    )
 
 
 def stock_item_out(stock: models.Stock, card: models.Card | None = None) -> schemas.StockItemOut:

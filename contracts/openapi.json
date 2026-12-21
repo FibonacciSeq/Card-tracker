@@ -89,6 +89,90 @@
         }
       }
     },
+    "/v1/cards": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Search Cards",
+        "description": "Public card catalog search for special-order autocomplete.",
+        "operationId": "search_cards_v1_cards_get",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CardOut"
+                  },
+                  "title": "Response Search Cards V1 Cards Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shops/{slug}": {
       "get": {
         "tags": [
@@ -4984,6 +5068,18 @@
               }
             ],
             "title": "Image Large"
+          },
+          "finishes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "nonfoil",
+                "foil",
+                "etched"
+              ]
+            },
+            "type": "array",
+            "title": "Finishes"
           }
         },
         "type": "object",

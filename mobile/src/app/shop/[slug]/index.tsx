@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useStock, useShop, useFacets, useDebouncedValue } from "../../../api/queries";
+import { goBackOrHome } from "../../../lib/navigation";
 import type { StockFilters, StockItem, StockSort } from "../../../api/types";
 import { CartBar } from "../../../components/CartBar";
 import { EmptyState } from "../../../components/EmptyState";
@@ -68,6 +69,17 @@ export default function ShopScreen() {
       <Stack.Screen
         options={{
           title,
+          headerLeft: () => (
+            <Pressable
+              accessibilityLabel={t("Go back")}
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => goBackOrHome(router)}
+              style={({ pressed }) => pressed && styles.headerPressed}
+            >
+              <Ionicons name="arrow-back" size={24} color={colors.white} />
+            </Pressable>
+          ),
           headerRight: () => (
             <View style={styles.headerActions}>
               {shop ? (
@@ -172,7 +184,7 @@ export default function ShopScreen() {
                 <SearchField
                   value={search}
                   onChangeText={setSearch}
-                  placeholder={t("Search {shopName}", { shopName: title })}
+                  placeholder={t("Search cards by name, set, or number")}
                 />
                 <SortBar
                   value={sort}

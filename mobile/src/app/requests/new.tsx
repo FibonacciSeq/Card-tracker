@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,12 +14,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { createCardRequest } from "../../api/client";
+import { createCardRequest, searchCards } from "../../api/client";
 import { accountKeys } from "../../api/queries";
-import type { CardRequestCreate, Condition, Finish } from "../../api/types";
+import type { Card, CardRequestCreate, Condition, Finish } from "../../api/types";
 import { EmptyState } from "../../components/EmptyState";
 import { Field } from "../../components/Field";
 import { PrimaryButton } from "../../components/PrimaryButton";
+import { goBackOrHome } from "../../lib/navigation";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useSpecialOrders } from "../../state/specialOrders";
@@ -32,7 +34,6 @@ type Errors = {
   phone?: string;
   cardName?: string;
   quantity?: string;
-  targetPrice?: string;
 };
 
 export default function NewRequestScreen() {
@@ -66,11 +67,25 @@ export default function NewRequestScreen() {
     { value: "HP", label: t("HP") },
     { value: "DMG", label: t("DMG") },
   ];
+  const languageOptions = [
+    { value: "en", label: "English (EN)" },
+    { value: "de", label: "Deutsch (DE)" },
+    { value: "fr", label: "Français (FR)" },
+    { value: "es", label: "Español (ES)" },
+    { value: "it", label: "Italiano (IT)" },
+    { value: "pt", label: "Português (PT)" },
+    { value: "ja", label: "日本語 (JA)" },
+    { value: "ko", label: "한국어 (KO)" },
+    { value: "ru", label: "Русский (RU)" },
+    { value: "zhs", label: "简体中文 (ZHS)" },
+    { value: "zht", label: "繁體中文 (ZHT)" },
+  ];
 
   const [customerName, setCustomerName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [cardName, setCardName] = useState(params.name ?? "");
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(params.cardId ?? null);
   const [setCode, setSetCode] = useState(params.setCode ?? "");
   const [collectorNumber, setCollectorNumber] = useState(params.collectorNumber ?? "");
   const [finish, setFinish] = useState<Finish>(
@@ -83,14 +98,170 @@ export default function NewRequestScreen() {
   );
   const [language, setLanguage] = useState(params.language ?? "en");
   const [quantity, setQuantity] = useState("1");
-  const [targetPrice, setTargetPrice] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const [nameSuggestions, setNameSuggestions] = useState<Card[]>([]);
+  const [nameLoading, setNameLoading] = useState(false);
+  const [showNameSuggestions, setShowNameSuggestions] = useState(false);
+  const [printings, setPrintings] = useState<Card[]>([]);
+  const [printingsLoading, setPrintingsLoading] = useState(false);
+  const [showSetOptions, setShowSetOptions] = useState(false);
+  const [showLanguageOptions, setShowLanguageOptions] = useState(false);
+  const nameRequest = useRef(0);
+  const printingsRequest = useRef(0);
+  const selectedNameRef = useRef((params.name ?? "").trim().toLowerCase());
+
   const activeShopSlug = params.shopSlug ?? "";
   const shopName = params.shopName || t("the shop");
+
+  useEffect(() => {
+    const q = cardName.trim();
+    if (q.length < 2 || q.toLowerCase() === selectedNameRef.current) {
+      setNameSuggestions([]);
+      setNameLoading(false);
+      return;
+    }
+    const requestId = ++nameRequest.current;
+    setNameLoading(true);
+    const timer = setTimeout(() => {
+      void searchCards({ query: q, limit: 20 })
+        .then((cards) => {
+          if (nameRequest.current !== requestId) return;
+          const seen = new Set<string>();
+          const unique: Card[] = [];
+          for (const card of cards) {
+            const key = card.name.trim().toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            unique.push(card);
+          }
+          setNameSuggestions(unique);
+        })
+        .catch(() => {
+          if (nameRequest.current !== requestId) return;
+          setNameSuggestions([]);
+        })
+        .finally(() => {
+          if (nameRequest.current === requestId) setNameLoading(false);
+        });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [cardName]);
+
+  async function loadPrintings(name: string, opts?: { prefillSetCode?: string; prefillCollectorNumber?: string }) {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setPrintings([]);
+      return;
+    }
+    const requestId = ++printingsRequest.current;
+    setPrintingsLoading(true);
+    try {
+      const cards = await searchCards({ name: trimmed, limit: 50 });
+      if (printingsRequest.current !== requestId) return;
+      setPrintings(cards);
+
+      const wantedSet = (opts?.prefillSetCode ?? "").trim().toLowerCase();
+      const wantedCollector = (opts?.prefillCollectorNumber ?? "").trim();
+      if (wantedSet) {
+        const match = cards.find(
+          (c) =>
+            c.set_code.toLowerCase() === wantedSet &&
+            (!wantedCollector || c.collector_number === wantedCollector),
+        );
+        if (match) {
+          setSelectedCardId(match.id);
+          setSetCode(match.set_code);
+          setCollectorNumber(match.collector_number);
+          return;
+        }
+      }
+
+      if (cards.length === 1) {
+        setSelectedCardId(cards[0].id);
+        setSetCode(cards[0].set_code.toUpperCase());
+        setCollectorNumber(cards[0].collector_number);
+      }
+    } catch {
+      if (printingsRequest.current === requestId) setPrintings([]);
+    } finally {
+      if (printingsRequest.current === requestId) setPrintingsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const initial = (params.name ?? "").trim();
+    if (initial) {
+      selectedNameRef.current = initial.toLowerCase();
+      void loadPrintings(initial, {
+        prefillSetCode: params.setCode ?? "",
+        prefillCollectorNumber: params.collectorNumber ?? "",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function selectCardName(name: string) {
+    setCardName(name);
+    selectedNameRef.current = name.trim().toLowerCase();
+    setShowNameSuggestions(false);
+    setNameSuggestions([]);
+    setSetCode("");
+    setCollectorNumber("");
+    setSelectedCardId(null);
+    setPrintings([]);
+    void loadPrintings(name);
+  }
+
+  const setOptions = (() => {
+    const seen = new Set<string>();
+    const options: { code: string; label: string }[] = [];
+    for (const card of printings) {
+      const code = card.set_code.toUpperCase();
+      if (seen.has(code)) continue;
+      seen.add(code);
+      options.push({ code, label: `${card.set_name} (${code})` });
+    }
+    return options;
+  })();
+
+  const selectedPrinting = selectedCardId ? printings.find((p) => p.id === selectedCardId) ?? null : null;
+  const availableFinishKey =
+    selectedPrinting?.finishes && selectedPrinting.finishes.length > 0
+      ? selectedPrinting.finishes.join("|")
+      : "all";
+  const availableFinishes: Finish[] = (() => {
+    const raw = availableFinishKey === "all" ? ["nonfoil", "foil", "etched"] : availableFinishKey.split("|");
+    const allowed = raw.filter((f): f is Finish => f === "nonfoil" || f === "foil" || f === "etched");
+    return allowed.length > 0 ? allowed : ["nonfoil"];
+  })();
+
+  useEffect(() => {
+    const raw = availableFinishKey === "all" ? ["nonfoil", "foil", "etched"] : availableFinishKey.split("|");
+    const allowed = raw.filter((f): f is Finish => f === "nonfoil" || f === "foil" || f === "etched");
+    const next = allowed.length > 0 ? allowed : (["nonfoil"] as Finish[]);
+    if (!next.includes(finish)) {
+      setFinish(next[0]);
+    }
+  }, [availableFinishKey, finish]);
+
+  function selectSet(code: string) {
+    const normalized = code.toUpperCase();
+    setSetCode(normalized);
+    setShowSetOptions(false);
+    const matches = printings.filter((c) => c.set_code.toUpperCase() === normalized);
+    if (matches.length > 0) {
+      const pick = matches[0];
+      setCollectorNumber(pick.collector_number);
+      setSelectedCardId(pick.id);
+    } else {
+      setCollectorNumber("");
+      setSelectedCardId(null);
+    }
+  }
 
   async function submit() {
     if (!hydrated) return;
@@ -104,15 +275,6 @@ export default function NewRequestScreen() {
     if (!Number.isFinite(parsedQuantity) || parsedQuantity < 1 || parsedQuantity > 999) {
       next.quantity = t("Choose a quantity between 1 and 999.");
     }
-    let targetMinor: number | null = null;
-    if (targetPrice.trim()) {
-      const amount = Number(targetPrice.trim().replace(",", "."));
-      if (!Number.isFinite(amount) || amount < 0) {
-        next.targetPrice = t("Enter a price like 12.50, or leave it empty.");
-      } else {
-        targetMinor = Math.round(amount * 100);
-      }
-    }
     setErrors(next);
     setApiError(null);
     if (Object.keys(next).length > 0) return;
@@ -123,7 +285,7 @@ export default function NewRequestScreen() {
         email: contactEmail,
         phone: phone.trim(),
       },
-      card_id: params.cardId ?? null,
+      card_id: selectedCardId,
       requested_name: cardName.trim(),
       set_code: setCode.trim(),
       collector_number: collectorNumber.trim(),
@@ -131,7 +293,7 @@ export default function NewRequestScreen() {
       condition,
       language: language.trim() || "en",
       quantity: parsedQuantity,
-      target_price_minor: targetMinor,
+      target_price_minor: null,
       note: note.trim(),
     };
 
@@ -150,13 +312,26 @@ export default function NewRequestScreen() {
     }
   }
 
+  const backButton = () => (
+    <Pressable
+      accessibilityLabel={t("Go back")}
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={() => goBackOrHome(router)}
+      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+    >
+      <Ionicons name="arrow-back" size={24} color={colors.white} />
+    </Pressable>
+  );
+
   if (!activeShopSlug) {
     return (
       <View style={styles.screen}>
+        <Stack.Screen options={{ headerLeft: backButton }} />
         <EmptyState
-          icon="storefront-outline"
+          icon="help-circle-outline"
           title={t("Choose a shop first")}
-          body={t("Open a shop and choose Request a special order so the request goes directly to that shop.")}
+          body={t("Special orders are sent to a specific shop. Pick a shop, then send your request from there.")}
           actionLabel={t("Browse shops")}
           onAction={() => router.replace("/")}
         />
@@ -169,11 +344,12 @@ export default function NewRequestScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.screen}
     >
+      <Stack.Screen options={{ headerLeft: backButton }} />
       <ScrollView
         contentContainerStyle={{
           padding: spacing.lg,
           paddingBottom: insets.bottom + spacing.xxl,
-          gap: spacing.lg,
+          gap: spacing.xl,
         }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -183,25 +359,10 @@ export default function NewRequestScreen() {
             <Ionicons name="sparkles-outline" size={20} color={colors.accent} />
           </View>
           <View style={styles.introText}>
-            <Text style={styles.introTitle}>{t("Request a special order")}</Text>
+            <Text style={styles.introTitle}>{t("Ask {shopName} to source a card", { shopName })}</Text>
             <Text style={styles.introBody}>
-              {t("Your request goes directly to {shopName}. It will reply with a quote if it can source the card. Nothing is reserved until you accept.", {
-                shopName,
-              })}
+              {t("No account needed. The shop will confirm the quote before you commit.")}
             </Text>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t("Shop")}</Text>
-          <View style={styles.selectedShop}>
-            <View style={styles.selectedShopIcon}>
-              <Ionicons name="storefront-outline" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.selectedShopText}>
-              <Text style={styles.selectedShopName}>{shopName}</Text>
-              <Text style={styles.selectedShopSlug}>@{activeShopSlug}</Text>
-            </View>
           </View>
         </View>
 
@@ -211,64 +372,179 @@ export default function NewRequestScreen() {
             autoCapitalize="words"
             error={errors.cardName}
             label={t("Card name")}
-            onChangeText={setCardName}
+            onChangeText={(value) => {
+              setCardName(value);
+              setShowNameSuggestions(true);
+              if (value.trim().toLowerCase() !== selectedNameRef.current) {
+                setSelectedCardId(null);
+                setSetCode("");
+                setCollectorNumber("");
+                setPrintings([]);
+              }
+            }}
+            onFocus={() => setShowNameSuggestions(true)}
+            onBlur={() => {
+              setTimeout(() => setShowNameSuggestions(false), 150);
+              const trimmed = cardName.trim();
+              if (trimmed && trimmed.toLowerCase() !== selectedNameRef.current) {
+                selectedNameRef.current = trimmed.toLowerCase();
+                setSelectedCardId(null);
+                setSetCode("");
+                setCollectorNumber("");
+                void loadPrintings(trimmed);
+              }
+            }}
             placeholder={t("e.g. Lightning Bolt")}
             value={cardName}
           />
+          {showNameSuggestions && (nameLoading || nameSuggestions.length > 0) ? (
+            <View style={styles.suggestions}>
+              {nameLoading ? (
+                <View style={styles.suggestionLoading}>
+                  <ActivityIndicator color={colors.primary} size="small" />
+                  <Text style={styles.suggestionMeta}>{t("Searching cards…")}</Text>
+                </View>
+              ) : null}
+              {nameSuggestions.map((card) => (
+                <Pressable
+                  key={card.id}
+                  accessibilityRole="button"
+                  onPress={() => selectCardName(card.name)}
+                  style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                >
+                  <Text style={styles.suggestionName}>{card.name}</Text>
+                  <Text numberOfLines={1} style={styles.suggestionMeta}>
+                    {card.set_name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
           <View style={styles.row}>
             <View style={styles.half}>
-              <Field
-                autoCapitalize="characters"
-                label={t("Set code")}
-                onChangeText={setSetCode}
-                placeholder={t("LEB")}
-                value={setCode}
-              />
+              {setOptions.length > 0 ? (
+                <>
+                  <Text style={styles.choiceLabel}>{t("Set (optional)")}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setShowSetOptions((v) => !v)}
+                    style={styles.selectField}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.selectValue, !setCode && styles.selectPlaceholder]}
+                    >
+                      {setCode
+                        ? setOptions.find((o) => o.code === setCode.toUpperCase())?.label ?? setCode.toUpperCase()
+                        : t("Select a set")}
+                    </Text>
+                    {printingsLoading ? (
+                      <ActivityIndicator color={colors.primary} size="small" />
+                    ) : (
+                      <Ionicons
+                        name={showSetOptions ? "chevron-up" : "chevron-down"}
+                        size={18}
+                        color={colors.inkMuted}
+                      />
+                    )}
+                  </Pressable>
+                  {showSetOptions ? (
+                    <View style={styles.suggestions}>
+                      {setOptions.map((option) => (
+                        <Pressable
+                          key={option.code}
+                          accessibilityRole="button"
+                          onPress={() => selectSet(option.code)}
+                          style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                        >
+                          <Text style={styles.suggestionName}>{option.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </>
+              ) : (
+                <Field
+                  autoCapitalize="characters"
+                  label={t("Set (optional)")}
+                  onChangeText={(value) => {
+                    setSetCode(value);
+                    setCollectorNumber("");
+                    setSelectedCardId(null);
+                  }}
+                  placeholder={printingsLoading ? t("Loading sets…") : t("Select a card name first")}
+                  value={setCode}
+                />
+              )}
             </View>
             <View style={styles.half}>
               <Field
-                label={t("Collector number")}
+                autoCapitalize="none"
+                editable={false}
+                label={t("Collector # (optional)")}
                 onChangeText={setCollectorNumber}
-                placeholder={t("161")}
+                placeholder={t("Auto")}
                 value={collectorNumber}
               />
             </View>
           </View>
-          <Choice label={t("Finish")} onChange={setFinish} options={finishes} value={finish} />
-          <Choice
-            label={t("Condition")}
-            onChange={setCondition}
-            options={conditions}
-            value={condition}
-          />
+
           <View style={styles.row}>
             <View style={styles.half}>
               <Field
-                autoCapitalize="none"
-                label={t("Language")}
-                maxLength={5}
-                onChangeText={setLanguage}
-                placeholder={t("en")}
-                value={language}
-              />
-            </View>
-            <View style={styles.half}>
-              <Field
-                error={errors.quantity}
                 keyboardType="number-pad"
                 label={t("Quantity")}
                 onChangeText={setQuantity}
                 value={quantity}
               />
             </View>
+            <View style={styles.half}>
+              <Text style={styles.choiceLabel}>{t("Language")}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowLanguageOptions((v) => !v)}
+                style={styles.selectField}
+              >
+                <Text style={styles.selectValue}>
+                  {languageOptions.find((o) => o.value === language)?.label ?? language.toUpperCase()}
+                </Text>
+                <Ionicons
+                  name={showLanguageOptions ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={colors.inkMuted}
+                />
+              </Pressable>
+              {showLanguageOptions ? (
+                <View style={styles.suggestions}>
+                  {languageOptions.map((option) => (
+                    <Pressable
+                      key={option.value}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setLanguage(option.value);
+                        setShowLanguageOptions(false);
+                      }}
+                      style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                    >
+                      <Text style={styles.suggestionName}>{option.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
           </View>
-          <Field
-            error={errors.targetPrice}
-            keyboardType="decimal-pad"
-            label={t("Target price (optional)")}
-            onChangeText={setTargetPrice}
-            placeholder={t("Leave empty for the shop’s quote")}
-            value={targetPrice}
+          <Choice
+            label={t("Finish")}
+            onChange={setFinish}
+            options={finishes.filter((f) => availableFinishes.includes(f.value))}
+            value={finish}
+          />
+          <Choice
+            label={t("Condition")}
+            onChange={setCondition}
+            options={conditions}
+            value={condition}
           />
           <Field
             label={t("Note (optional)")}
@@ -429,7 +705,7 @@ const styles = StyleSheet.create({
   selectedShopText: { flex: 1, gap: 2 },
   selectedShopName: { color: colors.ink, fontSize: type.body, fontWeight: "800" },
   selectedShopSlug: { color: colors.primary, fontSize: type.small, fontWeight: "700" },
-  row: { flexDirection: "row", gap: spacing.md },
+  row: { flexDirection: "row", gap: spacing.md, alignItems: "flex-start" },
   half: { flex: 1 },
   choiceWrap: { gap: 6 },
   choiceLabel: { color: colors.ink, fontSize: type.small, fontWeight: "700" },
@@ -463,4 +739,44 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     textAlign: "center",
   },
+  suggestions: {
+    marginTop: -4,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    overflow: "hidden",
+  },
+  suggestionRow: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    gap: 2,
+  },
+  suggestionRowPressed: { backgroundColor: colors.primarySoft },
+  suggestionName: { color: colors.ink, fontSize: type.small, fontWeight: "700" },
+  suggestionMeta: { color: colors.inkMuted, fontSize: type.tiny },
+  suggestionLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  selectField: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  selectFieldDisabled: { backgroundColor: colors.background },
+  selectValue: { flex: 1, color: colors.ink, fontSize: type.small, fontWeight: "600" },
+  selectPlaceholder: { color: colors.inkMuted, fontWeight: "500" },
 });

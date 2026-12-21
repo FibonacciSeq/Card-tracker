@@ -155,6 +155,18 @@ For Postgres, set `CARDTRACKER_DATABASE_URL` to the same application database
 URL used by the API. Do not use the migration/owner URL. The importer is
 idempotent and can be rerun to update existing Scryfall records.
 
+The importer stores the card's finish data (`finishes`) from the Scryfall file,
+so the app can show only finishes that actually exist for a printing (foil,
+nonfoil, etched).
+
+If an existing database was imported with older code and has empty card finish
+data, backfill it from the same downloaded file:
+
+```bash
+CARDTRACKER_DATABASE_URL=sqlite+pysqlite:///./cardtracker_platform.db \
+  ../.venv/bin/python -m app.cli.backfill_scryfall_finishes --path ../scryfall_default_cards.jsonl
+```
+
 Options:
 
 - `--limit N` for a quick subset.

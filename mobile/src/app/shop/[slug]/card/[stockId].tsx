@@ -19,6 +19,7 @@ import { LoadingState } from "../../../../components/LoadingState";
 import { RestockAlertForm } from "../../../../components/RestockAlertForm";
 import { formatDateTime, formatMoney, titleCase } from "../../../../lib/format";
 import { shopPath } from "../../../../lib/config";
+import { goBackOrHome } from "../../../../lib/navigation";
 import { useAuth } from "../../../../state/auth";
 import { useCart } from "../../../../state/cart";
 import { useLocale } from "../../../../state/locale";
@@ -46,11 +47,22 @@ export default function CardDetailScreen() {
     cart.linesFor(slug).find((line) => line.stockId === stockId)?.quantity ?? 0;
   const cartCount = cart.countFor(slug);
   const cartTotal = cart.totalFor(slug);
+  const backButton = () => (
+    <Pressable
+      accessibilityLabel={t("Go back")}
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={() => goBackOrHome(router)}
+      style={({ pressed }) => pressed && styles.pressed}
+    >
+      <Ionicons name="arrow-back" size={24} color={colors.white} />
+    </Pressable>
+  );
 
   if (itemQuery.isLoading) {
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: t("Card") }} />
+        <Stack.Screen options={{ title: t("Card"), headerLeft: backButton }} />
         <LoadingState label={t("Looking up this card…")} />
       </View>
     );
@@ -60,7 +72,7 @@ export default function CardDetailScreen() {
     const notFound = (itemQuery.error as { status?: number } | null)?.status === 404;
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: t("Card") }} />
+        <Stack.Screen options={{ title: t("Card"), headerLeft: backButton }} />
         <EmptyState
           icon="albums-outline"
           title={notFound ? t("Card not listed") : t("Could not load this card")}
@@ -84,7 +96,7 @@ export default function CardDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: item.card.name }} />
+      <Stack.Screen options={{ title: item.card.name, headerLeft: backButton }} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
         refreshControl={

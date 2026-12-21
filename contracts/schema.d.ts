@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Cards
+         * @description Public card catalog search for special-order autocomplete.
+         */
+        get: operations["search_cards_v1_cards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shops/{slug}": {
         parameters: {
             query?: never;
@@ -1534,6 +1554,8 @@ export interface components {
             image_normal?: string | null;
             /** Image Large */
             image_large?: string | null;
+            /** Finishes */
+            finishes?: ("nonfoil" | "foil" | "etched")[];
         };
         /** CardRequestCreateIn */
         CardRequestCreateIn: {
@@ -3339,6 +3361,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShopSearchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_cards_v1_cards_get: {
+        parameters: {
+            query?: {
+                query?: string | null;
+                name?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardOut"][];
                 };
             };
             /** @description Validation Error */

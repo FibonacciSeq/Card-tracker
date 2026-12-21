@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -21,6 +21,7 @@ import { Field } from "../../../components/Field";
 import { PrimaryButton } from "../../../components/PrimaryButton";
 import { formatMoney, titleCase } from "../../../lib/format";
 import { newIdempotencyKey } from "../../../lib/idempotency";
+import { goBackOrHome } from "../../../lib/navigation";
 import { useAuth } from "../../../state/auth";
 import { useLocale } from "../../../state/locale";
 import { useCart } from "../../../state/cart";
@@ -110,12 +111,27 @@ export default function CartScreen() {
   if (lines.length === 0) {
     return (
       <View style={styles.screen}>
+        <Stack.Screen
+          options={{
+            headerLeft: () => (
+              <Pressable
+                accessibilityLabel={t("Go back")}
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => goBackOrHome(router)}
+                style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+              >
+                <Ionicons name="arrow-back" size={24} color={colors.white} />
+              </Pressable>
+            ),
+          }}
+        />
         <EmptyState
           icon="bag-handle-outline"
           title={t("Your hold is empty")}
           body={t("Add a few cards from the shop shelf and come back here.")}
           actionLabel={t("Back to the shop")}
-          onAction={() => router.back()}
+          onAction={() => goBackOrHome(router)}
         />
       </View>
     );
@@ -126,6 +142,21 @@ export default function CartScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={styles.screen}
     >
+      <Stack.Screen
+        options={{
+          headerLeft: () => (
+            <Pressable
+              accessibilityLabel={t("Go back")}
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => goBackOrHome(router)}
+              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+            >
+              <Ionicons name="arrow-back" size={24} color={colors.white} />
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView
         contentContainerStyle={{
           padding: spacing.lg,

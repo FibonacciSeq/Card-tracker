@@ -4,6 +4,7 @@ import type {
   AccountNotificationList,
   AccountReservation,
   AccountRestockAlert,
+  Card,
   CardRequest,
   CardRequestCreate,
   CustomerAccount,
@@ -135,9 +136,10 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
 }
 
 export function getShops(product = "", signal?: AbortSignal): Promise<ShopSearch[]> {
+  const trimmed = product.trim();
   return request<ShopSearch[]>(
     `/v1/shops${queryString({
-      product: product.trim(),
+      product: trimmed || undefined,
       limit: 100,
     })}`,
     { signal },
@@ -146,6 +148,20 @@ export function getShops(product = "", signal?: AbortSignal): Promise<ShopSearch
 
 export function getShop(slug: string, signal?: AbortSignal): Promise<Shop> {
   return request<Shop>(`/v1/shops/${encodeURIComponent(slug)}`, { signal });
+}
+
+export function searchCards(
+  params: { query?: string; name?: string; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<Card[]> {
+  return request<Card[]>(
+    `/v1/cards${queryString({
+      query: params.query?.trim() || undefined,
+      name: params.name?.trim() || undefined,
+      limit: params.limit ?? 20,
+    })}`,
+    { signal },
+  );
 }
 
 export function getStock(
