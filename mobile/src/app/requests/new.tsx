@@ -107,7 +107,7 @@ export default function NewRequestScreen() {
   const [nameLoading, setNameLoading] = useState(false);
   const [showNameSuggestions, setShowNameSuggestions] = useState(false);
   const [printings, setPrintings] = useState<Card[]>([]);
-  const [printingsLoading, setPrintingsLoading] = useState(false);
+  const [printingsLoading, setPrintingsLoading] = useState(Boolean((params.name ?? "").trim()));
   const [showSetOptions, setShowSetOptions] = useState(false);
   const [showLanguageOptions, setShowLanguageOptions] = useState(false);
   const nameRequest = useRef(0);
@@ -194,13 +194,44 @@ export default function NewRequestScreen() {
 
   useEffect(() => {
     const initial = (params.name ?? "").trim();
-    if (initial) {
-      selectedNameRef.current = initial.toLowerCase();
-      void loadPrintings(initial, {
-        prefillSetCode: params.setCode ?? "",
-        prefillCollectorNumber: params.collectorNumber ?? "",
-      });
-    }
+    if (!initial) return;
+    selectedNameRef.current = initial.toLowerCase();
+    const requestId = ++printingsRequest.current;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const cards = await searchCards({ name: initial, limit: 50 });
+        if (cancelled || printingsRequest.current !== requestId) return;
+        setPrintings(cards);
+        const wantedSet = (params.setCode ?? "").trim().toLowerCase();
+        const wantedCollector = (params.collectorNumber ?? "").trim();
+        if (wantedSet) {
+          const match = cards.find(
+            (c) =>
+              c.set_code.toLowerCase() === wantedSet &&
+              (!wantedCollector || c.collector_number === wantedCollector),
+          );
+          if (match) {
+            setSelectedCardId(match.id);
+            setSetCode(match.set_code);
+            setCollectorNumber(match.collector_number);
+            return;
+          }
+        }
+        if (cards.length === 1) {
+          setSelectedCardId(cards[0].id);
+          setSetCode(cards[0].set_code.toUpperCase());
+          setCollectorNumber(cards[0].collector_number);
+        }
+      } catch {
+        if (!cancelled && printingsRequest.current === requestId) setPrintings([]);
+      } finally {
+        if (!cancelled && printingsRequest.current === requestId) setPrintingsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -238,15 +269,7 @@ export default function NewRequestScreen() {
     const allowed = raw.filter((f): f is Finish => f === "nonfoil" || f === "foil" || f === "etched");
     return allowed.length > 0 ? allowed : ["nonfoil"];
   })();
-
-  useEffect(() => {
-    const raw = availableFinishKey === "all" ? ["nonfoil", "foil", "etched"] : availableFinishKey.split("|");
-    const allowed = raw.filter((f): f is Finish => f === "nonfoil" || f === "foil" || f === "etched");
-    const next = allowed.length > 0 ? allowed : (["nonfoil"] as Finish[]);
-    if (!next.includes(finish)) {
-      setFinish(next[0]);
-    }
-  }, [availableFinishKey, finish]);
+  const effectiveFinish = availableFinishes.includes(finish) ? finish : (availableFinishes[0] ?? "nonfoil");
 
   function selectSet(code: string) {
     const normalized = code.toUpperCase();
@@ -289,7 +312,7 @@ export default function NewRequestScreen() {
       requested_name: cardName.trim(),
       set_code: setCode.trim(),
       collector_number: collectorNumber.trim(),
-      finish,
+      finish: effectiveFinish,
       condition,
       language: language.trim() || "en",
       quantity: parsedQuantity,
@@ -538,7 +561,7 @@ export default function NewRequestScreen() {
             label={t("Finish")}
             onChange={setFinish}
             options={finishes.filter((f) => availableFinishes.includes(f.value))}
-            value={finish}
+            value={effectiveFinish}
           />
           <Choice
             label={t("Condition")}
