@@ -569,7 +569,15 @@ def test_cli_image_and_card_field_fallbacks():
     assert fields["colors"] == ["R"]
     assert fields["image_small"] is None
     assert fields["scryfall_prices"] == {}
-    assert fields["raw"] == {}
+    assert fields["raw"] == {"finishes": []}
+
+    assert import_scryfall._card_finishes({"finishes": ["foil", "nonfoil", "signed"]}) == ["foil", "nonfoil"]
+    assert import_scryfall._card_finishes({"nonfoil": True, "foil": True, "etched": True}) == [
+        "nonfoil",
+        "foil",
+        "etched",
+    ]
+    assert import_scryfall._card_finishes({}) == []
 
 
 def test_import_scryfall_run_handles_every_line_shape(db, tmp_path, monkeypatch):
@@ -632,6 +640,103 @@ def test_import_scryfall_main(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["import_scryfall", "--path", str(tmp_path / "missing.jsonl")])
     with pytest.raises(SystemExit):
         import_scryfall.main()
+
+
+def test_backfill_scryfall_finishes_run_and_main(db, tmp_path, monkeypatch):
+    import json
+
+    from sqlalchemy import select
+
+    from app.cli import backfill_scryfall_finishes
+
+    card = models.Card(
+        provider="scryfall",
+        provider_card_id="c1",
+        name="Bolt",
+        set_code="lea",
+        set_name="Alpha",
+        collector_number="161",
+        rarity="common",
+        type_line="Instant",
+        colors=["R"],
+        raw=None,
+    )
+    same = models.Card(
+        provider="scryfall",
+        provider_card_id="c2",
+        name="Opt",
+        set_code="dom",
+        set_name="Dominaria",
+        collector_number="60",
+        rarity="common",
+        type_line="Instant",
+        colors=["U"],
+        raw={"finishes": ["nonfoil", "foil"]},
+    )
+    second = models.Card(
+        provider="scryfall",
+        provider_card_id="c4",
+        name="Mountain",
+        set_code="lea",
+        set_name="Alpha",
+        collector_number="292",
+        rarity="common",
+        type_line="Land",
+        colors=["R"],
+        raw={},
+    )
+    no_source = models.Card(
+        provider="scryfall",
+        provider_card_id="c3",
+        name="Island",
+        set_code="lea",
+        set_name="Alpha",
+        collector_number="288",
+        rarity="common",
+        type_line="Land",
+        colors=["U"],
+        raw={},
+    )
+    db.add_all([card, same, second, no_source])
+    db.commit()
+
+    path = tmp_path / "cards.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                "",
+                "not-json",
+                json.dumps({"name": "missing id"}),
+                json.dumps({"id": "c1", "finishes": ["foil"]}),
+                json.dumps({"id": "c2", "finishes": ["nonfoil", "foil"]}),
+                json.dumps({"id": "c3"}),
+                json.dumps({"id": "c4", "finishes": ["nonfoil"]}),
+                json.dumps({"id": "unknown", "finishes": ["nonfoil"]}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    maker = sessionmaker(bind=db.get_bind(), autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(backfill_scryfall_finishes, "SessionLocal", maker)
+    updated = backfill_scryfall_finishes.run(path, batch_size=2)
+    assert updated == 2
+
+    db.expire_all()
+    refreshed = db.scalar(select(models.Card).where(models.Card.provider_card_id == "c1"))
+    assert refreshed is not None
+    assert refreshed.raw["finishes"] == ["foil"]
+
+    called = []
+    monkeypatch.setattr(backfill_scryfall_finishes, "run", lambda *args: called.append(args) or 0)
+    monkeypatch.setattr(sys, "argv", ["backfill_scryfall_finishes", "--path", str(path), "--batch", "2"])
+    backfill_scryfall_finishes.main()
+    assert called == [(path, 2)]
+
+    monkeypatch.setattr(sys, "argv", ["backfill_scryfall_finishes", "--path", str(tmp_path / "missing.jsonl")])
+    with pytest.raises(SystemExit):
+        backfill_scryfall_finishes.main()
 
 
 def test_seed_demo_creates_and_reuses_a_tenant(db, monkeypatch):

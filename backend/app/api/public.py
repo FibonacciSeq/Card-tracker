@@ -92,6 +92,8 @@ def _product_stats(
         product,
         (models.Card.name, models.Card.set_name, models.Card.collector_number),
     )
+    if predicate is None:
+        return {}
     available_quantity = models.Stock.quantity - models.Stock.reserved
     stats: dict[uuid.UUID, _ProductStats] = {}
     for tenant_id in tenant_ids:
@@ -109,10 +111,9 @@ def _product_stats(
                 models.Stock.archived_at.is_(None),
                 models.Stock.is_online.is_(True),
                 models.Stock.quantity > 0,
+                predicate,
             )
         )
-        if predicate is not None:
-            stmt = stmt.where(predicate)
         rows = db.execute(stmt).all()
         for variant_count, available, available_price, overall_price in rows:
             if not variant_count or overall_price is None:

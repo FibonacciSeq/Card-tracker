@@ -262,6 +262,48 @@ def test_public_cursor_errors_and_variants(client, tenant, stock):
     assert newest_page.status_code == 200
 
 
+def test_public_card_search(client, db, card):
+    missing = client.get("/v1/cards")
+    assert missing.status_code == 200
+    assert missing.json() == []
+
+    by_query = client.get("/v1/cards", params={"query": "bolt"})
+    assert by_query.status_code == 200, by_query.text
+    body = by_query.json()
+    assert len(body) == 1
+    assert body[0]["id"] == str(card.id)
+    assert "finishes" in body[0]
+
+    other = models.Card(
+        provider_card_id="scryfall-bolt-mh2",
+        name="Lightning Bolt",
+        set_code="mh2",
+        set_name="Modern Horizons 2",
+        collector_number="401",
+        rarity="uncommon",
+        type_line="Instant",
+        colors=["R"],
+        raw={"finishes": ["foil"]},
+    )
+    db.add(other)
+    db.commit()
+
+    by_name = client.get("/v1/cards", params={"name": "Lightning Bolt"})
+    assert by_name.status_code == 200, by_name.text
+    names = [item["set_code"].lower() for item in by_name.json()]
+    assert names == ["leb", "mh2"]
+
+    blank_name = client.get("/v1/cards", params={"name": "   ", "query": ""})
+    assert blank_name.status_code == 200
+    assert blank_name.json() == []
+
+
+def test_product_stats_blank_product_returns_empty(db, tenant):
+    from app.api import public as public_api
+
+    assert public_api._product_stats(db, "   ", [tenant.id]) == {}
+
+
 def test_public_stock_item_health_and_missing_lookups(client, tenant, stock):
     found = client.get(f"/v1/shops/{tenant.slug}/stock/{stock.id}")
     assert found.status_code == 200
