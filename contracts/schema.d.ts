@@ -41,6 +41,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cards/want-list/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match Want List
+         * @description Parse and match a TXT/CSV want list against the card catalog.
+         */
+        post: operations["match_want_list_v1_cards_want_list_match_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/want-list/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Want List Availability
+         * @description Find shop availability for matched want-list cards.
+         */
+        post: operations["want_list_availability_v1_want_list_availability_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shops/{slug}": {
         parameters: {
             query?: never;
@@ -3297,6 +3337,117 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WantListAvailabilityIn */
+        WantListAvailabilityIn: {
+            /** Items */
+            items: components["schemas"]["WantListAvailabilityItemIn"][];
+            /** Shop Slug */
+            shop_slug?: string | null;
+        };
+        /** WantListAvailabilityItemIn */
+        WantListAvailabilityItemIn: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
+            /** Finish */
+            finish?: string | null;
+            /** Condition */
+            condition?: string | null;
+            /** Language */
+            language?: string | null;
+        };
+        /** WantListAvailabilityOut */
+        WantListAvailabilityOut: {
+            /** Items */
+            items: components["schemas"]["WantListCardAvailabilityOut"][];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
+        };
+        /** WantListCandidateOut */
+        WantListCandidateOut: {
+            card: components["schemas"]["CardOut"];
+        };
+        /** WantListCardAvailabilityOut */
+        WantListCardAvailabilityOut: {
+            card: components["schemas"]["CardOut"];
+            /** Requested Quantity */
+            requested_quantity: number;
+            /** Total Available */
+            total_available: number;
+            /** Shop Count */
+            shop_count: number;
+            min_price?: components["schemas"]["Money"] | null;
+            /** Shops */
+            shops?: components["schemas"]["WantListShopStockOut"][];
+        };
+        /** WantListMatchIn */
+        WantListMatchIn: {
+            /** Text */
+            text: string;
+            /** Format */
+            format?: string | null;
+        };
+        /** WantListMatchOut */
+        WantListMatchOut: {
+            /** Rows */
+            rows: components["schemas"]["WantListMatchRowOut"][];
+            /** Summary */
+            summary: {
+                [key: string]: number;
+            };
+        };
+        /** WantListMatchRowOut */
+        WantListMatchRowOut: {
+            /** Line */
+            line: number;
+            /** Raw */
+            raw: string;
+            /** Quantity */
+            quantity: number;
+            /** Status */
+            status: string;
+            /** Selected Card Id */
+            selected_card_id?: string | null;
+            /** Candidates */
+            candidates?: components["schemas"]["WantListCandidateOut"][];
+            /** Error */
+            error?: string | null;
+        };
+        /** WantListShopStockOut */
+        WantListShopStockOut: {
+            shop: components["schemas"]["ShopOut"];
+            /**
+             * Stock Id
+             * Format: uuid
+             */
+            stock_id: string;
+            price: components["schemas"]["Money"];
+            /** Quantity */
+            quantity: number;
+            /** Available */
+            available: number;
+            /**
+             * Finish
+             * @enum {string}
+             */
+            finish: "nonfoil" | "foil" | "etched";
+            /**
+             * Condition
+             * @enum {string}
+             */
+            condition: "NM" | "LP" | "MP" | "HP" | "DMG";
+            /** Language */
+            language: string;
+        };
         /** WishlistAddIn */
         WishlistAddIn: {
             /** Card Ids */
@@ -3394,6 +3545,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    match_want_list_v1_cards_want_list_match_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantListMatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantListMatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    want_list_availability_v1_want_list_availability_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantListAvailabilityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantListAvailabilityOut"];
                 };
             };
             /** @description Validation Error */

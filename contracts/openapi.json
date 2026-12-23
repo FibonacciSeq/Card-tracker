@@ -173,6 +173,90 @@
         }
       }
     },
+    "/v1/cards/want-list/match": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Match Want List",
+        "description": "Parse and match a TXT/CSV want list against the card catalog.",
+        "operationId": "match_want_list_v1_cards_want_list_match_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantListMatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantListMatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/want-list/availability": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Want List Availability",
+        "description": "Find shop availability for matched want-list cards.",
+        "operationId": "want_list_availability_v1_want_list_availability_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantListAvailabilityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WantListAvailabilityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/shops/{slug}": {
       "get": {
         "tags": [
@@ -9359,6 +9443,338 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WantListAvailabilityIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WantListAvailabilityItemIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "shop_slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shop Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "WantListAvailabilityIn"
+      },
+      "WantListAvailabilityItemIn": {
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Card Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "default": 1
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "title": "WantListAvailabilityItemIn"
+      },
+      "WantListAvailabilityOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WantListCardAvailabilityOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "summary"
+        ],
+        "title": "WantListAvailabilityOut"
+      },
+      "WantListCandidateOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card"
+        ],
+        "title": "WantListCandidateOut"
+      },
+      "WantListCardAvailabilityOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "requested_quantity": {
+            "type": "integer",
+            "title": "Requested Quantity"
+          },
+          "total_available": {
+            "type": "integer",
+            "title": "Total Available"
+          },
+          "shop_count": {
+            "type": "integer",
+            "title": "Shop Count"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shops": {
+            "items": {
+              "$ref": "#/components/schemas/WantListShopStockOut"
+            },
+            "type": "array",
+            "title": "Shops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "requested_quantity",
+          "total_available",
+          "shop_count"
+        ],
+        "title": "WantListCardAvailabilityOut"
+      },
+      "WantListMatchIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(txt|csv)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "WantListMatchIn"
+      },
+      "WantListMatchOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/WantListMatchRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "summary"
+        ],
+        "title": "WantListMatchOut"
+      },
+      "WantListMatchRowOut": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "raw": {
+            "type": "string",
+            "title": "Raw"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "selected_card_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Card Id"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/WantListCandidateOut"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "raw",
+          "quantity",
+          "status"
+        ],
+        "title": "WantListMatchRowOut"
+      },
+      "WantListShopStockOut": {
+        "properties": {
+          "shop": {
+            "$ref": "#/components/schemas/ShopOut"
+          },
+          "stock_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Stock Id"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "finish": {
+            "type": "string",
+            "enum": [
+              "nonfoil",
+              "foil",
+              "etched"
+            ],
+            "title": "Finish"
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "NM",
+              "LP",
+              "MP",
+              "HP",
+              "DMG"
+            ],
+            "title": "Condition"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shop",
+          "stock_id",
+          "price",
+          "quantity",
+          "available",
+          "finish",
+          "condition",
+          "language"
+        ],
+        "title": "WantListShopStockOut"
       },
       "WishlistAddIn": {
         "properties": {

@@ -26,6 +26,8 @@ import type {
   StockItem,
   StockList,
   StockQuery,
+  WantListAvailability,
+  WantListMatch,
   WishlistList,
 } from "./types";
 
@@ -162,6 +164,37 @@ export function searchCards(
     })}`,
     { signal },
   );
+}
+
+export function matchWantList(
+  payload: { text: string; format?: "txt" | "csv" },
+  signal?: AbortSignal,
+): Promise<WantListMatch> {
+  return request<WantListMatch>("/v1/cards/want-list/match", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function getWantListAvailability(
+  payload: {
+    items: {
+      card_id: string;
+      quantity: number;
+      finish?: string | null;
+      condition?: string | null;
+      language?: string | null;
+    }[];
+    shop_slug?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<WantListAvailability> {
+  return request<WantListAvailability>("/v1/want-list/availability", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
 }
 
 export function getStock(

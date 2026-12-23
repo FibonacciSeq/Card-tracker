@@ -820,3 +820,78 @@ class ScryfallRefreshOut(BaseModel):
     cards_unavailable: int
     repriced_stock: int
     stock_without_scryfall_prices: int
+
+
+class WantListMatchIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    format: str | None = Field(default=None, pattern="^(txt|csv)$")
+
+
+class WantListInputRowOut(BaseModel):
+    line: int
+    raw: str
+    quantity: int
+    name: str = ""
+    set_code: str = ""
+    collector_number: str = ""
+    finish: str = ""
+    condition: str = ""
+    language: str = ""
+    error: str | None = None
+
+
+class WantListCandidateOut(BaseModel):
+    card: CardOut
+
+
+class WantListMatchRowOut(BaseModel):
+    line: int
+    raw: str
+    quantity: int
+    status: str
+    selected_card_id: uuid.UUID | None = None
+    candidates: list[WantListCandidateOut] = Field(default_factory=list)
+    error: str | None = None
+
+
+class WantListMatchOut(BaseModel):
+    rows: list[WantListMatchRowOut]
+    summary: dict[str, int]
+
+
+class WantListAvailabilityItemIn(BaseModel):
+    card_id: uuid.UUID
+    quantity: int = Field(default=1, ge=1, le=999)
+    finish: str | None = None
+    condition: str | None = None
+    language: str | None = None
+
+
+class WantListAvailabilityIn(BaseModel):
+    items: list[WantListAvailabilityItemIn] = Field(min_length=1, max_length=200)
+    shop_slug: str | None = Field(default=None, max_length=100)
+
+
+class WantListShopStockOut(BaseModel):
+    shop: ShopOut
+    stock_id: uuid.UUID
+    price: Money
+    quantity: int
+    available: int
+    finish: Finish
+    condition: Condition
+    language: str
+
+
+class WantListCardAvailabilityOut(BaseModel):
+    card: CardOut
+    requested_quantity: int
+    total_available: int
+    shop_count: int
+    min_price: Money | None = None
+    shops: list[WantListShopStockOut] = Field(default_factory=list)
+
+
+class WantListAvailabilityOut(BaseModel):
+    items: list[WantListCardAvailabilityOut]
+    summary: dict[str, int]

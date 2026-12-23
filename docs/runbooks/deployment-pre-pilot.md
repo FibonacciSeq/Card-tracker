@@ -12,13 +12,69 @@ the first vendor pilot. It does not cover the frozen legacy desktop app; see
   when it is cross-origin.
 - Build/export the mobile web preview with `cd mobile && npm run export:web`.
   Native builds use EAS or the Expo toolchain.
+
+### Vercel frontends, existing API host (no domain)
+
+This is the minimal-change topology: the FastAPI + PostgreSQL + three-worker
+Compose stack and Caddy stay on the existing host; only the two static UIs move
+to Vercel as separate projects under team `shelfbound1`. No custom domain is
+required — Vercel provides free `*.vercel.app` URLs. Because browsers block
+HTTP calls from an HTTPS page (mixed content), the local API at
+`http://127.0.0.1:8000` is exposed over HTTPS with a Cloudflare quick tunnel:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000
+# https://<random>.trycloudflare.com  ->  API_URL
+```
+
+| Vercel project | Deploy cwd | Vercel config | Build / Output |
+| --- | --- | --- | --- |
+| `cardtracker-admin` | repo root (`.`) | root `vercel.json` | `npm --prefix admin install`, `npm --prefix admin run build`, `admin/dist` |
+| `cardtracker-app` | `mobile/` | `mobile/vercel.json` | `expo export -p web`, `dist` |
+
+- The admin project's build imports `../../../contracts/schema`. Deploying from
+  the repo root keeps `contracts/schema.d.ts` in the build context as the single
+  source of truth; root `.vercelignore` excludes `node_modules`, `.venv`, local
+  databases, and other app directories so the upload stays small.
+- Root `vercel.json` and `mobile/vercel.json` rewrite all paths to their SPA
+  entry (`/index.html` and `/`), so deep links such as `/shop/<slug>`,
+  `/shop/<slug>/card/<stock-id>`, and `/want-list` survive a refresh.
+- Both frontends call `API_URL/v1/...` directly (no `/v1` proxy rewrites on
+  Vercel). Native builds use the same API origin. The development API currently
+  uses `CARDTRACKER_CORS_ORIGINS=*`, which allows the `*.vercel.app` origins
+  with Bearer tokens (no `allow_credentials` needed).
+- Vercel ignores `admin/public/_headers`, so the headers are ported to root
+  `vercel.json`. Replace the `connect-src` origin in root `vercel.json` and
+  `mobile/vercel.json` with the current tunnel URL, and set these build-time
+  environment variables (Production) before deploying:
+  - `cardtracker-admin`: `VITE_API_BASE_URL=<API_URL>`,
+    `VITE_PUBLIC_APP_BASE_URL=https://cardtracker-app.vercel.app`, optional
+    `VITE_APP_STORE_URL` and `VITE_PLAY_STORE_URL`.
+  - `cardtracker-app`: `EXPO_PUBLIC_API_BASE_URL=<API_URL>`,
+    `EXPO_PUBLIC_APP_BASE_URL=https://cardtracker-app.vercel.app`. Set the same
+    values in EAS for production native builds so QR codes, app links, and API
+    calls do not fall back to `localhost` / `app.cardtracker.local`.
+- Deploy with the CLI (no Git commit or push required):
+  `vercel --prod --yes` from the repo root for admin, and from `mobile/` for the
+  customer app. GitHub auto-deploy requires adding a GitHub Login Connection in
+  Vercel first.
+- **Tunnel caveat:** a free `trycloudflare.com` URL changes whenever the tunnel
+  restarts. When that happens, update `connect-src` in both `vercel.json` files,
+  override `VITE_API_BASE_URL` / `EXPO_PUBLIC_API_BASE_URL` in Vercel, and
+  redeploy both projects. If the Vercel Toolbar / Live Feedback is enabled,
+  disable it on these two projects (its injected scripts conflict with the
+  strict `script-src 'self'`).
+- For a real pilot, replace the tunnel with a domain-backed HTTPS API, set
+  `CARDTRACKER_ENVIRONMENT=production`, explicit
+  `CARDTRACKER_CORS_ORIGINS`, `CARDTRACKER_PUBLIC_API_URL`,
+  `CARDTRACKER_PUBLIC_APP_URL`, `CARDTRACKER_AUTO_CREATE_TABLES=false`, strong
+  distinct signing secrets, real SMTP/push credentials, and canonical app
+  domain + platform association files (`cardtracker://` stays as fallback).
 - Run `make contracts-check` in the release commit. Generated contract drift
   means the API schema and client types are out of sync.
 - Configure secrets from `.env.example` and the component READMEs. Never commit
   real secrets. Confirm the JWT and OTP signing keys are distinct and strong
   outside development.
-- Configure the canonical HTTPS app domain and platform association files.
-  Keep the `cardtracker://` scheme as a fallback for older QR codes.
 - Configure production SMTP and push-provider credentials. Decide who owns
   delivery incidents.
 
@@ -73,6 +129,9 @@ With the production-like deployment and non-owner role:
    mark-as-read.
 10. Scan a QR code and open an app link on a real Android and iOS device, both
     with the app installed and from a fresh browser.
+11. On the Vercel customer app, refresh `/shop/<slug>` and `/want-list`, then
+    run a want-list match and availability lookup; confirm no CORS or CSP errors
+    in the browser console and that prices are formatted correctly.
 
 ## 5. Operational readiness
 

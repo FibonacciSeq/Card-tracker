@@ -1,8 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// The admin calls the API on the same origin in production (behind Caddy) and
-// through this proxy in development, so no CORS configuration is needed.
+// In development the admin calls the API through this proxy. In production it
+// is either same-origin (behind Caddy) or cross-origin on Vercel via
+// VITE_API_BASE_URL, with CORS and CSP configured for the API origin.
 export default defineConfig({
   plugins: [react()],
   server: {

@@ -142,6 +142,16 @@ export default function HomeScreen() {
             <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
             <Text style={styles.scanLabel}>{t("scanShopCode")}</Text>
           </Pressable>
+          <Pressable
+            accessibilityHint={t("Paste or import a list of cards to check shop availability")}
+            accessibilityLabel={t("Search by list")}
+            accessibilityRole="button"
+            onPress={() => router.push("/want-list" as never)}
+            style={({ pressed }) => [styles.listButton, pressed && styles.scanPressed]}
+          >
+            <Ionicons name="list-outline" size={18} color={colors.white} />
+            <Text style={styles.listLabel}>{t("Search by list")}</Text>
+          </Pressable>
         </View>
 
         <View style={styles.content}>
@@ -372,6 +382,24 @@ const styles = StyleSheet.create({
   scanPressed: { opacity: 0.85 },
   scanLabel: {
     color: colors.primary,
+    fontSize: type.small,
+    fontWeight: "800",
+  },
+  listButton: {
+    marginTop: spacing.sm,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.35)",
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  listLabel: {
+    color: colors.white,
     fontSize: type.small,
     fontWeight: "800",
   },

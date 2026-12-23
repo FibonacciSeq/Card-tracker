@@ -51,6 +51,13 @@ export type FavoriteShopList = Schemas["FavoriteShopListOut"];
 export type WishlistItem = Schemas["WishlistItemOut"];
 export type WishlistList = Schemas["WishlistListOut"];
 
+export type WantListMatch = Schemas["WantListMatchOut"];
+export type WantListMatchRow = Schemas["WantListMatchRowOut"];
+export type WantListCandidate = Schemas["WantListCandidateOut"];
+export type WantListAvailability = Schemas["WantListAvailabilityOut"];
+export type WantListCardAvailability = Schemas["WantListCardAvailabilityOut"];
+export type WantListShopStock = Schemas["WantListShopStockOut"];
+
 export type StockSort = "relevance" | "name" | "price_asc" | "price_desc" | "newest";
 
 /** Card-specific filters shared by the search field and the filter sheet. */

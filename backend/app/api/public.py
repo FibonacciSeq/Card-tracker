@@ -29,6 +29,7 @@ from app.security import (
 from app.services import audit, ratelimit
 from app.services import card_requests as card_request_service
 from app.services import reservations as reservation_service
+from app.services import want_list as want_list_service
 from app.services.search import card_search_predicate
 
 router = APIRouter(prefix="/v1", tags=["public"])
@@ -217,6 +218,104 @@ def search_cards(
             models.Card.id,
         )
     return [serializers.card_out(card) for card in db.scalars(stmt.limit(limit)).all()]
+
+
+@router.post("/cards/want-list/match", response_model=schemas.WantListMatchOut)
+def match_want_list(payload: schemas.WantListMatchIn, db: Session = Depends(get_db)):
+    """Parse and match a TXT/CSV want list against the card catalog."""
+    rows = want_list_service.parse_want_list(payload.text, payload.format)
+    if not rows:
+        return schemas.WantListMatchOut(
+            rows=[], summary={"total": 0, "matched": 0, "ambiguous": 0, "not_found": 0, "invalid": 0}
+        )
+
+    results = want_list_service.match_rows(db, rows)
+    out_rows: list[schemas.WantListMatchRowOut] = []
+    summary = {"total": 0, "matched": 0, "ambiguous": 0, "not_found": 0, "invalid": 0}
+    for result in results:
+        summary["total"] += 1
+        summary[result.status] = summary.get(result.status, 0) + 1
+        out_rows.append(
+            schemas.WantListMatchRowOut(
+                line=result.row.line,
+                raw=result.row.raw,
+                quantity=result.row.quantity,
+                status=result.status,
+                selected_card_id=uuid.UUID(result.selected_card_id) if result.selected_card_id else None,
+                candidates=[
+                    schemas.WantListCandidateOut(card=serializers.card_out(card)) for card in result.candidates
+                ],
+                error=result.row.error,
+            )
+        )
+    return schemas.WantListMatchOut(rows=out_rows, summary=summary)
+
+
+@router.post("/want-list/availability", response_model=schemas.WantListAvailabilityOut)
+def want_list_availability(payload: schemas.WantListAvailabilityIn, db: Session = Depends(get_db)):
+    """Find shop availability for matched want-list cards."""
+    items = [
+        {
+            "card_id": item.card_id,
+            "quantity": item.quantity,
+            "finish": item.finish,
+            "condition": item.condition,
+            "language": item.language,
+        }
+        for item in payload.items
+    ]
+    results = want_list_service.availability_for_cards(db, items=items, shop_slug=payload.shop_slug)
+    out_items: list[schemas.WantListCardAvailabilityOut] = []
+    available_now = 0
+    partial = 0
+    unavailable = 0
+    for row in results:
+        shops: list[schemas.WantListShopStockOut] = []
+        for match in row["matches"]:
+            stock = match["stock"]
+            tenant = match["tenant"]
+            shops.append(
+                schemas.WantListShopStockOut(
+                    shop=serializers.shop_out(tenant),
+                    stock_id=stock.id,
+                    price=schemas.Money(amount_minor=stock.price_minor, currency=stock.currency),
+                    quantity=stock.quantity,
+                    available=max(0, stock.quantity - stock.reserved),
+                    finish=stock.finish,
+                    condition=stock.condition,
+                    language=stock.language,
+                )
+            )
+        min_price = None
+        if row["min_price_minor"] is not None and row["min_price_currency"]:
+            min_price = schemas.Money(amount_minor=row["min_price_minor"], currency=row["min_price_currency"])
+        requested = row["requested_quantity"]
+        total_available = row["total_available"]
+        if total_available >= requested:
+            available_now += 1
+        elif total_available > 0:
+            partial += 1
+        else:
+            unavailable += 1
+        out_items.append(
+            schemas.WantListCardAvailabilityOut(
+                card=serializers.card_out(row["card"]),
+                requested_quantity=requested,
+                total_available=total_available,
+                shop_count=row["shop_count"],
+                min_price=min_price,
+                shops=shops,
+            )
+        )
+    return schemas.WantListAvailabilityOut(
+        items=out_items,
+        summary={
+            "total": len(out_items),
+            "available_now": available_now,
+            "partial": partial,
+            "unavailable": unavailable,
+        },
+    )
 
 
 @router.get("/shops/{slug}", response_model=schemas.ShopOut)

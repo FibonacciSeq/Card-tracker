@@ -48,3 +48,5 @@ Thumbs.db
 
 # --- Local planning notes ---
 card-tracker-next-steps.md
+.vercel
+.env*
