@@ -2,7 +2,6 @@ node_modules
 .venv
 .git
 backend
-mobile
 legacy
 docs
 build
