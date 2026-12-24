@@ -27,15 +27,22 @@ cloudflared tunnel --url http://127.0.0.1:8000
 # https://<random>.trycloudflare.com  ->  API_URL
 ```
 
-| Vercel project | Deploy cwd | Vercel config | Build / Output |
+| Vercel project | Vercel Root Directory | Vercel config | Build / Output |
 | --- | --- | --- | --- |
-| `cardtracker-admin` | repo root (`.`) | root `vercel.json` | `npm --prefix admin install`, `npm --prefix admin run build`, `admin/dist` |
-| `cardtracker-app` | `mobile/` | `mobile/vercel.json` | `expo export -p web`, `dist` |
+| `cardtracker-admin` | `.` (repo root) | root `vercel.json` | `npm --prefix admin install`, `npm --prefix admin run build`, `admin/dist` |
+| `cardtracker-app` | `mobile` | `mobile/vercel.json` | `npm install`, `expo export -p web`, `dist` |
 
+- Both projects are connected to GitHub `FibonacciSeq/Card-tracker` (production
+  branch `main`), so every push auto-deploys both UIs. Only these two projects
+  should exist under `shelfbound1` — importing the repo as a third project with
+  the default root directory produces a duplicate admin-only deployment.
 - The admin project's build imports `../../../contracts/schema`. Deploying from
   the repo root keeps `contracts/schema.d.ts` in the build context as the single
-  source of truth; root `.vercelignore` excludes `node_modules`, `.venv`, local
-  databases, and other app directories so the upload stays small.
+  source of truth; root `.vercelignore` excludes `node_modules`, `.venv`, and
+  local databases but must **not** ignore `mobile` — otherwise Git builds of
+  `cardtracker-app` have no source files. `mobile/vercel.json` sets an explicit
+  `installCommand: npm install` because Git builds with the `Other` framework
+  preset otherwise skip dependency installation.
 - Root `vercel.json` and `mobile/vercel.json` rewrite all paths to their SPA
   entry (`/index.html` and `/`), so deep links such as `/shop/<slug>`,
   `/shop/<slug>/card/<stock-id>`, and `/want-list` survive a refresh.
@@ -54,10 +61,9 @@ cloudflared tunnel --url http://127.0.0.1:8000
     `EXPO_PUBLIC_APP_BASE_URL=https://cardtracker-app.vercel.app`. Set the same
     values in EAS for production native builds so QR codes, app links, and API
     calls do not fall back to `localhost` / `app.cardtracker.local`.
-- Deploy with the CLI (no Git commit or push required):
-  `vercel --prod --yes` from the repo root for admin, and from `mobile/` for the
-  customer app. GitHub auto-deploy requires adding a GitHub Login Connection in
-  Vercel first.
+- Normal deployment is a Git push to `main` (both projects auto-deploy). For a
+  one-off CLI deploy without pushing, run `vercel --prod --yes` from the repo
+  root for admin, and from `mobile/` for the customer app.
 - **Tunnel caveat:** a free `trycloudflare.com` URL changes whenever the tunnel
   restarts. When that happens, update `connect-src` in both `vercel.json` files,
   override `VITE_API_BASE_URL` / `EXPO_PUBLIC_API_BASE_URL` in Vercel, and
