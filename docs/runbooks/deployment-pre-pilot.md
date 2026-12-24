@@ -83,6 +83,15 @@ cloudflared tunnel --url http://127.0.0.1:8000
   outside development.
 - Configure production SMTP and push-provider credentials. Decide who owns
   delivery incidents.
+- The admin login page offers **Create shop account** (self-service shop + owner
+  signup via `POST /v1/staff/auth/signup`, returning a token that signs the new
+  owner straight in). Staff accounts for an existing shop are still created by
+  that shop's owner on the Team page. Signup is gated by
+  `CARDTRACKER_ALLOW_PUBLIC_SIGNUP` (default `true`), validates that the email
+  domain is deliverable, and is rate-limited per IP by
+  `CARDTRACKER_SIGNUP_RATE_LIMIT` / `CARDTRACKER_SIGNUP_RATE_WINDOW_SECONDS`
+  (default 5 per hour). Disable public signup once the intended shops are
+  onboarded if you do not want open tenant creation.
 
 ## 2. Database
 
@@ -118,7 +127,9 @@ With the production-like deployment and non-owner role:
 
 1. `GET /health` responds.
 2. Staff sign-in works with the seeded/onboarded owner account; a wrong
-   password is rejected.
+   password is rejected. **Create shop account** creates a new shop + owner,
+   signs them in, and shows the owner on the Team page; a duplicate shop
+   address is rejected with 409.
 3. The public shop directory and a shop storefront return stock with correct
    availability and price.
 4. Create a guest hold, confirm and complete it in the admin, and verify the
