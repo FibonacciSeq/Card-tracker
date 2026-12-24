@@ -37,6 +37,23 @@ test("rejects a wrong password and then signs in", async ({ page }) => {
   await expect(page.getByText("Waiting for you")).toBeVisible();
 });
 
+test("creates a new shop account and signs in as its owner", async ({ page }) => {
+  const slug = `new-shop-${Date.now()}`;
+  await page.goto("/login");
+  await page.getByTestId("login-tab-signup").click();
+  await page.getByTestId("signup-name").fill("New Shop");
+  await expect(page.getByTestId("signup-slug")).toHaveValue("new-shop");
+  await page.getByTestId("signup-slug").fill(slug);
+  await page.getByTestId("signup-display-name").fill("New Owner");
+  await page.getByTestId("signup-email").fill("owner@example.com");
+  await page.getByTestId("signup-password").fill("new-shop-password-123");
+  await page.getByTestId("signup-submit").click();
+
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await nav(page, "Team").click();
+  await expect(page.getByText("owner@example.com")).toBeVisible();
+});
+
 test("adjusts stock and records a sale", async ({ page, request }) => {
   const before = await publicStock(request);
   const target = before.items.find((item) => item.card.name === "Lightning Bolt");

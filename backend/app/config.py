@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # scripted password guessing and reservation spam.
     login_rate_limit: int = 10
     login_rate_window_seconds: int = 300
+    allow_public_signup: bool = True
+    signup_rate_limit: int = 5
+    signup_rate_window_seconds: int = 3600
     reservation_rate_limit: int = 30
     reservation_rate_window_seconds: int = 3600
     restock_alert_rate_limit: int = 20

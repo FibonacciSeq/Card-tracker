@@ -50,7 +50,7 @@ app.include_router(staff.router)
 @app.middleware("http")
 async def account_no_store(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith(("/v1/auth", "/v1/me")):
+    if request.url.path.startswith(("/v1/auth", "/v1/me", "/v1/staff/auth")):
         response.headers["Cache-Control"] = "no-store"
     return response
 

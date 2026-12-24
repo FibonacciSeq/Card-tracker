@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.constants import (
@@ -271,6 +272,36 @@ class StaffLoginIn(BaseModel):
     tenant_slug: str
     email: EmailStr
     password: str
+
+
+class StaffSignupIn(BaseModel):
+    tenant_name: str = Field(min_length=2, max_length=200)
+    tenant_slug: str = Field(min_length=2, max_length=80)
+    email: DeliverableEmail
+    display_name: str | None = Field(default=None, max_length=200)
+    password: str = Field(min_length=10, max_length=200)
+
+    @field_validator("tenant_name", "display_name", mode="before")
+    @classmethod
+    def _strip_optional_text(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+    @field_validator("tenant_slug", mode="before")
+    @classmethod
+    def _normalize_slug(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("tenant_slug")
+    @classmethod
+    def _validate_slug(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value):
+            raise ValueError("Use lowercase letters, numbers, and single hyphens.")
+        return value
 
 
 class TokenOut(BaseModel):

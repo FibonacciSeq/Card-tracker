@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { queryClient } from "../api/queryClient";
 import { request, setAccessToken } from "../api/client";
-import type { StaffMe, Token } from "../api/types";
+import type { StaffMe, StaffSignup, Token } from "../api/types";
 import { AuthContext, type AuthContextValue } from "./context";
 import { clearSession, loadSession, saveSession, type Session } from "./session";
 
@@ -37,34 +37,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("cardtracker:unauthorized", signOut);
   }, [signOut]);
 
-  const signIn = useCallback(async (tenantSlug: string, email: string, password: string) => {
-    const token = await request<Token>("/v1/staff/auth/login", {
-      method: "POST",
-      body: { tenant_slug: tenantSlug.trim(), email: email.trim(), password },
-    });
-    // Drop any cached data from the previous tenant before queries for the new
-    // identity can start.
-    await resetAdminCache();
-    setAccessToken(token.access_token);
-    try {
-      const me = await request<StaffMe>("/v1/staff/me");
-      const next: Session = {
-        token: token.access_token,
-        expiresAt: Date.now() + token.expires_in * 1000,
-        me,
-      };
-      saveSession(next);
-      setSession(next);
-    } catch (error) {
+  const applyToken = useCallback(
+    async (token: Token) => {
+      // Drop any cached data from the previous tenant before queries for the new
+      // identity can start.
       await resetAdminCache();
-      setAccessToken(null);
-      throw error;
-    }
-  }, [resetAdminCache]);
+      setAccessToken(token.access_token);
+      try {
+        const me = await request<StaffMe>("/v1/staff/me");
+        const next: Session = {
+          token: token.access_token,
+          expiresAt: Date.now() + token.expires_in * 1000,
+          me,
+        };
+        saveSession(next);
+        setSession(next);
+      } catch (error) {
+        await resetAdminCache();
+        setAccessToken(null);
+        throw error;
+      }
+    },
+    [resetAdminCache],
+  );
+
+  const signIn = useCallback(
+    async (tenantSlug: string, email: string, password: string) => {
+      const token = await request<Token>("/v1/staff/auth/login", {
+        method: "POST",
+        body: { tenant_slug: tenantSlug.trim(), email: email.trim(), password },
+      });
+      await applyToken(token);
+    },
+    [applyToken],
+  );
+
+  const signUp = useCallback(
+    async (payload: StaffSignup) => {
+      const token = await request<Token>("/v1/staff/auth/signup", {
+        method: "POST",
+        body: payload,
+      });
+      await applyToken(token);
+    },
+    [applyToken],
+  );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, signIn, signOut }),
-    [session, signIn, signOut],
+    () => ({ session, signIn, signUp, signOut }),
+    [session, signIn, signUp, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

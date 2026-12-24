@@ -30,6 +30,7 @@ export type StockUpdate = Schemas["StockUpdateIn"];
 export type StockAdjust = Schemas["StockAdjustIn"];
 export type StockSell = Schemas["StockSellIn"];
 export type LoginInput = Schemas["StaffLoginIn"];
+export type StaffSignup = Schemas["StaffSignupIn"];
 export type StockImportReport = Schemas["StockImportReportOut"];
 export type StockImportReportWithRates = StockImportReport;
 export type ExchangeRate = Schemas["ExchangeRateOut"];
