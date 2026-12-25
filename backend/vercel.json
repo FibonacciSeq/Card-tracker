@@ -6,11 +6,18 @@
       "excludeFiles": "{tests/**,__tests__/**,**/*.test.py,**/test_*.py,fixtures/**,__fixtures__/**,testdata/**,sample-data/**,static/**,assets/**}"
     }
   },
-  "schedules": [
-    {
-      "root": ".",
-      "entrypoint": "jobs",
-      "runtime": "python"
+  "schedules": {
+    "expiry": {
+      "schedule": "*/15 * * * *",
+      "path": "/internal/jobs/expiry"
+    },
+    "notifications": {
+      "schedule": "*/15 * * * *",
+      "path": "/internal/jobs/notifications"
+    },
+    "scryfall-pricing": {
+      "schedule": "0 2 * * *",
+      "path": "/internal/jobs/scryfall-pricing"
     }
-  ]
+  }
 }

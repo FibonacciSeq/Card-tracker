@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app import models  # noqa: F401  (registers models with Base)
-from app.api import account, public, staff
+from app.api import account, internal, public, staff
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.models import Base
@@ -45,6 +45,7 @@ app.add_middleware(
 app.include_router(public.router)
 app.include_router(account.router)
 app.include_router(staff.router)
+app.include_router(internal.router)
 
 
 @app.middleware("http")

@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     # Serverless deployments have no always-on notification worker; when enabled,
     # OTP codes are delivered immediately in the request that created them.
     inline_otp_delivery: bool = False
+    # Shared secret for Vercel Schedule / cron path invocations.
+    cron_secret: str = ""
     # Canonical app host used for public customer deep links and QR codes.
     # The app still accepts the legacy custom-scheme fallback when needed.
     public_app_url: str = "https://app.cardtracker.local"
