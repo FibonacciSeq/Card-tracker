@@ -56,9 +56,9 @@ def test_settings_reject_otp_debug_code_outside_development():
         Settings(environment="production", jwt_secret="x" * 32, otp_debug_code=True)
 
 
-def test_settings_reject_console_email_outside_development():
-    with pytest.raises(ValueError, match="NOTIFICATION_BACKEND"):
-        Settings(environment="production", jwt_secret="x" * 32, notification_backend="console")
+def test_settings_allow_console_email_outside_development():
+    settings = Settings(environment="production", jwt_secret="x" * 32, notification_backend="console")
+    assert settings.notification_backend == "console"
 
 
 def test_settings_require_smtp_host_for_smtp_backend():

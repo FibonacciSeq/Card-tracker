@@ -134,8 +134,8 @@ class Settings(BaseSettings):
         if non_dev and len(self.unsubscribe_secret or self.jwt_secret) < 32:
             raise ValueError("Unsubscribe secret must be at least 32 characters outside development")
         backend = self.notification_backend.lower().strip()
-        if non_dev and backend in ("console", "log"):
-            raise ValueError("CARDTRACKER_NOTIFICATION_BACKEND=console is only allowed in development or test")
+        if backend not in ("none", "console", "log", "smtp"):
+            raise ValueError("CARDTRACKER_NOTIFICATION_BACKEND must be one of: none, console, log, smtp")
         if backend == "smtp" and not self.smtp_host:
             raise ValueError("CARDTRACKER_SMTP_HOST is required for the smtp backend")
         return self

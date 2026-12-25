@@ -35,3 +35,13 @@ def test_inline_otp_delivery_skips_when_no_sender(client, db, monkeypatch):
     )
     assert challenge is not None
     assert challenge.email_sent_at is None
+
+
+def test_invalid_notification_backend_rejected():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError, match="CARDTRACKER_NOTIFICATION_BACKEND"):
+        Settings(environment="development", notification_backend="bogus")
