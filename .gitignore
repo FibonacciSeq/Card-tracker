@@ -50,3 +50,8 @@ Thumbs.db
 card-tracker-next-steps.md
 .vercel
 .env*
+
+# --- Root-level Vercel CLI artifacts ---
+/node_modules/
+/package.json
+/package-lock.json
