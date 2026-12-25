@@ -139,7 +139,7 @@ class CardOut(BaseModel):
     image_small: str | None = None
     image_normal: str | None = None
     image_large: str | None = None
-    finishes: list[Finish] = Field(default_factory=lambda: ["nonfoil"])
+    finishes: list[Finish] = Field(default_factory=lambda: [FINISHES[0]])
 
 
 class StockItemOut(BaseModel):

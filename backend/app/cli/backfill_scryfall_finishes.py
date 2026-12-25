@@ -43,13 +43,13 @@ def run(path: Path, batch_size: int) -> int:
     updated = 0
     with SessionLocal() as db:
         for card in db.scalars(select(Card).where(Card.provider == "scryfall")):
-            finishes = finishes_by_id.get(str(card.provider_card_id))
-            if not finishes:
+            current_finishes = finishes_by_id.get(str(card.provider_card_id))
+            if not current_finishes:
                 continue
             raw = card.raw if isinstance(card.raw, dict) else {}
-            if raw.get("finishes") == finishes:
+            if raw.get("finishes") == current_finishes:
                 continue
-            card.raw = {**raw, "finishes": finishes}
+            card.raw = {**raw, "finishes": current_finishes}
             updated += 1
             if updated % batch_size == 0:
                 db.commit()

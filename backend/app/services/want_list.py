@@ -75,11 +75,11 @@ def _clean(value: str | None) -> str:
     return (value or "").strip()
 
 
-def _normalize_set_code(value: str) -> str:
+def _normalize_set_code(value: str | None) -> str:
     return _clean(value).upper()
 
 
-def _normalize_collector(value: str) -> str:
+def _normalize_collector(value: str | None) -> str:
     return _clean(value)
 
 
@@ -443,8 +443,8 @@ def availability_for_cards(
     result: list[dict] = []
     # preserve requested order
     for cid, req in merged.items():
-        card = cards_by_id.get(cid)
-        if card is None:
+        selected_card = cards_by_id.get(cid)
+        if selected_card is None:
             continue
         matches = grouped.get(cid, [])
         total_available = sum(max(0, stock.quantity - stock.reserved) for stock in (m["stock"] for m in matches))
@@ -455,7 +455,7 @@ def availability_for_cards(
             min_currency = next(m["stock"].currency for m in matches if m["stock"].price_minor == min_price)
         result.append(
             {
-                "card": card,
+                "card": selected_card,
                 "requested_quantity": req["quantity"],
                 "total_available": total_available,
                 "shop_count": len(shop_ids),

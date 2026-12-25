@@ -729,7 +729,12 @@ def test_backfill_scryfall_finishes_run_and_main(db, tmp_path, monkeypatch):
     assert refreshed.raw["finishes"] == ["foil"]
 
     called = []
-    monkeypatch.setattr(backfill_scryfall_finishes, "run", lambda *args: called.append(args) or 0)
+
+    def fake_run(*args):
+        called.append(args)
+        return 0
+
+    monkeypatch.setattr(backfill_scryfall_finishes, "run", fake_run)
     monkeypatch.setattr(sys, "argv", ["backfill_scryfall_finishes", "--path", str(path), "--batch", "2"])
     backfill_scryfall_finishes.main()
     assert called == [(path, 2)]
