@@ -24,7 +24,11 @@ dependencies = [
     "requests>=2.32",
     "ijson>=3.3",
     "dnspython>=2.6",
+    "vercel-schedules>=0.1.0",
 ]
+
+[tool.vercel]
+entrypoint = "app.main:app"
 
 [project.optional-dependencies]
 dev = [

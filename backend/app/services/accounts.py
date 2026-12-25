@@ -130,6 +130,13 @@ def _request_challenge(
     db.commit()
     db.refresh(challenge)
 
+    if settings.inline_otp_delivery:
+        from app.workers.notifications import default_sender, deliver_otp_challenges
+
+        sender = default_sender()
+        if sender is not None:
+            deliver_otp_challenges(db, sender, now=now)
+
     debug_code = None
     if settings.environment in ("development", "test"):
         # Dev/test email providers are not reliable delivery channels (console

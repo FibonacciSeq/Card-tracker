@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # Public base URL used in customer emails (unsubscribe pages). Set this to
     # the externally reachable API origin in production.
     public_api_url: str = "http://localhost:8000"
+    # Serverless deployments have no always-on notification worker; when enabled,
+    # OTP codes are delivered immediately in the request that created them.
+    inline_otp_delivery: bool = False
     # Canonical app host used for public customer deep links and QR codes.
     # The app still accepts the legacy custom-scheme fallback when needed.
     public_app_url: str = "https://app.cardtracker.local"
