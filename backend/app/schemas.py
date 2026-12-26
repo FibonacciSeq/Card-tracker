@@ -48,6 +48,13 @@ def _required_phone(value: str) -> str:
     phone = value.strip()
     if not phone:
         raise PydanticCustomError("phone_required", "Phone number is required.")
+
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    allowed = set("+0123456789 ()-./")
+    has_invalid_chars = any(ch not in allowed for ch in phone)
+    has_bad_plus = phone.count("+") > 1 or ("+" in phone and not phone.startswith("+"))
+    if has_invalid_chars or has_bad_plus or not (7 <= len(digits) <= 15):
+        raise PydanticCustomError("phone_invalid", "Enter a valid phone number.")
     return phone
 
 
@@ -274,12 +281,13 @@ class StaffLoginIn(BaseModel):
     password: str
 
 
-class StaffSignupIn(BaseModel):
+class StaffShopDetails(BaseModel):
+    """Shop and owner details shared by staff signup request and verification."""
+
     tenant_name: str = Field(min_length=2, max_length=200)
     tenant_slug: str = Field(min_length=2, max_length=80)
     email: DeliverableEmail
     display_name: str | None = Field(default=None, max_length=200)
-    password: str = Field(min_length=10, max_length=200)
 
     @field_validator("tenant_name", "display_name", mode="before")
     @classmethod
@@ -302,6 +310,45 @@ class StaffSignupIn(BaseModel):
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value):
             raise ValueError("Use lowercase letters, numbers, and single hyphens.")
         return value
+
+
+class StaffSignupRequestIn(StaffShopDetails):
+    pass
+
+
+class StaffSignupVerifyIn(StaffShopDetails):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class StaffSignupIn(StaffShopDetails):
+    """Legacy direct shop signup payload retained for existing admin clients."""
+
+    password: str = Field(min_length=10, max_length=200)
+
+
+class StaffPasswordResetRequestIn(BaseModel):
+    tenant_slug: str = Field(min_length=2, max_length=80)
+    email: DeliverableEmail
+
+    @field_validator("tenant_slug", mode="before")
+    @classmethod
+    def _normalize_slug(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("tenant_slug")
+    @classmethod
+    def _validate_slug(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value):
+            raise ValueError("Use lowercase letters, numbers, and single hyphens.")
+        return value
+
+
+class StaffPasswordResetVerifyIn(StaffPasswordResetRequestIn):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    password: str = Field(min_length=8, max_length=128)
 
 
 class TokenOut(BaseModel):

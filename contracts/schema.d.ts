@@ -1619,10 +1619,7 @@ export interface components {
         };
         /** Body_import_stock_csv_v1_staff_stock_import_post */
         Body_import_stock_csv_v1_staff_stock_import_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /**
              * Dry Run
@@ -3089,7 +3086,10 @@ export interface components {
              */
             allow_customer_cancel_after_confirm: boolean;
         };
-        /** StaffSignupIn */
+        /**
+         * StaffSignupIn
+         * @description Legacy direct shop signup payload retained for existing admin clients.
+         */
         StaffSignupIn: {
             /** Tenant Name */
             tenant_name: string;

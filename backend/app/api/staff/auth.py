@@ -83,6 +83,7 @@ def signup(payload: schemas.StaffSignupIn, request: Request, db: Session = Depen
                 contact={"email": email},
                 payment_instructions="Pay in store when collecting.",
                 allow_backorders=True,
+                directory_opt_in=True,
             )
         )
         owner = models.User(

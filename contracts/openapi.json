@@ -5259,7 +5259,6 @@
         "properties": {
           "file": {
             "type": "string",
-            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -8868,7 +8867,8 @@
           "email",
           "password"
         ],
-        "title": "StaffSignupIn"
+        "title": "StaffSignupIn",
+        "description": "Legacy direct shop signup payload retained for existing admin clients."
       },
       "StaffStockListOut": {
         "properties": {

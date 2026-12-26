@@ -32,6 +32,11 @@ def test_signup_creates_shop_owner_and_signs_in(client, db):
     assert tenant.name == "North Card Shop"
     assert tenant.settings.contact == {"email": "owner@example.com"}
     assert tenant.settings.brand_name == "North Card Shop"
+    assert tenant.settings.directory_opt_in is True
+
+    directory = client.get("/v1/shops")
+    assert directory.status_code == 200
+    assert "north-card-shop" in [shop["slug"] for shop in directory.json()]
 
     events = client.get(
         "/v1/staff/audit?action=staff.signup",
