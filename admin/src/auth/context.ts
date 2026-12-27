@@ -1,11 +1,20 @@
 import { createContext, useContext } from "react";
-import type { StaffSignup } from "../api/types";
+import type {
+  OtpRequestOut,
+  StaffPasswordResetRequest,
+  StaffPasswordResetVerify,
+  StaffSignupRequest,
+  StaffSignupVerify,
+} from "../api/types";
 import type { Session } from "./session";
 
 export type AuthContextValue = {
   session: Session | null;
   signIn: (tenantSlug: string, email: string, password: string) => Promise<void>;
-  signUp: (payload: StaffSignup) => Promise<void>;
+  requestSignupCode: (payload: StaffSignupRequest) => Promise<OtpRequestOut>;
+  verifySignup: (payload: StaffSignupVerify) => Promise<void>;
+  requestPasswordReset: (payload: StaffPasswordResetRequest) => Promise<OtpRequestOut>;
+  resetPassword: (payload: StaffPasswordResetVerify) => Promise<void>;
   signOut: () => void;
 };
 

@@ -3064,18 +3064,59 @@
         }
       }
     },
-    "/v1/staff/auth/signup": {
+    "/v1/staff/auth/signup/request": {
       "post": {
         "tags": [
           "staff"
         ],
-        "summary": "Signup",
-        "operationId": "signup_v1_staff_auth_signup_post",
+        "summary": "Request Signup",
+        "operationId": "request_signup_v1_staff_auth_signup_request_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffSignupIn"
+                "$ref": "#/components/schemas/StaffSignupRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/staff/auth/signup/verify": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Verify Signup",
+        "operationId": "verify_signup_v1_staff_auth_signup_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffSignupVerifyIn"
               }
             }
           },
@@ -3083,6 +3124,88 @@
         },
         "responses": {
           "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/staff/auth/password/reset/request": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Request Password Reset",
+        "operationId": "request_password_reset_v1_staff_auth_password_reset_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPasswordResetRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/staff/auth/password/reset/verify": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Reset Password",
+        "operationId": "reset_password_v1_staff_auth_password_reset_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPasswordResetVerifyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -5259,6 +5382,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File"
           },
@@ -8502,6 +8626,63 @@
         ],
         "title": "StaffNotificationOut"
       },
+      "StaffPasswordResetRequestIn": {
+        "properties": {
+          "tenant_slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Tenant Slug"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_slug",
+          "email"
+        ],
+        "title": "StaffPasswordResetRequestIn"
+      },
+      "StaffPasswordResetVerifyIn": {
+        "properties": {
+          "tenant_slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Tenant Slug"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^\\d{6}$",
+            "title": "Code"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_slug",
+          "email",
+          "code",
+          "password"
+        ],
+        "title": "StaffPasswordResetVerifyIn"
+      },
       "StaffReservationOut": {
         "properties": {
           "id": {
@@ -8822,7 +9003,47 @@
         "title": "StaffShopOut",
         "description": "Staff view: adds settings that must not appear on the public profile."
       },
-      "StaffSignupIn": {
+      "StaffSignupRequestIn": {
+        "properties": {
+          "tenant_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Tenant Name"
+          },
+          "tenant_slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Tenant Slug"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_name",
+          "tenant_slug",
+          "email"
+        ],
+        "title": "StaffSignupRequestIn"
+      },
+      "StaffSignupVerifyIn": {
         "properties": {
           "tenant_name": {
             "type": "string",
@@ -8853,10 +9074,17 @@
             ],
             "title": "Display Name"
           },
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^\\d{6}$",
+            "title": "Code"
+          },
           "password": {
             "type": "string",
-            "maxLength": 200,
-            "minLength": 10,
+            "maxLength": 128,
+            "minLength": 8,
             "title": "Password"
           }
         },
@@ -8865,10 +9093,10 @@
           "tenant_name",
           "tenant_slug",
           "email",
+          "code",
           "password"
         ],
-        "title": "StaffSignupIn",
-        "description": "Legacy direct shop signup payload retained for existing admin clients."
+        "title": "StaffSignupVerifyIn"
       },
       "StaffStockListOut": {
         "properties": {

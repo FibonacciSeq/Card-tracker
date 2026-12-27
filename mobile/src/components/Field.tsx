@@ -1,5 +1,14 @@
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { useState } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
 
+import { useLocale } from "../state/locale";
 import { colors, radii, spacing, type } from "../theme";
 
 type FieldProps = {
@@ -32,21 +41,50 @@ export function Field({
   placeholder,
   error,
   multiline,
+  secureTextEntry,
   ...rest
 }: FieldProps) {
+  const { t } = useLocale();
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPassword = secureTextEntry === true && !multiline;
+  const actualSecure = isPassword && !passwordVisible;
+
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.inkMuted}
-        style={[styles.input, multiline && styles.multiline, error && styles.inputError]}
-        value={value}
-        multiline={multiline}
-        {...rest}
-      />
+      <View style={isPassword ? styles.inputRow : undefined}>
+        <TextInput
+          accessibilityLabel={label}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.inkMuted}
+          style={[
+            styles.input,
+            multiline && styles.multiline,
+            error && styles.inputError,
+            isPassword && styles.inputWithToggle,
+          ]}
+          value={value}
+          multiline={multiline}
+          secureTextEntry={actualSecure}
+          {...rest}
+        />
+        {isPassword ? (
+          <Pressable
+            accessibilityLabel={passwordVisible ? t("hidePassword") : t("showPassword")}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => setPasswordVisible((current) => !current)}
+            style={({ pressed }) => [
+              styles.toggle,
+              error && styles.toggleError,
+              pressed && styles.togglePressed,
+            ]}
+          >
+            <Text style={styles.toggleText}>{passwordVisible ? t("hide") : t("show")}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -59,6 +97,10 @@ const styles = StyleSheet.create({
     fontSize: type.small,
     fontWeight: "700",
   },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
   input: {
     minHeight: 48,
     borderRadius: radii.md,
@@ -70,12 +112,40 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: type.body,
   },
+  inputWithToggle: {
+    flex: 1,
+    borderTopRightRadius: 0,
+    borderBottomRightRadius: 0,
+  },
   multiline: {
     minHeight: 88,
     textAlignVertical: "top",
   },
   inputError: {
     borderColor: colors.danger,
+  },
+  toggle: {
+    minWidth: 56,
+    paddingHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderLeftWidth: 0,
+    borderColor: colors.line,
+    borderTopRightRadius: radii.md,
+    borderBottomRightRadius: radii.md,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  togglePressed: {
+    opacity: 0.7,
+  },
+  toggleError: {
+    borderColor: colors.danger,
+  },
+  toggleText: {
+    color: colors.ink,
+    fontSize: type.small,
+    fontWeight: "600",
   },
   error: {
     color: colors.danger,

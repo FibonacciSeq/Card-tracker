@@ -826,6 +826,17 @@ def test_customer_profile_phone_is_required_and_trimmed(client, db):
     assert customer.phone == "+381600000000"
 
 
+def test_customer_profile_phone_must_be_valid(client, db):
+    _request_code(client)
+    verified = _verify(client, db)
+    headers = _headers(verified.json()["access_token"])
+
+    for phone in ("123", "not-a-phone", "abc12345"):
+        response = client.patch("/v1/me", headers=headers, json={"phone": phone})
+        assert response.status_code == 422, response.text
+        assert any("phone" in error["loc"] for error in response.json()["detail"])
+
+
 def test_customer_audit_covers_profile_refresh_and_session_actions(client, db, monkeypatch):
     monkeypatch.setattr(settings, "otp_resend_seconds", 0)
 

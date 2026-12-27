@@ -862,7 +862,7 @@ def test_get_db_closes_the_session(monkeypatch):
 
 def _res_payload(stock, **overrides):
     data = {
-        "customer": {"name": "Ana", "email": "ana@example.com", "phone": "123"},
+        "customer": {"name": "Ana", "email": "ana@example.com", "phone": "+381601234567"},
         "note": "",
         "items": [{"stock_id": str(stock.id), "quantity": 1}],
     }
@@ -1534,7 +1534,7 @@ def test_complete_plan_skips_a_zero_decision_line(db, tenant, stock, second_stoc
 
     payload = schemas.ReservationCreate.model_validate(
         {
-            "customer": {"name": "Ana", "email": "ana@example.com", "phone": "123"},
+            "customer": {"name": "Ana", "email": "ana@example.com", "phone": "+381601234567"},
             "items": [
                 {"stock_id": str(stock.id), "quantity": 1},
                 {"stock_id": str(second_stock.id), "quantity": 1},

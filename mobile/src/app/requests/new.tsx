@@ -21,6 +21,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Field } from "../../components/Field";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { goBackOrHome } from "../../lib/navigation";
+import { isValidPhone } from "../../lib/phone";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useSpecialOrders } from "../../state/specialOrders";
@@ -289,10 +290,15 @@ export default function NewRequestScreen() {
   async function submit() {
     if (!hydrated) return;
     const contactEmail = token ? (customer?.email ?? "") : email.trim();
+    const trimmedPhone = phone.trim();
     const next: Errors = {};
     if (!customerName.trim()) next.customerName = t("Enter your name.");
     if (!token && !EMAIL.test(contactEmail)) next.email = t("Enter a valid email address.");
-    if (!phone.trim()) next.phone = t("Enter a phone number.");
+    if (!trimmedPhone) {
+      next.phone = t("Enter a phone number.");
+    } else if (!isValidPhone(trimmedPhone)) {
+      next.phone = t("Enter a valid phone number.");
+    }
     if (!cardName.trim()) next.cardName = t("Which card are you looking for?");
     const parsedQuantity = Number.parseInt(quantity, 10);
     if (!Number.isFinite(parsedQuantity) || parsedQuantity < 1 || parsedQuantity > 999) {
@@ -306,7 +312,7 @@ export default function NewRequestScreen() {
       customer: {
         name: customerName.trim(),
         email: contactEmail,
-        phone: phone.trim(),
+        phone: trimmedPhone,
       },
       card_id: selectedCardId,
       requested_name: cardName.trim(),

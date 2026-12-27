@@ -56,13 +56,14 @@ def _find_customer(db: Session, email: str) -> models.User | None:
     )
 
 
-def _request_challenge(
+def request_challenge(
     db: Session,
     email: str,
     request: Request,
     *,
     purpose: str,
     user_id: uuid.UUID | None = None,
+    tenant_slug: str | None = None,
 ) -> schemas.OtpRequestOut:
     """Queue one OTP challenge for a single purpose.
 
@@ -104,11 +105,17 @@ def _request_challenge(
     # Only the newest challenge for a flow can be used. Consuming unsent rows
     # also stops the worker from delivering a code the customer can no longer
     # redeem.
+    tenant_scope = (
+        models.CustomerOtpChallenge.tenant_slug.is_(None)
+        if tenant_slug is None
+        else models.CustomerOtpChallenge.tenant_slug == tenant_slug
+    )
     if user_id is None:
         consume = update(models.CustomerOtpChallenge).where(
             models.CustomerOtpChallenge.email == email,
             models.CustomerOtpChallenge.purpose == purpose,
             models.CustomerOtpChallenge.user_id.is_(None),
+            tenant_scope,
             models.CustomerOtpChallenge.consumed_at.is_(None),
         )
     else:
@@ -123,6 +130,7 @@ def _request_challenge(
         email=email,
         purpose=purpose,
         user_id=user_id,
+        tenant_slug=tenant_slug,
         expires_at=now + timedelta(seconds=settings.otp_expiry_seconds),
         created_at=now,
     )
@@ -152,15 +160,15 @@ def _request_challenge(
 
 
 def request_otp(db: Session, email: str, request: Request) -> schemas.OtpRequestOut:
-    return _request_challenge(db, email, request, purpose="login")
+    return request_challenge(db, email, request, purpose="login")
 
 
 def request_signup_otp(db: Session, email: str, request: Request) -> schemas.OtpRequestOut:
-    return _request_challenge(db, email, request, purpose="signup")
+    return request_challenge(db, email, request, purpose="signup")
 
 
 def request_password_reset(db: Session, email: str, request: Request) -> schemas.OtpRequestOut:
-    return _request_challenge(db, email, request, purpose="password_reset")
+    return request_challenge(db, email, request, purpose="password_reset")
 
 
 def _validate_password(password: str) -> None:
@@ -171,7 +179,7 @@ def _validate_password(password: str) -> None:
         )
 
 
-def _verified_challenge(
+def verified_challenge(
     db: Session,
     email: str,
     code: str,
@@ -179,6 +187,7 @@ def _verified_challenge(
     *,
     purpose: str,
     user_id: uuid.UUID | None = None,
+    tenant_slug: str | None = None,
 ) -> tuple[models.CustomerOtpChallenge, datetime]:
     """Rate-limit and validate one challenge without consuming it yet."""
     email_key = _email_rate_key(email)
@@ -198,9 +207,15 @@ def _verified_challenge(
     )
 
     now = models.utcnow()
+    tenant_scope = (
+        models.CustomerOtpChallenge.tenant_slug.is_(None)
+        if tenant_slug is None
+        else models.CustomerOtpChallenge.tenant_slug == tenant_slug
+    )
     stmt = select(models.CustomerOtpChallenge).where(
         models.CustomerOtpChallenge.email == email,
         models.CustomerOtpChallenge.purpose == purpose,
+        tenant_scope,
         models.CustomerOtpChallenge.consumed_at.is_(None),
     )
     if user_id is None:
@@ -357,7 +372,7 @@ def verify_otp(
     request: Request,
 ) -> schemas.CustomerTokenOut:
     email = normalize_email(email)
-    challenge, now = _verified_challenge(db, email, code, request, purpose="login")
+    challenge, now = verified_challenge(db, email, code, request, purpose="login")
     challenge.consumed_at = now
 
     customer, created = _create_customer_if_missing(db, email, now)
@@ -396,7 +411,7 @@ def verify_signup(
     """Create an account (or set the first password on a legacy one)."""
     email = normalize_email(email)
     _validate_password(password)
-    challenge, now = _verified_challenge(db, email, code, request, purpose="signup")
+    challenge, now = verified_challenge(db, email, code, request, purpose="signup")
     challenge.consumed_at = now
 
     password_hash = hash_password(password)
@@ -497,7 +512,7 @@ def reset_password(
     """Set a new password after proving control of the email address."""
     email = normalize_email(email)
     _validate_password(password)
-    challenge, now = _verified_challenge(db, email, code, request, purpose="password_reset")
+    challenge, now = verified_challenge(db, email, code, request, purpose="password_reset")
     challenge.consumed_at = now
 
     customer = _find_customer(db, email)
@@ -603,7 +618,7 @@ def request_email_change(
             detail="This email address is already in use.",
         )
 
-    return _request_challenge(
+    return request_challenge(
         db,
         new_email,
         request,
@@ -621,7 +636,7 @@ def verify_email_change(
 ) -> schemas.CustomerTokenOut:
     """Apply an email change after the customer proves control of the address."""
     new_email = normalize_email(email)
-    challenge, now = _verified_challenge(
+    challenge, now = verified_challenge(
         db,
         new_email,
         code,

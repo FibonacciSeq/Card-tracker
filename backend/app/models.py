@@ -162,11 +162,14 @@ class CustomerOtpChallenge(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(320), index=True)
-    # login, signup, password_reset, or email_change. Scoping the challenge
-    # stops a code issued for one flow from being redeemed by another.
+    # login, signup, password_reset, email_change, staff_signup, or
+    # staff_password_reset. Scoping the challenge stops a code issued for one
+    # flow from being redeemed by another.
     purpose: Mapped[str] = mapped_column(String(20), default="login", server_default="login")
-    # Set for an email-change challenge; account flows leave it NULL.
+    # Set for an email-change challenge; other customer flows leave it NULL.
     user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # Set for staff challenges so a code is bound to one shop.
+    tenant_slug: Mapped[str | None] = mapped_column(String(80))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -182,6 +185,7 @@ class CustomerOtpChallenge(Base):
         Index("ix_otp_pending_email", "email_sent_at", "next_email_attempt_at"),
         Index("ix_otp_expires", "expires_at"),
         Index("ix_otp_user_created", "user_id", "created_at"),
+        Index("ix_otp_tenant_slug", "tenant_slug"),
     )
 
 

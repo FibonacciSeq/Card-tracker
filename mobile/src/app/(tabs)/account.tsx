@@ -18,6 +18,7 @@ import { Field } from "../../components/Field";
 import { LoadingState } from "../../components/LoadingState";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { formatDateTime } from "../../lib/format";
+import { isValidPhone } from "../../lib/phone";
 import {
   APPEARANCE_OPTIONS,
   SORT_OPTIONS,
@@ -708,6 +709,10 @@ function ProfileCard({
     const trimmedPhone = phone.trim();
     if (!trimmedPhone) {
       setPhoneError(t("Enter a phone number."));
+      return;
+    }
+    if (!isValidPhone(trimmedPhone)) {
+      setPhoneError(t("Enter a valid phone number."));
       return;
     }
     setPhoneError(null);

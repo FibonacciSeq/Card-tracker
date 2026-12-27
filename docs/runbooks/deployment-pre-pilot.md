@@ -84,14 +84,18 @@ cloudflared tunnel --url http://127.0.0.1:8000
 - Configure production SMTP and push-provider credentials. Decide who owns
   delivery incidents.
 - The admin login page offers **Create shop account** (self-service shop + owner
-  signup via `POST /v1/staff/auth/signup`, returning a token that signs the new
-  owner straight in). Staff accounts for an existing shop are still created by
-  that shop's owner on the Team page. Signup is gated by
-  `CARDTRACKER_ALLOW_PUBLIC_SIGNUP` (default `true`), validates that the email
-  domain is deliverable, and is rate-limited per IP by
-  `CARDTRACKER_SIGNUP_RATE_LIMIT` / `CARDTRACKER_SIGNUP_RATE_WINDOW_SECONDS`
-  (default 5 per hour). Disable public signup once the intended shops are
-  onboarded if you do not want open tenant creation.
+  signup via `POST /v1/staff/auth/signup/request` followed by
+  `POST /v1/staff/auth/signup/verify`, returning a token that signs the new
+  owner straight in) and **Forgot password?** (shop-scoped email reset via
+  `POST /v1/staff/auth/password/reset/request` and `/verify`). Both flows use
+  six-digit email codes scoped to the shop slug, mirroring customer auth. Staff
+  accounts for an existing shop are still created by that shop's owner on the
+  Team page. Signup is gated by `CARDTRACKER_ALLOW_PUBLIC_SIGNUP` (default
+  `true`), validates that the email domain is deliverable, and is rate-limited
+  per IP by `CARDTRACKER_SIGNUP_RATE_LIMIT` /
+  `CARDTRACKER_SIGNUP_RATE_WINDOW_SECONDS` (default 5 per hour). Disable public
+  signup once the intended shops are onboarded if you do not want open tenant
+  creation.
 
 ## 2. Database
 

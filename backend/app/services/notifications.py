@@ -220,11 +220,37 @@ def render_password_reset_otp(code: str, expires_seconds: int) -> tuple[str, str
     return subject, body
 
 
+def render_staff_signup_otp(code: str, expires_seconds: int) -> tuple[str, str]:
+    """Render the code that verifies a new shop owner's email address."""
+    subject = "Verify your Card Tracker shop email"
+    minutes = max(1, expires_seconds // 60)
+    body = (
+        f"Your shop verification code is: {code}\n\n"
+        f"It expires in {minutes} minute(s). If you did not create a shop account, "
+        f"you can ignore this email."
+    )
+    return subject, body
+
+
+def render_staff_password_reset_otp(code: str, expires_seconds: int) -> tuple[str, str]:
+    """Render the code that lets a shop owner or staff choose a new password."""
+    subject = "Reset your Card Tracker shop password"
+    minutes = max(1, expires_seconds // 60)
+    body = (
+        f"Your shop password reset code is: {code}\n\n"
+        f"It expires in {minutes} minute(s). If you did not request a reset, "
+        f"you can ignore this email; your password will not change."
+    )
+    return subject, body
+
+
 _OTP_RENDERERS = {
     "login": render_otp,
     "signup": render_signup_otp,
     "password_reset": render_password_reset_otp,
     "email_change": render_email_change_otp,
+    "staff_signup": render_staff_signup_otp,
+    "staff_password_reset": render_staff_password_reset_otp,
 }
 
 

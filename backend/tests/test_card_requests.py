@@ -414,6 +414,15 @@ def test_phone_is_required_for_special_orders(client, tenant, card):
     assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
 
 
+def test_phone_must_be_valid_for_special_orders(client, tenant, card):
+    for phone in ("123", "not-a-phone", "abc12345", "++38160111222", "381+60111222"):
+        payload = _payload(card)
+        payload["customer"]["phone"] = phone
+        response = client.post(f"/v1/shops/{tenant.slug}/card-requests", json=payload)
+        assert response.status_code == 422, response.text
+        assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+
 def test_free_text_requests_do_not_need_a_catalog_card(client, tenant):
     response = client.post(
         f"/v1/shops/{tenant.slug}/card-requests",

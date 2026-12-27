@@ -19,6 +19,7 @@ rm -f "$db"
 cd "$backend"
 
 export CARDTRACKER_ENVIRONMENT=test
+export CARDTRACKER_OTP_RESEND_SECONDS=0
 export CARDTRACKER_AUTO_CREATE_TABLES=true
 export CARDTRACKER_DATABASE_URL="sqlite+pysqlite:///$db"
 export CARDTRACKER_JWT_SECRET="e2e-secret-e2e-secret-e2e-secret-32"

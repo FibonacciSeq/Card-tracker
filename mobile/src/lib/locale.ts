@@ -89,6 +89,10 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     resetSent: "We sent a reset code to",
     passwordHint: "Use at least 8 characters.",
     passwordsDoNotMatch: "Passwords do not match.",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    show: "Show",
+    hide: "Hide",
     loginPrivacy:
       "We store your password securely. Email codes are only used to verify a new account or reset a forgotten password.",
     language: "Language",

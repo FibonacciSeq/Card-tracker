@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { queryClient } from "../api/queryClient";
 import { request, setAccessToken } from "../api/client";
-import type { StaffMe, StaffSignup, Token } from "../api/types";
+import type {
+  OtpRequestOut,
+  StaffMe,
+  StaffPasswordResetRequest,
+  StaffPasswordResetVerify,
+  StaffSignupRequest,
+  StaffSignupVerify,
+  Token,
+} from "../api/types";
 import { AuthContext, type AuthContextValue } from "./context";
 import { clearSession, loadSession, saveSession, type Session } from "./session";
 
@@ -72,9 +80,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyToken],
   );
 
-  const signUp = useCallback(
-    async (payload: StaffSignup) => {
-      const token = await request<Token>("/v1/staff/auth/signup", {
+  const requestSignupCode = useCallback((payload: StaffSignupRequest) => {
+    return request<OtpRequestOut>("/v1/staff/auth/signup/request", {
+      method: "POST",
+      body: payload,
+    });
+  }, []);
+
+  const verifySignup = useCallback(
+    async (payload: StaffSignupVerify) => {
+      const token = await request<Token>("/v1/staff/auth/signup/verify", {
+        method: "POST",
+        body: payload,
+      });
+      await applyToken(token);
+    },
+    [applyToken],
+  );
+
+  const requestPasswordReset = useCallback((payload: StaffPasswordResetRequest) => {
+    return request<OtpRequestOut>("/v1/staff/auth/password/reset/request", {
+      method: "POST",
+      body: payload,
+    });
+  }, []);
+
+  const resetPassword = useCallback(
+    async (payload: StaffPasswordResetVerify) => {
+      const token = await request<Token>("/v1/staff/auth/password/reset/verify", {
         method: "POST",
         body: payload,
       });
@@ -84,8 +117,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, signIn, signUp, signOut }),
-    [session, signIn, signUp, signOut],
+    () => ({
+      session,
+      signIn,
+      requestSignupCode,
+      verifySignup,
+      requestPasswordReset,
+      resetPassword,
+      signOut,
+    }),
+    [session, signIn, requestSignupCode, verifySignup, requestPasswordReset, resetPassword, signOut],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

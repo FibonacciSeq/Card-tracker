@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useCreateStaff, useTeam, useUpdateStaff } from "../api/queries";
 import type { StaffUser, StaffUserUpdate } from "../api/types";
 import { useAuth } from "../auth/context";
+import { PasswordInput } from "../components/PasswordInput";
 import { formatDateTime } from "../lib/format";
 import { useLocale } from "../state/localeContext";
 import { usePreferences } from "../state/preferencesContext";
@@ -83,52 +84,65 @@ function AddMember() {
   return (
     <section className="card" aria-labelledby="add-member-title">
       <h2 id="add-member-title">{t("Add a team member")}</h2>
-      <form className="inline-form" onSubmit={submit}>
-        <label htmlFor="member-email">{t("Email")}</label>
-        <input
-          id="member-email"
-          type="email"
-          required
-          autoComplete="off"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          data-testid="member-email"
-        />
+      <form className="form" onSubmit={submit}>
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="member-email">{t("Email")}</label>
+            <input
+              id="member-email"
+              type="email"
+              required
+              autoComplete="off"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              data-testid="member-email"
+            />
+          </div>
 
-        <label htmlFor="member-name">{t("Name")}</label>
-        <input
-          id="member-name"
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-          data-testid="member-name"
-        />
+          <div className="field">
+            <label htmlFor="member-name">{t("Name")}</label>
+            <input
+              id="member-name"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              data-testid="member-name"
+            />
+          </div>
 
-        <label htmlFor="member-role">{t("Role")}</label>
-        <select
-          id="member-role"
-          value={role}
-          onChange={(event) => setRole(event.target.value as Role)}
-        >
-          <option value="staff">{t("Staff")}</option>
-          <option value="owner">{t("Owner")}</option>
-        </select>
+          <div className="field">
+            <label htmlFor="member-role">{t("Role")}</label>
+            <select
+              id="member-role"
+              value={role}
+              onChange={(event) => setRole(event.target.value as Role)}
+            >
+              <option value="staff">{t("Staff")}</option>
+              <option value="owner">{t("Owner")}</option>
+            </select>
+          </div>
 
-        <label htmlFor="member-password">{t("Temporary password")}</label>
-        <input
-          id="member-password"
-          type="password"
-          required
-          minLength={10}
-          autoComplete="new-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          data-testid="member-password"
-        />
-        <p className="muted small">{t("At least 10 characters. Share it with them, then let them change it.")}</p>
+          <div className="field">
+            <label htmlFor="member-password">{t("Temporary password")}</label>
+            <PasswordInput
+              id="member-password"
+              required
+              minLength={10}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              data-testid="member-password"
+            />
+            <small className="hint">
+              {t("At least 10 characters. Share it with them, then let them change it.")}
+            </small>
+          </div>
+        </div>
 
-        <button type="submit" className="btn btn--primary" disabled={create.isPending} data-testid="member-submit">
-          {create.isPending ? t("Adding…") : t("Add member")}
-        </button>
+        <div className="form__footer">
+          <button type="submit" className="btn btn--primary" disabled={create.isPending} data-testid="member-submit">
+            {create.isPending ? t("Adding…") : t("Add member")}
+          </button>
+        </div>
       </form>
 
       {create.error ? (
@@ -256,9 +270,8 @@ function TeamTable({ people, currentUserId }: { people: StaffUser[]; currentUser
                         }}
                       >
                         <label htmlFor={`new-password-${person.id}`}>{t("New password")}</label>
-                        <input
+                        <PasswordInput
                           id={`new-password-${person.id}`}
-                          type="password"
                           minLength={10}
                           required
                           autoComplete="new-password"

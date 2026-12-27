@@ -37,7 +37,13 @@ test("rejects a wrong password and then signs in", async ({ page }) => {
   await expect(page.getByText("Waiting for you")).toBeVisible();
 });
 
-test("creates a new shop account and signs in as its owner", async ({ page }) => {
+function debugCode(text: string | null): string {
+  const code = text?.match(/\b\d{6}\b/)?.[0];
+  expect(code, "expected a 6-digit development code").toBeTruthy();
+  return code!;
+}
+
+test("creates a new shop account with email verification and resets its password", async ({ page }) => {
   const slug = `new-shop-${Date.now()}`;
   await page.goto("/login");
   await page.getByTestId("login-tab-signup").click();
@@ -46,12 +52,36 @@ test("creates a new shop account and signs in as its owner", async ({ page }) =>
   await page.getByTestId("signup-slug").fill(slug);
   await page.getByTestId("signup-display-name").fill("New Owner");
   await page.getByTestId("signup-email").fill("owner@example.com");
-  await page.getByTestId("signup-password").fill("new-shop-password-123");
+  await page.getByTestId("signup-request-code").click();
+
+  await expect(page.getByTestId("signup-notice")).toContainText("We sent a verification code to");
+  await page.getByTestId("signup-code").fill(debugCode(await page.getByTestId("signup-debug-code").textContent()));
+  await page.getByTestId("signup-new-password").fill("new-shop-password-123");
+  await page.getByTestId("signup-confirm-password").fill("new-shop-password-123");
   await page.getByTestId("signup-submit").click();
 
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await nav(page, "Team").click();
   await expect(page.getByText("owner@example.com")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByTestId("login-forgot").click();
+  await page.getByTestId("reset-slug").fill(slug);
+  await page.getByTestId("reset-email").fill("owner@example.com");
+  await page.getByTestId("reset-request-code").click();
+  await expect(page.getByTestId("reset-notice")).toContainText("We sent a reset code to");
+  await page.getByTestId("reset-code").fill(debugCode(await page.getByTestId("reset-debug-code").textContent()));
+  await page.getByTestId("reset-new-password").fill("reset-shop-password-456");
+  await page.getByTestId("reset-confirm-password").fill("reset-shop-password-456");
+  await page.getByTestId("reset-submit").click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByTestId("login-slug").fill(slug);
+  await page.getByTestId("login-email").fill("owner@example.com");
+  await page.getByTestId("login-password").fill("reset-shop-password-456");
+  await page.getByTestId("login-submit").click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
 test("adjusts stock and records a sale", async ({ page, request }) => {

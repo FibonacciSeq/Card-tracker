@@ -21,6 +21,7 @@ import { Field } from "../../../components/Field";
 import { PrimaryButton } from "../../../components/PrimaryButton";
 import { formatMoney, titleCase } from "../../../lib/format";
 import { newIdempotencyKey } from "../../../lib/idempotency";
+import { isValidPhone } from "../../../lib/phone";
 import { goBackOrHome } from "../../../lib/navigation";
 import { useAuth } from "../../../state/auth";
 import { useLocale } from "../../../state/locale";
@@ -63,12 +64,17 @@ export default function CartScreen() {
   async function submit() {
     const accountEmail = customer?.email ?? "";
     const contactEmail = token ? accountEmail : email.trim();
+    const trimmedPhone = phone.trim();
     const nextErrors: Errors = {};
     if (!name.trim()) nextErrors.name = t("Enter the name for the hold.");
     if (!token && !EMAIL.test(contactEmail)) {
       nextErrors.email = t("Enter a valid email address.");
     }
-    if (!phone.trim()) nextErrors.phone = t("Enter a phone number.");
+    if (!trimmedPhone) {
+      nextErrors.phone = t("Enter a phone number.");
+    } else if (!isValidPhone(trimmedPhone)) {
+      nextErrors.phone = t("Enter a valid phone number.");
+    }
     setErrors(nextErrors);
     setApiError(null);
     if (Object.keys(nextErrors).length > 0) return;
@@ -77,7 +83,7 @@ export default function CartScreen() {
       customer: {
         name: name.trim(),
         email: contactEmail,
-        phone: phone.trim(),
+        phone: trimmedPhone,
       },
       note: note.trim(),
       items: lines.map((line) => ({

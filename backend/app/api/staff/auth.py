@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -17,10 +16,10 @@ from app.constants import (
 )
 from app.db import get_db, set_tenant_context
 from app.deps import get_current_staff
-from app.security import create_access_token, hash_password, verify_password
+from app.security import create_access_token, verify_password
 from app.services import (
-    audit,
     ratelimit,
+    staff_auth,
 )
 
 router = APIRouter()
@@ -59,63 +58,40 @@ def login(payload: schemas.StaffLoginIn, request: Request, db: Session = Depends
     return schemas.TokenOut(access_token=token, expires_in=settings.access_token_minutes * 60)
 
 
-@router.post("/auth/signup", response_model=schemas.TokenOut, status_code=status.HTTP_201_CREATED)
-def signup(payload: schemas.StaffSignupIn, request: Request, db: Session = Depends(get_db)):
-    if not settings.allow_public_signup:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shop signups are disabled")
+@router.post(
+    "/auth/signup/request",
+    response_model=schemas.OtpRequestOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def request_signup(payload: schemas.StaffSignupRequestIn, request: Request, db: Session = Depends(get_db)):
+    return staff_auth.request_signup_otp(db, payload, request)
 
-    ratelimit.enforce(
-        request,
-        scope="staff-signup",
-        limit=settings.signup_rate_limit,
-        window_seconds=settings.signup_rate_window_seconds,
-    )
-    email = str(payload.email).lower()
-    tenant = models.Tenant(slug=payload.tenant_slug, name=payload.tenant_name)
-    db.add(tenant)
-    try:
-        db.flush()
-        set_tenant_context(db, tenant.id)
-        db.add(
-            models.TenantSettings(
-                tenant_id=tenant.id,
-                brand_name=tenant.name,
-                contact={"email": email},
-                payment_instructions="Pay in store when collecting.",
-                allow_backorders=True,
-                directory_opt_in=True,
-            )
-        )
-        owner = models.User(
-            tenant_id=tenant.id,
-            email=email,
-            password_hash=hash_password(payload.password),
-            role="owner",
-            display_name=payload.display_name,
-            is_active=True,
-        )
-        db.add(owner)
-        db.flush()
-        audit.record(
-            db,
-            tenant_id=tenant.id,
-            actor_id=owner.id,
-            action="staff.signup",
-            entity_type="tenant",
-            entity_id=tenant.id,
-            summary=f"Created shop {tenant.name}",
-            data={"slug": tenant.slug},
-        )
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This shop address is already taken.",
-        ) from exc
 
-    token = create_access_token(owner.id, tenant.id, owner.role)
-    return schemas.TokenOut(access_token=token, expires_in=settings.access_token_minutes * 60)
+@router.post("/auth/signup/verify", response_model=schemas.TokenOut, status_code=status.HTTP_201_CREATED)
+def verify_signup(payload: schemas.StaffSignupVerifyIn, request: Request, db: Session = Depends(get_db)):
+    return staff_auth.verify_signup(db, payload, request)
+
+
+@router.post(
+    "/auth/password/reset/request",
+    response_model=schemas.OtpRequestOut,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def request_password_reset(
+    payload: schemas.StaffPasswordResetRequestIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    return staff_auth.request_password_reset(db, payload, request)
+
+
+@router.post("/auth/password/reset/verify", response_model=schemas.TokenOut)
+def reset_password(
+    payload: schemas.StaffPasswordResetVerifyIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    return staff_auth.reset_password(db, payload, request)
 
 
 @router.get("/me", response_model=schemas.StaffMeOut)

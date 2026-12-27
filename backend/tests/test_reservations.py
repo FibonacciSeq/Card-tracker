@@ -68,6 +68,17 @@ def test_phone_is_required_for_holds(client, tenant, stock, reservation_payload)
     assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
 
 
+def test_phone_must_be_valid_for_holds(client, tenant, stock, reservation_payload):
+    for phone in ("123", "not-a-phone", "abc12345"):
+        payload = {
+            **reservation_payload,
+            "customer": {**reservation_payload["customer"], "phone": phone},
+        }
+        response = _create(client, tenant, payload)
+        assert response.status_code == 422, response.text
+        assert any(error["loc"][-1] == "phone" for error in response.json()["detail"])
+
+
 def test_rejects_more_than_available(client, tenant, stock, reservation_payload):
     reservation_payload["items"][0]["quantity"] = 4
     response = _create(client, tenant, reservation_payload)

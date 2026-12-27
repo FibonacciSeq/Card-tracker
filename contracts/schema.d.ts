@@ -891,7 +891,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/staff/auth/signup": {
+    "/v1/staff/auth/signup/request": {
         parameters: {
             query?: never;
             header?: never;
@@ -900,8 +900,59 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Signup */
-        post: operations["signup_v1_staff_auth_signup_post"];
+        /** Request Signup */
+        post: operations["request_signup_v1_staff_auth_signup_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/auth/signup/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Signup */
+        post: operations["verify_signup_v1_staff_auth_signup_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/auth/password/reset/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Password Reset */
+        post: operations["request_password_reset_v1_staff_auth_password_reset_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/auth/password/reset/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Password */
+        post: operations["reset_password_v1_staff_auth_password_reset_verify_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1619,7 +1670,10 @@ export interface components {
         };
         /** Body_import_stock_csv_v1_staff_stock_import_post */
         Body_import_stock_csv_v1_staff_stock_import_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Dry Run
@@ -2926,6 +2980,30 @@ export interface components {
              */
             created_at: string;
         };
+        /** StaffPasswordResetRequestIn */
+        StaffPasswordResetRequestIn: {
+            /** Tenant Slug */
+            tenant_slug: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /** StaffPasswordResetVerifyIn */
+        StaffPasswordResetVerifyIn: {
+            /** Tenant Slug */
+            tenant_slug: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
+        };
         /**
          * StaffReservationOut
          * @description Staff view: adds the contact details and note needed to act on a hold.
@@ -3086,11 +3164,8 @@ export interface components {
              */
             allow_customer_cancel_after_confirm: boolean;
         };
-        /**
-         * StaffSignupIn
-         * @description Legacy direct shop signup payload retained for existing admin clients.
-         */
-        StaffSignupIn: {
+        /** StaffSignupRequestIn */
+        StaffSignupRequestIn: {
             /** Tenant Name */
             tenant_name: string;
             /** Tenant Slug */
@@ -3102,6 +3177,22 @@ export interface components {
             email: string;
             /** Display Name */
             display_name?: string | null;
+        };
+        /** StaffSignupVerifyIn */
+        StaffSignupVerifyIn: {
+            /** Tenant Name */
+            tenant_name: string;
+            /** Tenant Slug */
+            tenant_slug: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Display Name */
+            display_name?: string | null;
+            /** Code */
+            code: string;
             /** Password */
             password: string;
         };
@@ -5394,7 +5485,7 @@ export interface operations {
             };
         };
     };
-    signup_v1_staff_auth_signup_post: {
+    request_signup_v1_staff_auth_signup_request_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5403,12 +5494,111 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StaffSignupIn"];
+                "application/json": components["schemas"]["StaffSignupRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_signup_v1_staff_auth_signup_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffSignupVerifyIn"];
             };
         };
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_password_reset_v1_staff_auth_password_reset_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPasswordResetRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_v1_staff_auth_password_reset_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPasswordResetVerifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
