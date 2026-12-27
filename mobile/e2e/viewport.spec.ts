@@ -49,8 +49,8 @@ test("web shell fills the visible viewport without clipping the bottom", async (
     expect(metrics.rootBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeLessThanOrEqual(metrics.innerHeight + 1);
-    expect(metrics.tabButtonBottom).toBeLessThanOrEqual(metrics.innerHeight - 16);
-    expect(metrics.tabButtonBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 20);
+    expect(metrics.tabButtonBottom).toBeLessThanOrEqual(metrics.innerHeight);
+    expect(metrics.tabButtonBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.bodyBackground).toBe("rgb(245, 240, 230)");
   }
 });
@@ -74,10 +74,10 @@ test("footer follows browser edge changes without a reload", async ({ page }) =>
     };
   });
   expect(geometry.tabBarBottom).toBe(700);
-  expect(geometry.tabButtonBottom).toBeLessThanOrEqual(684);
+  expect(geometry.tabButtonBottom).toBeLessThanOrEqual(700);
 });
 
-test("footer labels stay clear of the bottom edge under Windows scaling and iOS emulation", async ({
+test("compact footer keeps its labels just inside the bottom edge under Windows scaling and iOS emulation", async ({
   browser,
 }) => {
   for (const options of [
@@ -102,7 +102,8 @@ test("footer labels stay clear of the bottom edge under Windows scaling and iOS 
       );
       return label?.getBoundingClientRect().bottom ?? 0;
     });
-    expect(labelBottom).toBeLessThanOrEqual(options.viewport.height - 16);
+    expect(labelBottom).toBeLessThanOrEqual(options.viewport.height);
+    expect(labelBottom).toBeGreaterThanOrEqual(options.viewport.height - 6);
     await context.close();
   }
 });

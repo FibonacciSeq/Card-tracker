@@ -43,14 +43,12 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   };
 }
 
-/** Room one web tab needs: 1px top border, 5px padding above and below, the 28px
- *  icon and a 16px label line. The navigator's default of 49px leaves the label
- *  only 10px, which cuts off the bottom of its text in every browser.
+/** Compact web tab bar: 1px top border, 5px top padding, the 28px icon and a 16px
+ *  label line that ends at the browser's bottom edge. The navigator's own 5px
+ *  bottom padding sits behind the label, so the label must never shrink to
+ *  avoid it (see `tabBarLabelStyle`), or the bottom of its text is cut off.
  */
-const WEB_TAB_CONTENT_HEIGHT = 1 + 5 + 28 + 16 + 5;
-
-/** Empty space between the web tabs and the bottom edge of the browser. */
-const WEB_FOOTER_BOTTOM_CUSHION = 16;
+const WEB_TAB_BAR_HEIGHT = 1 + 5 + 28 + 16;
 
 export default function TabsLayout() {
   const { t } = useLocale();
@@ -78,12 +76,12 @@ export default function TabsLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.line,
           flexShrink: 0,
-          // Keep the tab bar background flush with the viewport while lifting
-          // its icons and labels above the browser's bottom edge.
+          // Only devices that report a bottom inset, such as an iPhone's home
+          // indicator, get extra room below the labels.
           ...(Platform.OS === "web"
             ? {
-                height: WEB_TAB_CONTENT_HEIGHT + insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
-                paddingBottom: insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
+                height: WEB_TAB_BAR_HEIGHT + insets.bottom,
+                paddingBottom: insets.bottom,
               }
             : {}),
         },
