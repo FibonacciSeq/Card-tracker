@@ -49,13 +49,11 @@ export function RestockAlertForm({ shopSlug, shopName, item }: Props) {
       row.language === item.language
     );
   });
-  const guestSaved = findForVariant(
-    shopSlug,
-    item.card.id,
-    item.finish,
-    item.condition,
-    item.language,
-  );
+  // The account list knows whether an alert was already sent; the copy on this
+  // device does not, so it only counts until that list is loaded.
+  const guestSaved = accountAlerts.data
+    ? undefined
+    : findForVariant(shopSlug, item.card.id, item.finish, item.condition, item.language);
   const saved: AlertListItem | null = accountSaved
     ? accountAlertToItem(accountSaved)
     : guestSaved

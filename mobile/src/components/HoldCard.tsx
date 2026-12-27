@@ -8,6 +8,8 @@ import { useTheme } from "../state/theme";
 import { radii, spacing, type, type Colors } from "../theme";
 import { StatusPill } from "./StatusPill";
 
+const WAITING = new Set(["REQUESTED", "CONFIRMED", "READY"]);
+
 export function HoldCard({
   reservation,
   onPress,
@@ -34,8 +36,12 @@ export function HoldCard({
       </View>
       <View style={styles.bottom}>
         <View style={styles.meta}>
-          <Ionicons name="time-outline" size={14} color={colors.inkMuted} />
-          <Text style={styles.metaText}>{formatRemaining(reservation.expires_at, undefined, t)}</Text>
+          {WAITING.has(reservation.status) ? (
+            <>
+              <Ionicons name="time-outline" size={14} color={colors.inkMuted} />
+              <Text style={styles.metaText}>{formatRemaining(reservation.expires_at, undefined, t)}</Text>
+            </>
+          ) : null}
         </View>
         <Text style={styles.total}>{formatMoney(reservation.total, locale)}</Text>
       </View>

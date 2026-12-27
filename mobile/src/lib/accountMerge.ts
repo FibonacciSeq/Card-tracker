@@ -108,6 +108,10 @@ export function guestAlertToItem(row: SavedRestockAlert): AlertListItem {
   };
 }
 
+export function waitingAlerts(list: { items: AccountRestockAlert[] }): { items: AccountRestockAlert[] } {
+  return { ...list, items: list.items.filter((row) => !row.notified_at) };
+}
+
 export function mergeRestockAlerts(
   accountRows: AccountRestockAlert[],
   guestRows: SavedRestockAlert[],

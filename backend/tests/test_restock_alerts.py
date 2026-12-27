@@ -122,6 +122,23 @@ def test_restock_notifies_waiting_customers_and_clears_the_count(client, auth, t
     assert row["restock_waiting"] == 0
 
 
+def test_asking_again_after_the_alert_was_sent_waits_for_the_next_restock(client, auth, tenant, card, stock, db):
+    _sold_out(db, stock)
+    customer = _customer(db)
+    _subscribe_signed_in(client, tenant, card, customer)
+    restock = {"json": {"delta": 2, "reason": "restock"}, "headers": auth}
+    client.post(f"/v1/staff/stock/{stock.id}/adjust", **restock)
+    first = len(_restock_notes(db))
+
+    db.expire_all()
+    _sold_out(db, stock)
+    _subscribe_signed_in(client, tenant, card, customer)
+    client.post(f"/v1/staff/stock/{stock.id}/adjust", **restock)
+
+    assert len(_restock_notes(db)) == first * 2
+    assert db.query(models.RestockAlert).count() == 1
+
+
 def test_guest_subscribers_get_no_restock_updates(client, auth, tenant, card, stock, db):
     _sold_out(db, stock)
     _subscribe(client, tenant, card)

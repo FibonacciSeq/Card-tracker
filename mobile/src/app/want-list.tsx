@@ -220,7 +220,7 @@ export default function WantListScreen() {
                 <View key={`${row.line}-${row.raw}`} style={styles.row}>
                   <View style={styles.rowTop}>
                     <Text style={styles.rowName} numberOfLines={2}>
-                      {row.quantity}x {row.raw || t("Unknown line")}
+                      {row.quantity}x {row.raw.replace(/^\s*\d+\s*x?\s+/i, "") || t("Unknown line")}
                     </Text>
                     <Text style={[styles.badge, { color: statusColor(row.status, colors) }]}>
                       {statusLabel(row.status)}

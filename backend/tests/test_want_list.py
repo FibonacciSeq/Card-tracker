@@ -314,6 +314,19 @@ def test_find_suggestions_token_fallback(db: Session):
     assert any(c.id == card.id for c in results[0].candidates)
 
 
+def test_suggestions_share_most_words_and_the_closest_comes_first(db: Session):
+    _add_card(db, name="Ach! Hans, Run!", provider_id="s1", collector_number="1")
+    _add_card(db, name="Alpha Gamma", provider_id="s2", collector_number="2")
+    _add_card(db, name="Beta Alpha Delta", provider_id="s3", collector_number="3")
+
+    def names(text: str) -> list[str]:
+        return [c.name for c in want_list._find_suggestions(db, want_list.WantListRow(line=1, raw=text, name=text))]
+
+    assert names("Alpha Beta") == ["Beta Alpha Delta", "Alpha Gamma"]
+    assert names("Not A Real Card") == []
+    assert names("a u") == []
+
+
 def test_parse_want_list_detects_csv_semicolon():
     csv = "name;quantity\nBolt;2\n"
     # DictReader with default comma will treat whole line as one field; our detect sees semicolon+name

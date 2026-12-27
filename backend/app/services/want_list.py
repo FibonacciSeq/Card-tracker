@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
+import operator
 import re
 import uuid
 from dataclasses import dataclass, field
+from functools import reduce
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -308,12 +310,17 @@ def _find_suggestions(db: Session, row: WantListRow) -> list[models.Card]:
     cards = list(db.scalars(stmt).all())
     if cards:
         return cards
-    # fallback: token search
-    terms = row.name.lower().split()[:4]
+    # Otherwise suggest names that share at least half of the longer words. Short
+    # words such as "a" are part of nearly every name.
+    terms = [term for term in dict.fromkeys(row.name.lower().split()) if len(term) > 2][:4]
+    if not terms:
+        return []
+    found = (case((func.lower(models.Card.name).like(f"%{term}%"), 1), else_=0) for term in terms)
+    hits = reduce(operator.add, found)
     stmt = (
         select(models.Card)
-        .where(or_(*[func.lower(models.Card.name).like(f"%{t}%") for t in terms]))
-        .order_by(*_card_order())
+        .where(hits >= (len(terms) + 1) // 2)
+        .order_by(hits.desc(), *_card_order())
         .limit(MAX_CANDIDATES)
     )
     return list(db.scalars(stmt).all())

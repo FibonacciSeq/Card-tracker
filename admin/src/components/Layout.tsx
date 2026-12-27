@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useStaffUnreadCount } from "../api/queries";
 import { useAuth } from "../auth/context";
 import { useLocale } from "../state/localeContext";
@@ -20,6 +21,16 @@ export function Layout() {
   const { data: unreadCount = 0 } = useStaffUnreadCount();
   const shopName = session?.me.display_name ?? session?.me.email ?? "";
   const isOwner = session?.me.role === "owner";
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLUListElement>(null);
+
+  // On a phone the menu is one scrolling row; bring the current page into view.
+  useEffect(() => {
+    navRef.current
+      ?.querySelector("[aria-current='page']")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname, isOwner]);
+
   const navItems = NAV.filter((item) => !item.ownerOnly || isOwner);
 
   return (
@@ -39,7 +50,7 @@ export function Layout() {
         </div>
 
         <nav aria-label={t("Main")}>
-          <ul className="nav">
+          <ul className="nav" ref={navRef}>
             {navItems.map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} className="nav__link">

@@ -332,3 +332,12 @@ def test_long_lists_can_be_read_page_by_page(client, auth, db, tenant):
     assert [row["card"]["name"] for page in pages for row in page] == [f"Card {index:02}" for index in range(5)]
     for path in ("reservations", "card-requests", "audit"):
         assert client.get(f"/v1/staff/{path}?offset=50", headers=auth).json() == []
+
+
+def test_card_search_puts_the_exact_name_first(client, auth, db):
+    for name in ("Adoption 100%", "Optical Illusion", "Opt", "Concoption"):
+        _catalog(db, 1, name=name)
+    wanted = ["Opt", "Optical Illusion", "Adoption 100%", "Concoption"]
+    for url, headers in (("/v1/staff/cards", auth), ("/v1/cards", {})):
+        response = client.get(url, params={"query": " opt "}, headers=headers)
+        assert [card["name"] for card in response.json()] == wanted, url

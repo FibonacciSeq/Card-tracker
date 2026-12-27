@@ -658,6 +658,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 420,
+    maxHeight: "100%",
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
     padding: spacing.xl,
@@ -682,7 +683,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     lineHeight: 22,
     marginBottom: spacing.sm,
   },
-  reasonList: { maxHeight: 260 },
+  // As tall as its reasons; scrolls only when the screen is too short.
+  reasonList: { flexGrow: 0, flexShrink: 1 },
   reasonSelected: { borderColor: colors.primary, borderWidth: 2 },
   noteInput: {
     minHeight: 48,

@@ -306,6 +306,9 @@ test("quotes a special order and converts it into a reservation", async ({ page,
   await expect(row).toBeVisible();
   await expect(row).toContainText("E2E Requester");
 
+  // On a tablet the table is wider than the screen; its buttons stay in view.
+  await page.setViewportSize({ width: 1097, height: 900 });
+  await expect(page.getByTestId(`quote-btn-${special.public_ref}`)).toBeInViewport({ ratio: 1 });
   await page.getByTestId(`quote-btn-${special.public_ref}`).click();
   await page.getByTestId("quote-price").fill("1250.00");
   await page.getByTestId("quote-submit").click();
@@ -478,4 +481,20 @@ test("a long stock list loads page by page", async ({ page, request }) => {
   await page.getByTestId("load-more").click();
   await expect(page.getByTestId("load-more")).toHaveCount(0);
   expect(await page.getByTestId("stock-table").getByRole("button", { name: "Manage" }).count()).toBeGreaterThan(104);
+});
+
+test("every page fits a phone screen and shows where you are", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const name of ["Dashboard", "Stock", "Reservations", "Special orders", "Team", "Activity", "Settings"]) {
+    const link = nav(page, name);
+    await link.click();
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await page.waitForLoadState("networkidle");
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width, name).toBe(360);
+    const menu = await page.locator(".sidebar").boundingBox();
+    expect(menu!.height, name).toBeLessThan(110);
+  }
 });

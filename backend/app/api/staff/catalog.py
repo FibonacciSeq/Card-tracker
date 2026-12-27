@@ -13,7 +13,7 @@ from app.constants import (
 )
 from app.db import get_db
 from app.deps import get_current_staff
-from app.services.search import card_search_predicate
+from app.services.search import card_name_rank, card_search_predicate
 
 router = APIRouter()
 
@@ -25,7 +25,17 @@ def search_cards(
     user: models.User = Depends(get_current_staff),
     db: Session = Depends(get_db),
 ):
-    stmt = select(models.Card).order_by(func.lower(models.Card.name)).limit(limit)
+    stmt = (
+        select(models.Card)
+        .order_by(
+            card_name_rank(query, models.Card.name),
+            func.lower(models.Card.name),
+            func.lower(models.Card.set_name),
+            models.Card.collector_number,
+            models.Card.id,
+        )
+        .limit(limit)
+    )
     predicate = card_search_predicate(
         query,
         (models.Card.name, models.Card.set_name, models.Card.collector_number),

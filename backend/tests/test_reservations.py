@@ -49,6 +49,12 @@ def test_create_reservation_holds_stock(client, tenant, stock, reservation_paylo
     assert stock_response["items"][0]["available"] == 1
 
 
+def test_hold_times_carry_their_time_zone(client, tenant, stock, reservation_payload):
+    data = _create(client, tenant, reservation_payload).json()
+    for field in ("created_at", "expires_at"):
+        assert datetime.fromisoformat(data[field]).utcoffset() == timedelta(0)
+
+
 def test_phone_is_required_for_holds(client, tenant, stock, reservation_payload):
     for phone in ("", "   "):
         payload = {
