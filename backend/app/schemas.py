@@ -35,6 +35,7 @@ from app.constants import (
     StaffRole,
 )
 from app.services.email_validation import EmailValidationError, validate_email_address
+from app.timeutils import as_utc
 
 
 def _deliverable_email(value: str) -> str:
@@ -68,6 +69,9 @@ def _optional_required_phone(value: str | None) -> str | None:
 # OTP-verification payloads deliberately keep plain EmailStr: an existing
 # account must still be able to sign in if its DNS records are temporarily
 # unavailable, and OTP verification already proves control of the mailbox.
+# SQLite returns times without a zone, which browsers would read as local time.
+UtcDatetime = Annotated[datetime, AfterValidator(as_utc)]
+
 DeliverableEmail = Annotated[EmailStr, AfterValidator(_deliverable_email)]
 
 # Both order forms (holds and special orders) share CustomerIn, so a non-empty
@@ -158,7 +162,7 @@ class StockItemOut(BaseModel):
     price: Money
     available: int
     is_online: bool
-    updated_at: datetime
+    updated_at: UtcDatetime
 
 
 class StockListOut(BaseModel):
@@ -228,8 +232,8 @@ class ReservationOut(BaseModel):
     id: uuid.UUID
     public_ref: str
     status: str
-    expires_at: datetime
-    created_at: datetime
+    expires_at: UtcDatetime
+    created_at: UtcDatetime
     total: Money
     shop: dict
     customer_name: str
@@ -239,8 +243,8 @@ class ReservationOut(BaseModel):
     cancel_source: CancelSource | None = None
     cancel_reason_code: CancellationReason | None = None
     cancel_note: str | None = None
-    confirmed_at: datetime | None = None
-    ready_at: datetime | None = None
+    confirmed_at: UtcDatetime | None = None
+    ready_at: UtcDatetime | None = None
 
 
 class CustomerReliabilityOut(BaseModel):
@@ -269,8 +273,8 @@ class ReservationSummaryOut(BaseModel):
     public_ref: str
     customer_name: str
     status: str
-    expires_at: datetime
-    created_at: datetime
+    expires_at: UtcDatetime
+    created_at: UtcDatetime
     total: Money
     line_count: int
 
@@ -443,8 +447,8 @@ class CustomerOut(BaseModel):
     email_notifications_enabled: bool = True
     quiet_hours_enabled: bool = False
     notifications_opt_out: bool = False
-    email_verified_at: datetime | None = None
-    created_at: datetime
+    email_verified_at: UtcDatetime | None = None
+    created_at: UtcDatetime
 
 
 class CustomerProfileUpdateIn(BaseModel):
@@ -483,11 +487,11 @@ class PushTokenOut(BaseModel):
 
     id: uuid.UUID
     platform: str
-    created_at: datetime
-    last_seen_at: datetime
-    revoked_at: datetime | None = None
+    created_at: UtcDatetime
+    last_seen_at: UtcDatetime
+    revoked_at: UtcDatetime | None = None
     failure_count: int = 0
-    last_failure_at: datetime | None = None
+    last_failure_at: UtcDatetime | None = None
     last_error: str | None = None
 
 
@@ -508,7 +512,7 @@ class FavoriteShopOut(BaseModel):
 
     slug: str
     name: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class FavoriteShopListOut(BaseModel):
@@ -527,7 +531,7 @@ class WishlistItemOut(BaseModel):
     collector_number: str
     rarity: str
     image_small: str | None = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class WishlistListOut(BaseModel):
@@ -542,9 +546,9 @@ class MeNotificationOut(BaseModel):
     title: str
     shop: dict
     attempts: int
-    created_at: datetime
-    sent_at: datetime | None = None
-    next_attempt_at: datetime | None = None
+    created_at: UtcDatetime
+    sent_at: UtcDatetime | None = None
+    next_attempt_at: UtcDatetime | None = None
     error: str | None = None
 
 
@@ -559,8 +563,8 @@ class StaffNotificationOut(BaseModel):
     title: str
     body: str
     link: str
-    read_at: datetime | None = None
-    created_at: datetime
+    read_at: UtcDatetime | None = None
+    created_at: UtcDatetime
 
 
 class StaffNotificationListOut(BaseModel):
@@ -593,8 +597,8 @@ class MeRestockAlertOut(BaseModel):
     language: str
     email: EmailStr
     shop: dict
-    created_at: datetime
-    notified_at: datetime | None = None
+    created_at: UtcDatetime
+    notified_at: UtcDatetime | None = None
 
 
 class MeRestockAlertListOut(BaseModel):
@@ -614,8 +618,8 @@ class StaffStockOut(BaseModel):
     restock_waiting: int = 0
     price: Money
     is_online: bool
-    archived_at: datetime | None = None
-    updated_at: datetime
+    archived_at: UtcDatetime | None = None
+    updated_at: UtcDatetime
 
 
 class StaffStockListOut(BaseModel):
@@ -710,7 +714,7 @@ class RestockAlertOut(BaseModel):
     already_subscribed: bool = False
     # Returned once at subscribe time; used by the app to manage the alert.
     manage_token: str | None = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class CardRequestCreateIn(BaseModel):
@@ -741,13 +745,13 @@ class CardRequestOut(BaseModel):
     quantity: int
     target_price: Money | None = None
     quote_price: Money | None = None
-    quote_expires_at: datetime | None = None
+    quote_expires_at: UtcDatetime | None = None
     vendor_note: str
     customer_name: str
     reservation_id: uuid.UUID | None = None
     reservation_ref: str | None = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
     access_token: str | None = None
     image_small: str | None = None
     image_normal: str | None = None
@@ -769,7 +773,7 @@ class StaffCardRequestOut(CardRequestOut):
 
 class QuoteIn(BaseModel):
     quote_price_minor: int = Field(ge=0)
-    quote_expires_at: datetime | None = None
+    quote_expires_at: UtcDatetime | None = None
     vendor_note: str = Field(default="", max_length=2000)
 
 
@@ -787,7 +791,7 @@ class StaffUserOut(BaseModel):
     display_name: str | None = None
     role: str
     is_active: bool
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class StaffUserCreateIn(BaseModel):
@@ -813,7 +817,7 @@ class AuditEventOut(BaseModel):
     actor_id: uuid.UUID | None = None
     actor_email: EmailStr | None = None
     data: dict
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class AuditLogCleanupOut(BaseModel):

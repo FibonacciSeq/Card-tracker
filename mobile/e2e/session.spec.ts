@@ -250,3 +250,40 @@ test("dark mode covers the pages, not only the top bar", async ({ page }) => {
   await page.goto("/want-list");
   await expect.poll(brightest).toBeLessThan(110);
 });
+
+const hold = {
+  id: "00000000-0000-0000-0000-0000000000aa",
+  public_ref: "R-TEST01",
+  shop: { slug: "bolt-shop", name: "Bolt Shop", logo_url: null },
+  status: "REQUESTED",
+  expires_at: "2099-01-02T00:00:00Z",
+  created_at: "2099-01-01T00:00:00Z",
+  customer_name: "Ana",
+  can_cancel: true,
+  lines: [],
+  total: { amount_minor: 2000, currency: "RSD" },
+};
+
+for (const size of [
+  { width: 686, height: 934, fits: true },
+  { width: 412, height: 915, fits: true },
+  { width: 360, height: 560, fits: false },
+]) {
+  test(`the cancel window suits a ${size.width}x${size.height} screen`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const api = new FakeApi();
+    await api.install(page);
+    await page.route(`**/v1/me/reservations/${hold.id}`, (route) => route.fulfill({ json: hold }));
+    await signedIn(page, api);
+    await page.goto(`/reservation/${hold.id}`);
+    await page.getByText("Cancel this hold", { exact: true }).click();
+
+    const last = page.getByText("Other reason", { exact: true });
+    if (size.fits) await expect(last).toBeInViewport({ ratio: 1 });
+    await last.click();
+    await expect(page.getByLabel("Cancellation note")).toBeInViewport({ ratio: 1 });
+    for (const text of ["Cancel this hold?", "Keep my hold", "Cancel hold"]) {
+      await expect(page.getByText(text, { exact: true }).last()).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
