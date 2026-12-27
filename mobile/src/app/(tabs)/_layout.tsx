@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router/js-tabs";
 import type { ComponentProps } from "react";
-import { useColorScheme, type ColorValue } from "react-native";
+import { Platform, useColorScheme, type ColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
@@ -42,8 +43,12 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   };
 }
 
+/** Extra bottom room in the web footer so browser chrome never clips the tab labels. */
+const WEB_FOOTER_BOTTOM_CUSHION = 5;
+
 export default function TabsLayout() {
   const { t } = useLocale();
+  const insets = useSafeAreaInsets();
   const systemScheme = useColorScheme();
   const { preferences } = usePreferences();
   const effectiveScheme =
@@ -67,6 +72,14 @@ export default function TabsLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.line,
           flexShrink: 0,
+          // Keep the tab bar background flush with the viewport while lifting
+          // its icons and labels 5px above the browser's bottom edge.
+          ...(Platform.OS === "web"
+            ? {
+                height: 49 + insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
+                paddingBottom: insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
+              }
+            : {}),
         },
         tabBarLabelStyle: { fontSize: type.tiny, fontWeight: "700" },
         tabBarLabelPosition: "below-icon",

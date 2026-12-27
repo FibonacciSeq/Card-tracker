@@ -22,13 +22,15 @@ test("web shell fills the visible viewport without clipping the bottom", async (
 
     const metrics = await page.evaluate(() => {
       const root = document.getElementById("root");
-      const tabBar = document.querySelector('[data-testid="tab-home"]')?.parentElement?.parentElement?.parentElement;
+      const tabHome = document.querySelector('[data-testid="tab-home"]');
+      const tabBar = tabHome?.parentElement?.parentElement?.parentElement;
       return {
         innerHeight: window.innerHeight,
         bodyHeight: document.body.getBoundingClientRect().height,
         rootHeight: root?.getBoundingClientRect().height ?? 0,
         rootBottom: root?.getBoundingClientRect().bottom ?? 0,
         tabBarBottom: tabBar?.getBoundingClientRect().bottom ?? 0,
+        tabButtonBottom: tabHome?.getBoundingClientRect().bottom ?? 0,
         bodyBackground: getComputedStyle(document.body).backgroundColor,
         reset: document.getElementById("expo-reset")?.textContent ?? "",
         appHeight: document.documentElement.style.getPropertyValue("--app-height"),
@@ -47,6 +49,8 @@ test("web shell fills the visible viewport without clipping the bottom", async (
     expect(metrics.rootBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeLessThanOrEqual(metrics.innerHeight + 1);
+    expect(metrics.tabButtonBottom).toBeLessThanOrEqual(metrics.innerHeight - 5);
+    expect(metrics.tabButtonBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 8);
     expect(metrics.bodyBackground).toBe("rgb(245, 240, 230)");
   }
 });
@@ -61,9 +65,14 @@ test("footer follows browser edge changes without a reload", async ({ page }) =>
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--app-height")))
     .toBe("700px");
 
-  const tabBarBottom = await page.evaluate(() => {
-    const tabBar = document.querySelector('[data-testid="tab-home"]')?.parentElement?.parentElement?.parentElement;
-    return tabBar?.getBoundingClientRect().bottom ?? 0;
+  const geometry = await page.evaluate(() => {
+    const tabHome = document.querySelector('[data-testid="tab-home"]');
+    const tabBar = tabHome?.parentElement?.parentElement?.parentElement;
+    return {
+      tabBarBottom: tabBar?.getBoundingClientRect().bottom ?? 0,
+      tabButtonBottom: tabHome?.getBoundingClientRect().bottom ?? 0,
+    };
   });
-  expect(tabBarBottom).toBe(700);
+  expect(geometry.tabBarBottom).toBe(700);
+  expect(geometry.tabButtonBottom).toBeLessThanOrEqual(695);
 });
