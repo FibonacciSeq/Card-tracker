@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
+    />
+    <title>%WEB_TITLE%</title>
+    <!-- react-native-web root element: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* Keep the app shell matched to the visible viewport. Browser zoom,
+         scrollbar settings, and mobile browser chrome can make 100% a couple
+         of pixels shorter than the viewport, which clips the bottom edge. */
+      html,
+      body {
+        height: 100%;
+        height: 100dvh;
+        margin: 0;
+        background-color: #f5f0e6;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background-color: #121614;
+        }
+      }
+      /* Screens manage their own scrolling with <ScrollView>. */
+      body {
+        overflow: hidden;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        height: 100dvh;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>
