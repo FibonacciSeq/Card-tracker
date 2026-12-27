@@ -3529,6 +3529,12 @@ export interface components {
              */
             card_id: string;
             /**
+             * Any Version
+             * @description Count every printing with the same name as this card.
+             * @default false
+             */
+            any_version: boolean;
+            /**
              * Quantity
              * @default 1
              */
@@ -3556,6 +3562,8 @@ export interface components {
         /** WantListCardAvailabilityOut */
         WantListCardAvailabilityOut: {
             card: components["schemas"]["CardOut"];
+            /** Any Version */
+            any_version: boolean;
             /** Requested Quantity */
             requested_quantity: number;
             /** Total Available */
@@ -3602,6 +3610,7 @@ export interface components {
         /** WantListShopStockOut */
         WantListShopStockOut: {
             shop: components["schemas"]["ShopOut"];
+            card: components["schemas"]["CardOut"];
             /**
              * Stock Id
              * Format: uuid

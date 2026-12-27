@@ -185,6 +185,7 @@ export function getWantListAvailability(
   payload: {
     items: {
       card_id: string;
+      any_version?: boolean;
       quantity: number;
       finish?: string | null;
       condition?: string | null;

@@ -579,3 +579,39 @@ def test_parse_want_list_blank_then_csv_autodetect():
 def test_parse_want_list_all_blank_autodetects_txt():
     rows = want_list.parse_want_list("\n \n")
     assert rows == []
+
+
+def test_availability_of_any_version_lists_every_printing_in_shops(client: TestClient, db: Session, tenant):
+    first = _add_card(db, name="Lightning Bolt", provider_id="v1", set_code="LEA", collector_number="1")
+    second = _add_card(db, name="Lightning Bolt", provider_id="v2", set_code="M10", collector_number="2")
+    other = _add_card(db, name="Lightning Bolts", provider_id="v3", set_code="M10", collector_number="3")
+    _add_stock(db, tenant=tenant, card=second, quantity=2, price_minor=300)
+    _add_stock(db, tenant=tenant, card=second, quantity=1, price_minor=900, finish="foil")
+    _add_stock(db, tenant=tenant, card=first, quantity=1, reserved=1, price_minor=100)
+    _add_stock(db, tenant=tenant, card=other, quantity=9, price_minor=50)
+
+    def check(*items: dict) -> list[dict]:
+        res = client.post("/v1/want-list/availability", json={"items": list(items)})
+        assert res.status_code == 200
+        return res.json()["items"]
+
+    # The chosen printing alone is held by someone else.
+    (exact,) = check({"card_id": str(first.id)})
+    assert (exact["any_version"], exact["total_available"], exact["shops"]) == (False, 0, [])
+
+    # Two lines for the same card become one request.
+    (found,) = check(
+        {"card_id": str(first.id), "any_version": True},
+        {"card_id": str(second.id), "any_version": True, "quantity": 2},
+    )
+    assert found["any_version"] is True
+    assert (found["requested_quantity"], found["total_available"], found["shop_count"]) == (3, 3, 1)
+    assert found["min_price"]["amount_minor"] == 300
+    assert [(s["card"]["id"], s["finish"]) for s in found["shops"]] == [
+        (str(second.id), "nonfoil"),
+        (str(second.id), "foil"),
+    ]
+
+    # One printing and any version of it can be asked for side by side.
+    both = check({"card_id": str(second.id)}, {"card_id": str(second.id), "any_version": True, "finish": "foil"})
+    assert [(row["any_version"], row["total_available"]) for row in both] == [(False, 3), (True, 1)]

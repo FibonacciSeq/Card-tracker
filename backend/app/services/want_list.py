@@ -10,8 +10,8 @@ import uuid
 from dataclasses import dataclass, field
 from functools import reduce
 
-from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.orm import Session, contains_eager
 
 from app import models
 from app.constants import TENANT_ACTIVE_STATUSES
@@ -19,6 +19,8 @@ from app.db import set_tenant_context
 
 MAX_WANT_LIST_ROWS = 200
 MAX_CANDIDATES = 5
+# Basic lands can be stocked in hundreds of printings; totals still count them all.
+MAX_LISTED_STOCK = 100
 
 _HEADER_ALIASES = {
     "qty": "quantity",
@@ -371,6 +373,11 @@ def match_rows(db: Session, rows: list[WantListRow]) -> list[MatchResult]:
     return results
 
 
+def _version_key(card: models.Card) -> str:
+    """Identify a card across all of its printings."""
+    return f"{card.game_code}:{card.name.lower()}"
+
+
 def availability_for_cards(
     db: Session,
     *,
@@ -379,34 +386,47 @@ def availability_for_cards(
 ) -> list[dict]:
     """Return per-card stock availability across active public shops.
 
-    Each item: {card_id, quantity, finish, condition, language}
+    Each item: {card_id, any_version, quantity, finish, condition, language}.
+    With `any_version`, every printing with the same name as the card counts.
     """
     if not items:
         return []
 
-    # dedupe by card_id while keeping requested quantity/filters (last wins for filters, sum qty)
+    requested_ids = {uuid.UUID(str(item["card_id"])) for item in items}
+    cards_by_id = {
+        str(card.id): card for card in db.scalars(select(models.Card).where(models.Card.id.in_(requested_ids)))
+    }
+
+    # Dedupe by printing, or by name when any version will do, while keeping the
+    # requested quantity/filters (last wins for filters, sum qty).
     merged: dict[str, dict] = {}
     for item in items:
-        card_id = str(item["card_id"])
-        if card_id not in merged:
-            merged[card_id] = {
-                "card_id": card_id,
+        card = cards_by_id.get(str(item["card_id"]))
+        if card is None:
+            continue
+        any_version = bool(item.get("any_version"))
+        key = _version_key(card) if any_version else str(card.id)
+        if key not in merged:
+            merged[key] = {
+                "card": card,
+                "any_version": any_version,
                 "quantity": int(item.get("quantity") or 1),
                 "finish": (item.get("finish") or None),
                 "condition": (item.get("condition") or None),
                 "language": (item.get("language") or None),
             }
         else:
-            merged[card_id]["quantity"] += int(item.get("quantity") or 1)
+            merged[key]["quantity"] += int(item.get("quantity") or 1)
             # keep explicit filters if provided
-            for key in ("finish", "condition", "language"):
-                if item.get(key):
-                    merged[card_id][key] = item[key]
+            for name in ("finish", "condition", "language"):
+                if item.get(name):
+                    merged[key][name] = item[name]
 
-    card_ids = [uuid.UUID(cid) for cid in merged]
+    if not merged:
+        return []
 
-    cards = list(db.scalars(select(models.Card).where(models.Card.id.in_(card_ids))).all())
-    cards_by_id = {str(card.id): card for card in cards}
+    wanted_ids = [req["card"].id for req in merged.values() if not req["any_version"]]
+    wanted_names = [req["card"].name.lower() for req in merged.values() if req["any_version"]]
 
     shops = (
         select(models.Tenant)
@@ -426,37 +446,43 @@ def availability_for_cards(
         rows.extend(
             (stock, tenant)
             for stock in db.scalars(
-                select(models.Stock).where(
+                select(models.Stock)
+                .join(models.Stock.card)
+                .options(contains_eager(models.Stock.card))
+                .where(
                     models.Stock.tenant_id == tenant.id,
-                    models.Stock.card_id.in_(card_ids),
+                    or_(
+                        models.Stock.card_id.in_(wanted_ids),
+                        func.lower(models.Card.name).in_(wanted_names),
+                    ),
                     models.Stock.archived_at.is_(None),
                     models.Stock.is_online.is_(True),
-                    models.Stock.quantity > 0,
+                    models.Stock.quantity > models.Stock.reserved,
                 )
             )
         )
     rows.sort(key=lambda row: (row[0].price_minor, str(row[0].id)))
 
-    grouped: dict[str, list[dict]] = {cid: [] for cid in merged}
+    grouped: dict[str, list[dict]] = {key: [] for key in merged}
     for stock, tenant in rows:
-        cid = str(stock.card_id)
-        req = merged[cid]
-        if req.get("finish") and stock.finish != req["finish"]:
-            continue
-        if req.get("condition") and stock.condition != req["condition"]:
-            continue
-        if req.get("language") and stock.language != req["language"]:
-            continue
-        grouped[cid].append({"stock": stock, "card": cards_by_id[cid], "tenant": tenant})
+        # A list can ask for one printing and, on another line, for any version.
+        for key in (str(stock.card_id), _version_key(stock.card)):
+            req = merged.get(key)
+            if req is None:
+                continue
+            if req["finish"] and stock.finish != req["finish"]:
+                continue
+            if req["condition"] and stock.condition != req["condition"]:
+                continue
+            if req["language"] and stock.language != req["language"]:
+                continue
+            grouped[key].append({"stock": stock, "card": stock.card, "tenant": tenant})
 
     result: list[dict] = []
     # preserve requested order
-    for cid, req in merged.items():
-        selected_card = cards_by_id.get(cid)
-        if selected_card is None:
-            continue
-        matches = grouped.get(cid, [])
-        total_available = sum(max(0, stock.quantity - stock.reserved) for stock in (m["stock"] for m in matches))
+    for key, req in merged.items():
+        matches = grouped[key]
+        total_available = sum(m["stock"].quantity - m["stock"].reserved for m in matches)
         shop_ids = {str(m["tenant"].id) for m in matches}
         min_price = min((m["stock"].price_minor for m in matches), default=None)
         min_currency = None
@@ -464,13 +490,14 @@ def availability_for_cards(
             min_currency = next(m["stock"].currency for m in matches if m["stock"].price_minor == min_price)
         result.append(
             {
-                "card": selected_card,
+                "card": req["card"],
+                "any_version": req["any_version"],
                 "requested_quantity": req["quantity"],
                 "total_available": total_available,
                 "shop_count": len(shop_ids),
                 "min_price_minor": min_price,
                 "min_price_currency": min_currency,
-                "matches": matches,
+                "matches": matches[:MAX_LISTED_STOCK],
             }
         )
     return result
