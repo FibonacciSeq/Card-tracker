@@ -550,7 +550,8 @@ account is a soft close that keeps shop history. See
   `CARDTRACKER_TEST_POSTGRES_URL` are set; SQLite cannot prove RLS or locking.
 - Rate limits are counted in the `rate_limits` table on PostgreSQL and shared by
   every API instance. SQLite, or a database error, falls back to counting in memory.
-- `requirements.txt` and `requirements-dev.txt` pin the exact dependency versions. After editing
+- `requirements.txt` and `requirements-dev.txt` pin the exact dependency versions,
+  and `pyproject.toml` repeats them as constraints for Vercel. After editing
   `pyproject.toml`, run `./scripts/lock_dependencies.sh` (add `--upgrade` for newer
   versions); CI fails when they disagree.
 - The root `make check` covers the legacy desktop app only; use the backend
