@@ -27,4 +27,10 @@ describe("admin locale (English only)", () => {
       delete translationMap.en.greeting;
     }
   });
+
+  it("picks the word that fits the count", () => {
+    const cards = (count: number | string) => getText("en", "{count} {count|card|cards}", { count });
+    expect([0, 1, 2, "100+"].map(cards)).toEqual(["0 cards", "1 card", "2 cards", "100+ cards"]);
+    expect(getText("en", "{a} {a|row|rows}, {b} {b|problem|problems}", { a: 5, b: 1 })).toBe("5 rows, 1 problem");
+  });
 });

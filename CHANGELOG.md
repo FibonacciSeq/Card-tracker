@@ -538,6 +538,43 @@ public HTTPS domain are configured but not yet validated in production.
 - Mobile already renders the API's 422 detail in the sign-in, create-account,
   reset, and email-change forms, so no client-side change was required.
 
+### Project review fixes — 2026-12-27
+
+- Customers stay signed in through outages and across several tabs. The
+  wishlist and favorites follow the account, and dark mode covers every screen.
+- Shop admin: add a single card from the catalog, load long lists page by page,
+  refuse a recount when the count changed in the meantime, and clear saved
+  default filters.
+- Rate limits are shared by every API instance through PostgreSQL, sales history
+  survives deleting stock, a CSV import sends one notification, and quiet hours
+  delay messages instead of dropping them.
+- Migrations `0026` to `0028` tie staff sign-up and password-reset codes to one
+  shop, keep stock movements after their stock row is deleted, and add the
+  `rate_limits` table.
+- Backend dependency versions are pinned, and the mobile Playwright tests run in
+  CI.
+
+### Tablet and phone-size fixes — 2026-12-28
+
+- Customer app: the cancel window fits small screens, shop data saved on the
+  device is refreshed after a reload, restock alerts can be renewed after they
+  were sent, and only active holds show the time left.
+- Shop admin: every page fits a 360px wide phone, table buttons stay in view,
+  and buttons and checkboxes are larger on touch screens.
+- API times always carry a UTC zone, exact card names come first in catalog
+  search, and list suggestions must share at least half of the longer words.
+
+### Any version in list search — 2026-12-28
+
+- "Search by list" offers **Any version** for each card and shows every print
+  that shops have in stock, with set, finish, condition, language, and price.
+  It is chosen automatically when a line names no set or collector number.
+- `POST /v1/want-list/availability` accepts `any_version` per item and returns
+  the print of each stock row; `POST /v1/cards/want-list/match` returns
+  `any_version` per row. Copies that are fully held are left out.
+- Both apps choose singular or plural words by count, so a single result
+  reads "1 card" instead of "1 cards".
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

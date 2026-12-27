@@ -280,7 +280,7 @@ export default function CartScreen() {
         <View style={styles.policy}>
           <Ionicons name="time-outline" size={18} color={colors.primary} />
           <Text style={styles.policyText}>
-            {t("The shop holds your cards for {count} hours. You can cancel from this app until the shop confirms the order; after that, contact the shop. Payment is arranged directly with the shop.", {
+            {t("The shop holds your cards for {count} {count|hour|hours}. You can cancel from this app until the shop confirms the order; after that, contact the shop. Payment is arranged directly with the shop.", {
               count: shop?.hold_hours ?? 24,
             })}
           </Text>

@@ -149,8 +149,13 @@ export function normalizeLocale(_value: string | null | undefined): AppLocale {
   return DEFAULT_LOCALE;
 }
 
+/** Fills in `{name}`, and picks a word by count: `{count} {count|card|cards}`. */
 export function getText(locale: AppLocale, key: TranslationKey, params?: TranslationParams): string {
   const template = translationMap.en[key] ?? key;
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
+  return template
+    .replace(/\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g, (_, name: string, one: string, many: string) =>
+      Number(params[name]) === 1 ? one : many,
+    )
+    .replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`));
 }
