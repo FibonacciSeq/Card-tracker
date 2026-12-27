@@ -579,4 +579,10 @@ def test_otp_renderers_choose_copy_by_purpose():
         "Confirm your new Card Tracker email"
     )
     assert notifications.render_otp_for_purpose("login", "123456", 60)[0] == ("Your Card Tracker sign-in code")
+    assert notifications.render_otp_for_purpose("staff_signup", "123456", 60)[0] == (
+        "Verify your Card Tracker shop email"
+    )
+    assert notifications.render_otp_for_purpose("staff_password_reset", "123456", 60)[0] == (
+        "Reset your Card Tracker shop password"
+    )
     assert notifications.render_otp_for_purpose("unknown", "123456", 60)[0] == ("Your Card Tracker sign-in code")

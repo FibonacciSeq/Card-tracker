@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app import models
 from app.config import settings
 
@@ -252,3 +255,106 @@ def test_staff_password_reset_rejects_unknown_user_and_wrong_shop(client, tenant
         },
     )
     assert wrong_shop.status_code == 401
+
+
+def test_password_reset_rejects_malformed_slug_shapes(client, tenant):
+    for slug in ("Bad Slug!", 12):
+        response = client.post(
+            "/v1/staff/auth/password/reset/request",
+            json={"tenant_slug": slug, "email": "owner@example.com"},
+        )
+        assert response.status_code == 422
+
+
+def test_signup_rejects_slug_taken_at_verify(client, tenant, db):
+    payload = _signup_payload(tenant_slug="race-shop")
+    requested = _request_signup(client, payload)
+    assert requested.status_code == 202
+    code = requested.json()["debug_code"]
+
+    db.add(models.Tenant(slug="race-shop", name="Race Shop"))
+    db.commit()
+
+    taken = _verify_signup(client, payload, code=code)
+    assert taken.status_code == 409
+    assert "already taken" in taken.json()["detail"]
+
+
+def test_signup_handles_unique_constraint_race(client, monkeypatch):
+    payload = _signup_payload(tenant_slug="race-shop")
+    requested = _request_signup(client, payload)
+    assert requested.status_code == 202
+    code = requested.json()["debug_code"]
+
+    def raise_integrity_error(self):
+        raise IntegrityError("INSERT INTO tenants", {}, Exception("UNIQUE constraint failed"))
+
+    monkeypatch.setattr(Session, "commit", raise_integrity_error)
+    response = _verify_signup(client, payload, code=code)
+    assert response.status_code == 409
+    assert "already taken" in response.json()["detail"]
+
+
+def test_staff_password_reset_rejects_missing_shop(client):
+    requested = client.post(
+        "/v1/staff/auth/password/reset/request",
+        json={"tenant_slug": "ghost-shop", "email": "owner@example.com"},
+    )
+    assert requested.status_code == 202
+    code = requested.json()["debug_code"]
+    response = client.post(
+        "/v1/staff/auth/password/reset/verify",
+        json={
+            "tenant_slug": "ghost-shop",
+            "email": "owner@example.com",
+            "code": code,
+            "password": "new-long-enough-password",
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_staff_password_reset_rejects_inactive_staff(client, db, tenant, owner):
+    owner.is_active = False
+    db.commit()
+    requested = client.post(
+        "/v1/staff/auth/password/reset/request",
+        json={"tenant_slug": tenant.slug, "email": owner.email},
+    )
+    assert requested.status_code == 202
+    code = requested.json()["debug_code"]
+    response = client.post(
+        "/v1/staff/auth/password/reset/verify",
+        json={
+            "tenant_slug": tenant.slug,
+            "email": owner.email,
+            "code": code,
+            "password": "new-long-enough-password",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_staff_password_reset_keeps_existing_verification_timestamp(client, db, tenant, owner):
+    verified_at = models.utcnow()
+    owner.email_verified_at = verified_at
+    db.commit()
+    requested = client.post(
+        "/v1/staff/auth/password/reset/request",
+        json={"tenant_slug": tenant.slug, "email": owner.email},
+    )
+    assert requested.status_code == 202
+    code = requested.json()["debug_code"]
+    response = client.post(
+        "/v1/staff/auth/password/reset/verify",
+        json={
+            "tenant_slug": tenant.slug,
+            "email": owner.email,
+            "code": code,
+            "password": "new-long-enough-password",
+        },
+    )
+    assert response.status_code == 200
+    db.refresh(owner)
+    assert owner.email_verified_at is not None
+    assert owner.email_verified_at.replace(tzinfo=None) == verified_at.replace(tzinfo=None)
