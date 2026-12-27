@@ -1,10 +1,12 @@
 import { Stack, usePathname, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useColorScheme } from "react-native";
+import { useEffect } from "react";
+import { Platform, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { hydrateQueryClient, persistQueryCache } from "../lib/queryCache";
+import { syncViewportHeight } from "../lib/viewportHeight";
 import { colors, type } from "../theme";
 import { AuthProvider, useAuth } from "../state/auth";
 import { CartProvider } from "../state/cart";
@@ -34,6 +36,11 @@ queryClient.getQueryCache().subscribe(() => {
 });
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    return syncViewportHeight();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>

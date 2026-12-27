@@ -66,6 +66,7 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.line,
+          flexShrink: 0,
         },
         tabBarLabelStyle: { fontSize: type.tiny, fontWeight: "700" },
         tabBarLabelPosition: "below-icon",

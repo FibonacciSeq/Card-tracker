@@ -31,15 +31,39 @@ test("web shell fills the visible viewport without clipping the bottom", async (
         tabBarBottom: tabBar?.getBoundingClientRect().bottom ?? 0,
         bodyBackground: getComputedStyle(document.body).backgroundColor,
         reset: document.getElementById("expo-reset")?.textContent ?? "",
+        appHeight: document.documentElement.style.getPropertyValue("--app-height"),
+        expectedHeight: Math.floor(
+          (window.visualViewport?.height ?? window.innerHeight) *
+            (window.visualViewport?.scale ?? 1),
+        ),
       };
     });
 
     expect(metrics.reset).toContain("100dvh");
+    expect(metrics.reset).toContain("var(--app-height, 100dvh)");
+    expect(metrics.appHeight).toBe(`${metrics.expectedHeight}px`);
+    expect(metrics.rootHeight).toBe(metrics.expectedHeight);
     expect(metrics.bodyHeight).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
-    expect(metrics.rootHeight).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.rootBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeGreaterThanOrEqual(metrics.innerHeight - 1);
     expect(metrics.tabBarBottom).toBeLessThanOrEqual(metrics.innerHeight + 1);
     expect(metrics.bodyBackground).toBe("rgb(245, 240, 230)");
   }
+});
+
+test("footer follows browser edge changes without a reload", async ({ page }) => {
+  await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+  await page.goto("/");
+  await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--app-height")))
+    .toBe("700px");
+
+  const tabBarBottom = await page.evaluate(() => {
+    const tabBar = document.querySelector('[data-testid="tab-home"]')?.parentElement?.parentElement?.parentElement;
+    return tabBar?.getBoundingClientRect().bottom ?? 0;
+  });
+  expect(tabBarBottom).toBe(700);
 });
