@@ -43,8 +43,11 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   };
 }
 
-/** Extra bottom room in the web footer so browser chrome never clips the tab labels. */
-const WEB_FOOTER_BOTTOM_CUSHION = 5;
+/** Extra bottom room in the web footer so browser chrome never clips the tab labels.
+ *  Edge on Windows and mobile browsers can overlap the last ~10–15px of the
+ *  viewport even when visualViewport and safe-area insets are reported.
+ */
+const WEB_FOOTER_BOTTOM_CUSHION = 16;
 
 export default function TabsLayout() {
   const { t } = useLocale();
