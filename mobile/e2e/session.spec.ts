@@ -107,6 +107,8 @@ async function signedIn(page: Page, api: FakeApi) {
   await saveTokens(page, api.access, api.refresh);
   await page.reload();
   await page.getByTestId("tab-account").click();
+  // The home page shows the email too, so check the page as well.
+  await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText(api.user.email).first()).toBeVisible();
 }
 

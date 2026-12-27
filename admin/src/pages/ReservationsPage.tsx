@@ -112,7 +112,7 @@ export function ReservationsPage() {
 
       <div className={`split${selected ? " split--detail" : ""}`}>
         <div className="table-wrap">
-          <table className="table" data-testid="reservations-table">
+          <table className="table table--actions" data-testid="reservations-table">
             <caption className="sr-only">{t("Reservation queue")}</caption>
             <thead>
               <tr>
