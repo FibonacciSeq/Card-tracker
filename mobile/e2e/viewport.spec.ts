@@ -106,3 +106,33 @@ test("footer labels stay clear of the bottom edge under Windows scaling and iOS 
     await context.close();
   }
 });
+
+test("tab labels are tall enough to show their whole text", async ({ page }) => {
+  await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+
+    for (const tab of ["home", "favorites", "wishlist", "alerts", "requests", "account"]) {
+      const metrics = await page.getByTestId(`tab-${tab}`).evaluate((button) => {
+        const label = button.lastElementChild as HTMLElement;
+        return {
+          visibleHeight: label.clientHeight,
+          textHeight: label.scrollHeight,
+          labelBottom: label.getBoundingClientRect().bottom,
+          buttonBottom: button.getBoundingClientRect().bottom,
+        };
+      });
+      const where = `${tab} label at ${size.width}x${size.height}`;
+      expect(metrics.textHeight, where).toBeGreaterThan(0);
+      expect(metrics.visibleHeight, where).toBeGreaterThanOrEqual(metrics.textHeight);
+      expect(metrics.labelBottom, where).toBeLessThanOrEqual(metrics.buttonBottom);
+    }
+  }
+});

@@ -43,10 +43,13 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
   };
 }
 
-/** Extra bottom room in the web footer so browser chrome never clips the tab labels.
- *  Edge on Windows and mobile browsers can overlap the last ~10–15px of the
- *  viewport even when visualViewport and safe-area insets are reported.
+/** Room one web tab needs: 1px top border, 5px padding above and below, the 28px
+ *  icon and a 16px label line. The navigator's default of 49px leaves the label
+ *  only 10px, which cuts off the bottom of its text in every browser.
  */
+const WEB_TAB_CONTENT_HEIGHT = 1 + 5 + 28 + 16 + 5;
+
+/** Empty space between the web tabs and the bottom edge of the browser. */
 const WEB_FOOTER_BOTTOM_CUSHION = 16;
 
 export default function TabsLayout() {
@@ -76,15 +79,21 @@ export default function TabsLayout() {
           borderTopColor: colors.line,
           flexShrink: 0,
           // Keep the tab bar background flush with the viewport while lifting
-          // its icons and labels 5px above the browser's bottom edge.
+          // its icons and labels above the browser's bottom edge.
           ...(Platform.OS === "web"
             ? {
-                height: 49 + insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
+                height: WEB_TAB_CONTENT_HEIGHT + insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
                 paddingBottom: insets.bottom + WEB_FOOTER_BOTTOM_CUSHION,
               }
             : {}),
         },
-        tabBarLabelStyle: { fontSize: type.tiny, fontWeight: "700" },
+        tabBarLabelStyle: {
+          fontSize: type.tiny,
+          fontWeight: "700",
+          // Web text shrinks to fit its column and hides the overflow, so a
+          // tight tab would clip the label instead of letting it keep its line.
+          ...(Platform.OS === "web" ? { flexShrink: 0 } : {}),
+        },
         tabBarLabelPosition: "below-icon",
         tabBarHideOnKeyboard: true,
       }}
