@@ -18,6 +18,7 @@ import {
   getStockItem,
 } from "./client";
 import { ACCOUNT_QUERY_ROOT } from "../lib/accountCache";
+import { waitingAlerts } from "../lib/accountMerge";
 import { normalizeStockFilters } from "../lib/stockFilters";
 import type { StockFilters, StockSort } from "./types";
 
@@ -182,6 +183,8 @@ export function useMyRestockAlerts(token: string | null) {
   return useQuery({
     queryKey: accountKeys.restockAlerts,
     queryFn: () => getMyRestockAlerts(token ?? ""),
+    // An alert is sent once, so one that was sent is no longer waiting.
+    select: waitingAlerts,
     enabled: Boolean(token),
     retry: false,
   });

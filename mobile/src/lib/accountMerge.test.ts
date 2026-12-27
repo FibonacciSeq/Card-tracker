@@ -16,6 +16,7 @@ import {
   mergeReservations,
   mergeRestockAlerts,
   readShop,
+  waitingAlerts,
 } from "./accountMerge";
 
 function money(amount: number) {
@@ -95,6 +96,12 @@ function guestAlert(id: string, created_at: string): SavedRestockAlert {
 }
 
 describe("account merge helpers", () => {
+  it("drops alerts that were already sent", () => {
+    const waiting = accountAlert("a1", "2026-01-01T00:00:00Z");
+    const sent = { ...accountAlert("a2", "2026-01-02T00:00:00Z"), notified_at: "2026-01-03T00:00:00Z" };
+    expect(waitingAlerts({ items: [waiting, sent] })).toEqual({ items: [waiting] });
+  });
+
   it("reads shop metadata defensively", () => {
     expect(readShop(null)).toEqual({ slug: "", name: "Shop" });
     expect(readShop("bad")).toEqual({ slug: "", name: "Shop" });

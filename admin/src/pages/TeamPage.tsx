@@ -200,7 +200,7 @@ function TeamTable({ people, currentUserId }: { people: StaffUser[]; currentUser
       ) : null}
 
       <div className="table-wrap">
-        <table className="table">
+        <table className="table table--actions">
           <caption className="sr-only">{t("Team members and their access")}</caption>
           <thead>
             <tr>

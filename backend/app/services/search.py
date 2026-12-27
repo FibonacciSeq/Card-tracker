@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.sql.elements import ColumnElement
 
 ESCAPE = "\\"
@@ -36,3 +36,17 @@ def card_search_predicate(
         return None
     lowered = [func.lower(column) for column in columns]
     return and_(*(or_(*(column.like(_like_needle(term), escape=ESCAPE) for column in lowered)) for term in terms))
+
+
+def card_name_rank(query: str | None, name_column: Any) -> ColumnElement[int]:
+    """Sort key that puts exact names first, then names starting with the query.
+
+    Without it a short name such as "Opt" is lost behind every "Adoption".
+    """
+    wanted = " ".join((query or "").lower().split())
+    name = func.lower(name_column)
+    return case(
+        (name == wanted, 0),
+        (name.like(_like_needle(wanted)[1:], escape=ESCAPE), 1),
+        else_=2,
+    )

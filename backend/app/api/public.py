@@ -30,7 +30,7 @@ from app.services import audit, ratelimit
 from app.services import card_requests as card_request_service
 from app.services import reservations as reservation_service
 from app.services import want_list as want_list_service
-from app.services.search import card_search_predicate
+from app.services.search import card_name_rank, card_search_predicate
 
 router = APIRouter(prefix="/v1", tags=["public"])
 
@@ -212,6 +212,7 @@ def search_cards(
         if predicate is None:
             return []
         stmt = stmt.where(predicate).order_by(
+            card_name_rank(query, models.Card.name),
             func.lower(models.Card.name),
             func.lower(models.Card.set_name),
             models.Card.collector_number,
@@ -655,8 +656,10 @@ def subscribe_restock_alert(
     if existing is not None:
         if customer is not None and existing.customer_id is None:
             existing.customer_id = customer.id
-            db.commit()
-            db.refresh(existing)
+        # An alert is sent once. Asking again after that starts a new wait.
+        existing.notified_at = None
+        db.commit()
+        db.refresh(existing)
         # Never disclose the management capability on repeat subscription.
         # New alerts receive a token; existing alerts are managed via the
         # account endpoint (signed-in) or the original unsubscribe link.

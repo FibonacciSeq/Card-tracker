@@ -65,7 +65,10 @@ export async function hydrateQueryClient(client: QueryClient): Promise<void> {
       try {
         const queryKey = JSON.parse(key);
         if (!isSerializableQueryKey(queryKey) || isEphemeralQueryKey(queryKey)) continue;
-        client.setQueryData(queryKey, data);
+        // An answer that already arrived from the server is newer than the copy.
+        if (client.getQueryData(queryKey) !== undefined) continue;
+        // Its age is unknown, so show it at once but still ask the server.
+        client.setQueryData(queryKey, data, { updatedAt: 0 });
       } catch {
         // Ignore malformed cached entries.
       }

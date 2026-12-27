@@ -856,6 +856,12 @@ input[aria-invalid="true"] {
   font-size: 0.85rem;
 }
 
+@media (pointer: coarse) {
+  .btn--small {
+    min-height: 2.5rem;
+  }
+}
+
 .btn--block {
   width: 100%;
 }
@@ -995,6 +1001,18 @@ input[aria-invalid="true"] {
 
 .table tbody tr:hover {
   background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+
+/* Keeps the row's buttons in view when the table is wider than the screen. */
+.table--actions > thead th:last-child,
+.table--actions > tbody > tr > td:last-child:not([colspan]) {
+  position: sticky;
+  right: 0;
+  box-shadow: -1px 0 0 var(--border);
+}
+
+.table--actions > tbody > tr > td:last-child:not([colspan]) {
+  background: var(--surface);
 }
 
 .table--tight th,

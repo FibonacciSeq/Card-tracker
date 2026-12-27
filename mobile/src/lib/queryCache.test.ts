@@ -42,6 +42,34 @@ describe("queryCache", () => {
     ]);
   });
 
+  it("asks the server again for restored data", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["stock"], "old");
+    await persistQueryCache(client);
+
+    const restored = new QueryClient();
+    await hydrateQueryClient(restored);
+    const fetched = await restored.fetchQuery({
+      queryKey: ["stock"],
+      queryFn: async () => "new",
+      staleTime: 60_000,
+    });
+
+    expect(fetched).toBe("new");
+  });
+
+  it("keeps an answer that arrived before the saved copy", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["stock"], "old");
+    await persistQueryCache(client);
+
+    const restored = new QueryClient();
+    restored.setQueryData(["stock"], "new");
+    await hydrateQueryClient(restored);
+
+    expect(restored.getQueryData(["stock"])).toBe("new");
+  });
+
   it("ignores malformed cached payloads", async () => {
     await AsyncStorage.setItem(QUERY_CACHE_STORAGE_KEY, "{not-json");
 

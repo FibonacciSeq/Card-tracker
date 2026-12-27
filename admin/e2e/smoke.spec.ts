@@ -306,6 +306,9 @@ test("quotes a special order and converts it into a reservation", async ({ page,
   await expect(row).toBeVisible();
   await expect(row).toContainText("E2E Requester");
 
+  // On a tablet the table is wider than the screen; its buttons stay in view.
+  await page.setViewportSize({ width: 1097, height: 900 });
+  await expect(page.getByTestId(`quote-btn-${special.public_ref}`)).toBeInViewport({ ratio: 1 });
   await page.getByTestId(`quote-btn-${special.public_ref}`).click();
   await page.getByTestId("quote-price").fill("1250.00");
   await page.getByTestId("quote-submit").click();

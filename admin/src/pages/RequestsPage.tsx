@@ -91,7 +91,7 @@ export function RequestsPage() {
       ) : null}
 
       <div className="table-wrap">
-        <table className="table" data-testid="requests-table">
+        <table className="table table--actions" data-testid="requests-table">
           <caption className="sr-only">{t("Special-order requests")}</caption>
           <thead>
             <tr>

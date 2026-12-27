@@ -433,7 +433,7 @@ export function StockPage() {
       ) : null}
 
       <div className="table-wrap">
-        <table className="table" data-testid="stock-table">
+        <table className="table table--actions" data-testid="stock-table">
           <caption className="sr-only">
             {archivedView
               ? t("Archived stock with on-hand, reserved, and available counts")
