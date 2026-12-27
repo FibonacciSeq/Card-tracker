@@ -13,16 +13,25 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 
 import { getWantListAvailability, matchWantList } from "../api/client";
-import type { WantListAvailability, WantListMatchRow } from "../api/types";
+import type { WantListAvailability, WantListCandidate, WantListMatchRow } from "../api/types";
 import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
 import { Field } from "../components/Field";
 import { PrimaryButton } from "../components/PrimaryButton";
-import { formatMoney } from "../lib/format";
+import { formatMoney, titleCase } from "../lib/format";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
 import { radii, spacing, type, type Colors } from "../theme";
 
-type RowState = WantListMatchRow & { selectedCardId?: string | null };
+type CardPrint = WantListCandidate["card"];
+type RowState = WantListMatchRow & { anyVersion?: boolean; selectedCardId?: string | null };
+
+const SHOPS_SHOWN = 4;
+
+const printLabel = (card: CardPrint) => `${card.set_code.toUpperCase()} #${card.collector_number}`;
+
+/** Matches a row to its result: by print, or by name when any version will do. */
+const resultKey = (card: CardPrint, anyVersion: boolean) =>
+  anyVersion ? `name:${card.name.toLowerCase()}` : card.id;
 
 function statusColor(status: string, colors: Colors): string {
   if (status === "matched") return colors.success;
@@ -46,6 +55,7 @@ export default function WantListScreen() {
   const [rows, setRows] = useState<RowState[]>([]);
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [availability, setAvailability] = useState<WantListAvailability | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
 
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -66,10 +76,13 @@ export default function WantListScreen() {
       setAvailability(null);
       setSummary(data.summary);
       setRows(
-        data.rows.map((row) => ({
-          ...row,
-          selectedCardId: row.selected_card_id,
-        })),
+        data.rows.map((row) => {
+          const first = row.candidates?.[0]?.card.id;
+          // Without a set in the list, any version is what the customer asked for.
+          return row.any_version && first
+            ? { ...row, anyVersion: true, selectedCardId: first, status: "matched" }
+            : { ...row, selectedCardId: row.selected_card_id };
+        }),
       );
     },
     onError: (error) => {
@@ -83,6 +96,7 @@ export default function WantListScreen() {
         .filter((row) => row.status === "matched" && row.selectedCardId)
         .map((row) => ({
           card_id: row.selectedCardId as string,
+          any_version: Boolean(row.anyVersion),
           quantity: row.quantity,
         }));
       if (items.length === 0) throw new Error(t("No matched cards to check yet."));
@@ -90,6 +104,7 @@ export default function WantListScreen() {
     },
     onMutate: () => setFailure(null),
     onSuccess: (data) => {
+      setExpanded(new Set());
       setAvailability(data);
     },
     onError: (error) => {
@@ -123,11 +138,11 @@ export default function WantListScreen() {
     }
   }
 
-  function selectCandidate(line: number, cardId: string) {
+  function selectCard(line: number, card: CardPrint, anyVersion: boolean) {
     setRows((current) =>
       current.map((row) =>
         row.line === line
-          ? { ...row, selectedCardId: cardId, status: "matched" as const }
+          ? { ...row, anyVersion, selectedCardId: card.id, status: "matched" as const }
           : row,
       ),
     );
@@ -137,7 +152,7 @@ export default function WantListScreen() {
   const availabilityByCard = useMemo(() => {
     const map = new Map<string, WantListAvailability["items"][number]>();
     for (const item of availability?.items ?? []) {
-      map.set(item.card.id, item);
+      map.set(resultKey(item.card, item.any_version), item);
     }
     return map;
   }, [availability]);
@@ -210,12 +225,21 @@ export default function WantListScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t("Match results")}</Text>
             <Text style={styles.hint}>
-              {t("Found {matched}/{total} cards", { matched: summary.matched ?? 0, total: summary.total ?? 0 })} · {t("{count} need review", { count: needsReview })}
+              {t("Found {matched}/{total} cards", { matched: matchedCount, total: summary.total ?? 0 })} · {t("{count} need review", { count: needsReview })}
             </Text>
             {rows.map((row) => {
-              const candidates = row.candidates ?? [];
-              const selected = candidates.find((c) => c.card.id === row.selectedCardId) ?? candidates[0];
-              const avail = row.selectedCardId ? availabilityByCard.get(row.selectedCardId) : undefined;
+              const candidates = (row.candidates ?? []).map((candidate) => candidate.card);
+              const selected = candidates.find((card) => card.id === row.selectedCardId);
+              // Suggestions are different cards, so only the chosen one has versions to pick from.
+              const choices =
+                row.status === "not_found"
+                  ? []
+                  : candidates.filter((card) => card.name === (selected ?? candidates[0]).name);
+              const avail = selected
+                ? availabilityByCard.get(resultKey(selected, Boolean(row.anyVersion)))
+                : undefined;
+              const shops = avail?.shops ?? [];
+              const shownShops = expanded.has(row.line) ? shops : shops.slice(0, SHOPS_SHOWN);
               return (
                 <View key={`${row.line}-${row.raw}`} style={styles.row}>
                   <View style={styles.rowTop}>
@@ -229,38 +253,41 @@ export default function WantListScreen() {
                   {row.error ? <Text style={styles.errorText}>{row.error}</Text> : null}
                   {selected ? (
                     <Text style={styles.hint}>
-                      {selected.card.name} · {selected.card.set_name} ({selected.card.set_code.toUpperCase()} #{selected.card.collector_number})
+                      {row.anyVersion
+                        ? `${selected.name} · ${t("Any version")}`
+                        : `${selected.name} · ${selected.set_name} (${printLabel(selected)})`}
                     </Text>
                   ) : null}
-                  {row.status === "ambiguous" ? (
-                    <View style={styles.candidates}>
-                      {candidates.map((candidate) => (
-                        <Pressable
-                          key={candidate.card.id}
-                          style={[
-                            styles.candidate,
-                            row.selectedCardId === candidate.card.id && styles.candidateSelected,
-                          ]}
-                          onPress={() => selectCandidate(row.line, candidate.card.id)}
-                        >
-                          <Text style={styles.candidateText}>
-                            {candidate.card.name} · {candidate.card.set_code.toUpperCase()} #{candidate.card.collector_number}
-                          </Text>
-                        </Pressable>
+                  {choices.length > 0 ? (
+                    <View accessibilityLabel={t("Version")} accessibilityRole="radiogroup" style={styles.candidates}>
+                      <Choice
+                        hint={t("Shows every print that shops have")}
+                        label={t("Any version")}
+                        onPress={() => selectCard(row.line, selected ?? choices[0], true)}
+                        selected={Boolean(row.anyVersion)}
+                      />
+                      {choices.map((card) => (
+                        <Choice
+                          key={card.id}
+                          label={`${card.name} · ${printLabel(card)}`}
+                          onPress={() => selectCard(row.line, card, false)}
+                          selected={!row.anyVersion && row.selectedCardId === card.id}
+                        />
                       ))}
                     </View>
                   ) : null}
                   {row.status === "not_found" && candidates.length > 0 ? (
                     <View style={styles.candidates}>
                       <Text style={styles.hint}>{t("Suggestions:")}</Text>
-                      {candidates.map((candidate) => (
+                      {candidates.map((card) => (
                         <Pressable
-                          key={candidate.card.id}
+                          accessibilityRole="button"
+                          key={card.id}
                           style={styles.candidate}
-                          onPress={() => selectCandidate(row.line, candidate.card.id)}
+                          onPress={() => selectCard(row.line, card, false)}
                         >
                           <Text style={styles.candidateText}>
-                            {t("Use")}: {candidate.card.name} · {candidate.card.set_code.toUpperCase()} #{candidate.card.collector_number}
+                            {t("Use")}: {card.name} · {printLabel(card)}
                           </Text>
                         </Pressable>
                       ))}
@@ -273,23 +300,36 @@ export default function WantListScreen() {
                           ? t("Available now")
                           : avail.total_available > 0
                             ? t("Partially available")
-                            : t("Not in stock")} · {t("{count} shops", { count: avail.shop_count })} · {t("total {count}", { count: avail.total_available })}
+                            : t("Not in stock")} · {avail.shop_count === 1 ? t("1 shop") : t("{count} shops", { count: avail.shop_count })} · {t("total {count}", { count: avail.total_available })}
                       </Text>
                       {avail.min_price ? (
                         <Text style={styles.hint}>{t("From")} {formatMoney(avail.min_price, locale)}</Text>
                       ) : null}
-                      {(avail.shops ?? []).slice(0, 3).map((shopStock) => (
+                      {shownShops.map((shopStock) => (
                         <Pressable
-                          key={`${shopStock.shop.slug}-${shopStock.stock_id}`}
+                          accessibilityRole="link"
+                          key={shopStock.stock_id}
                           style={styles.shopRow}
                           onPress={() => router.push(`/shop/${shopStock.shop.slug}/card/${shopStock.stock_id}` as never)}
                         >
                           <Text style={styles.shopName}>{shopStock.shop.name}</Text>
+                          <Text style={styles.printText}>
+                            {shopStock.card.set_name} ({printLabel(shopStock.card)})
+                          </Text>
                           <Text style={styles.hint}>
-                            {shopStock.available} {t("available")} · {formatMoney(shopStock.price, locale)}
+                            {t(titleCase(shopStock.finish))} · {shopStock.condition} · {shopStock.language.toUpperCase()} · {shopStock.available} {t("available")} · {formatMoney(shopStock.price, locale)}
                           </Text>
                         </Pressable>
                       ))}
+                      {shops.length > shownShops.length ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setExpanded((lines) => new Set(lines).add(row.line))}
+                          style={styles.showAll}
+                        >
+                          <Text style={styles.shopName}>{t("Show all {count}", { count: shops.length })}</Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -315,6 +355,39 @@ export default function WantListScreen() {
         ) : null}
       </ScrollView>
     </View>
+  );
+}
+
+function Choice({
+  hint,
+  label,
+  onPress,
+  selected,
+}: {
+  hint?: string;
+  label: string;
+  onPress: () => void;
+  selected: boolean;
+}) {
+  const { colors, styles } = useTheme(createStyles);
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      onPress={onPress}
+      style={[styles.candidate, styles.choice, selected && styles.candidateSelected]}
+    >
+      <Ionicons
+        color={selected ? colors.primary : colors.inkMuted}
+        name={selected ? "radio-button-on" : "radio-button-off"}
+        size={18}
+      />
+      <View style={styles.choiceText}>
+        <Text style={styles.candidateText}>{label}</Text>
+        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -372,6 +445,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.background,
   },
+  choice: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  choiceText: { flex: 1 },
   candidateSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   candidateText: { fontSize: type.small, fontWeight: "700", color: colors.ink },
   availBox: {
@@ -383,6 +458,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.line,
   },
   availText: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  shopRow: { paddingVertical: spacing.xs },
+  shopRow: { paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line },
+  printText: { fontSize: type.small, color: colors.ink, lineHeight: 19 },
+  showAll: { paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
   shopName: { fontSize: type.small, fontWeight: "800", color: colors.primary },
 });

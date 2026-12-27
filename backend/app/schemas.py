@@ -934,6 +934,7 @@ class WantListMatchRowOut(BaseModel):
     raw: str
     quantity: int
     status: str
+    any_version: bool = Field(description="The line names a card with several printings but no set, so any will do.")
     selected_card_id: uuid.UUID | None = None
     candidates: list[WantListCandidateOut] = Field(default_factory=list)
     error: str | None = None
@@ -946,6 +947,7 @@ class WantListMatchOut(BaseModel):
 
 class WantListAvailabilityItemIn(BaseModel):
     card_id: uuid.UUID
+    any_version: bool = Field(default=False, description="Count every printing with the same name as this card.")
     quantity: int = Field(default=1, ge=1, le=999)
     finish: str | None = None
     condition: str | None = None
@@ -959,6 +961,7 @@ class WantListAvailabilityIn(BaseModel):
 
 class WantListShopStockOut(BaseModel):
     shop: ShopOut
+    card: CardOut
     stock_id: uuid.UUID
     price: Money
     quantity: int
@@ -970,6 +973,7 @@ class WantListShopStockOut(BaseModel):
 
 class WantListCardAvailabilityOut(BaseModel):
     card: CardOut
+    any_version: bool
     requested_quantity: int
     total_available: int
     shop_count: int

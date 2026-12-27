@@ -242,6 +242,7 @@ def match_want_list(payload: schemas.WantListMatchIn, db: Session = Depends(get_
                 raw=result.row.raw,
                 quantity=result.row.quantity,
                 status=result.status,
+                any_version=result.status == "ambiguous" and not (result.row.set_code or result.row.collector_number),
                 selected_card_id=uuid.UUID(result.selected_card_id) if result.selected_card_id else None,
                 candidates=[
                     schemas.WantListCandidateOut(card=serializers.card_out(card)) for card in result.candidates
@@ -258,6 +259,7 @@ def want_list_availability(payload: schemas.WantListAvailabilityIn, db: Session 
     items = [
         {
             "card_id": item.card_id,
+            "any_version": item.any_version,
             "quantity": item.quantity,
             "finish": item.finish,
             "condition": item.condition,
@@ -278,6 +280,7 @@ def want_list_availability(payload: schemas.WantListAvailabilityIn, db: Session 
             shops.append(
                 schemas.WantListShopStockOut(
                     shop=serializers.shop_out(tenant),
+                    card=serializers.card_out(match["card"]),
                     stock_id=stock.id,
                     price=schemas.Money(amount_minor=stock.price_minor, currency=stock.currency),
                     quantity=stock.quantity,
@@ -301,6 +304,7 @@ def want_list_availability(payload: schemas.WantListAvailabilityIn, db: Session 
         out_items.append(
             schemas.WantListCardAvailabilityOut(
                 card=serializers.card_out(row["card"]),
+                any_version=row["any_version"],
                 requested_quantity=requested,
                 total_available=total_available,
                 shop_count=row["shop_count"],

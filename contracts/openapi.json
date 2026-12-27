@@ -10014,6 +10014,12 @@
             "format": "uuid",
             "title": "Card Id"
           },
+          "any_version": {
+            "type": "boolean",
+            "title": "Any Version",
+            "description": "Count every printing with the same name as this card.",
+            "default": false
+          },
           "quantity": {
             "type": "integer",
             "maximum": 999.0,
@@ -10102,6 +10108,10 @@
           "card": {
             "$ref": "#/components/schemas/CardOut"
           },
+          "any_version": {
+            "type": "boolean",
+            "title": "Any Version"
+          },
           "requested_quantity": {
             "type": "integer",
             "title": "Requested Quantity"
@@ -10135,6 +10145,7 @@
         "type": "object",
         "required": [
           "card",
+          "any_version",
           "requested_quantity",
           "total_available",
           "shop_count"
@@ -10210,6 +10221,11 @@
             "type": "string",
             "title": "Status"
           },
+          "any_version": {
+            "type": "boolean",
+            "title": "Any Version",
+            "description": "The line names a card with several printings but no set, so any will do."
+          },
           "selected_card_id": {
             "anyOf": [
               {
@@ -10246,7 +10262,8 @@
           "line",
           "raw",
           "quantity",
-          "status"
+          "status",
+          "any_version"
         ],
         "title": "WantListMatchRowOut"
       },
@@ -10254,6 +10271,9 @@
         "properties": {
           "shop": {
             "$ref": "#/components/schemas/ShopOut"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
           },
           "stock_id": {
             "type": "string",
@@ -10299,6 +10319,7 @@
         "type": "object",
         "required": [
           "shop",
+          "card",
           "stock_id",
           "price",
           "quantity",
