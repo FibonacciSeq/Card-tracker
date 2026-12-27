@@ -17,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createCardRequest, searchCards } from "../../api/client";
 import { accountKeys } from "../../api/queries";
 import type { Card, CardRequestCreate, Condition, Finish } from "../../api/types";
+import { HeaderBack, type HeaderTint } from "../../components/HeaderBack";
 import { EmptyState } from "../../components/EmptyState";
 import { Field } from "../../components/Field";
 import { PrimaryButton } from "../../components/PrimaryButton";
@@ -25,7 +26,8 @@ import { isValidPhone } from "../../lib/phone";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -38,6 +40,7 @@ type Errors = {
 };
 
 export default function NewRequestScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const params = useLocalSearchParams<{
     shopSlug?: string;
     shopName?: string;
@@ -341,16 +344,8 @@ export default function NewRequestScreen() {
     }
   }
 
-  const backButton = () => (
-    <Pressable
-      accessibilityLabel={t("Go back")}
-      accessibilityRole="button"
-      hitSlop={8}
-      onPress={() => goBackOrHome(router)}
-      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-    >
-      <Ionicons name="arrow-back" size={24} color={colors.white} />
-    </Pressable>
+  const backButton = ({ tintColor }: HeaderTint) => (
+    <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
   );
 
   if (!activeShopSlug) {
@@ -658,6 +653,7 @@ function Choice<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.choiceWrap}>
       <Text style={styles.choiceLabel}>{label}</Text>
@@ -683,7 +679,7 @@ function Choice<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   intro: {
     flexDirection: "row",

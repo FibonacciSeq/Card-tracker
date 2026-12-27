@@ -134,8 +134,8 @@ def delete_archived_stock(
 ) -> ArchiveDeleteResult:
     """Delete eligible archived rows and report how many were kept by holds.
 
-    The caller owns the transaction and commits. Reservation lines are detached
-    first so the customer's line history survives even on databases where the
+    The caller owns the transaction and commits. Reservation lines and stock
+    movements are detached first so customer and sales history survives even on databases where the
     foreign key is not enforced.
     """
     ids = deletable_archived_ids(db, tenant_id, cutoff=cutoff, stock_id=stock_id)
@@ -150,6 +150,7 @@ def delete_archived_stock(
         db.execute(
             update(models.ReservationLine).where(models.ReservationLine.stock_id.in_(chunk)).values(stock_id=None)
         )
+        db.execute(update(models.StockMovement).where(models.StockMovement.stock_id.in_(chunk)).values(stock_id=None))
         db.execute(
             delete(models.Stock).where(
                 models.Stock.id.in_(chunk),

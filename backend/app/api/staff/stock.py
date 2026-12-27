@@ -24,6 +24,7 @@ from app.api.staff.common import (
 )
 from app.config import settings
 from app.constants import (
+    STAFF_MAX_OFFSET,
     STAFF_STOCK_MAX_PAGE_SIZE,
     STAFF_STOCK_PAGE_SIZE,
 )
@@ -49,6 +50,7 @@ def list_stock(
     stale: bool = Query(default=False),
     archived: bool = Query(default=False),
     limit: int = Query(default=STAFF_STOCK_PAGE_SIZE, ge=1, le=STAFF_STOCK_MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=STAFF_MAX_OFFSET),
     user: models.User = Depends(get_current_staff),
     db: Session = Depends(get_db),
 ):
@@ -68,6 +70,7 @@ def list_stock(
         .where(models.Stock.tenant_id == tenant_id)
         .order_by(func.lower(models.Card.name), models.Stock.id)
         .limit(limit)
+        .offset(offset)
     )
     predicate = card_search_predicate(
         query,
@@ -277,7 +280,7 @@ def import_stock_csv(
 
 @router.post("/stock/archive", response_model=schemas.StockArchiveResultOut)
 def archive_all_stock(
-    user: models.User = Depends(get_current_staff),
+    user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     """Move every active stock row for this shop into the archived view."""
@@ -315,7 +318,7 @@ def archive_all_stock(
 
 @router.delete("/stock/archive", response_model=schemas.StockDeleteResultOut)
 def delete_archived_stock(
-    user: models.User = Depends(get_current_staff),
+    user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     """Permanently delete every archived row that has no active customer hold."""
@@ -339,7 +342,7 @@ def delete_archived_stock(
 @router.delete("/stock/{stock_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_one_archived_stock(
     stock_id: uuid.UUID,
-    user: models.User = Depends(get_current_staff),
+    user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     """Permanently delete a single archived stock row."""
@@ -578,6 +581,15 @@ def update_stock(
     stock = _get_stock(db, _staff_tenant(user), stock_id)
     was_online = stock.is_online
 
+    if (
+        payload.quantity is not None
+        and payload.expected_quantity is not None
+        and payload.expected_quantity != stock.quantity
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The count changed while you were editing. Check the new count and save again.",
+        )
     if payload.quantity is not None and payload.quantity < stock.reserved:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -778,6 +790,7 @@ def sell_stock(
             tenant_id=_staff_tenant(user),
             stock_id=stock.id,
             kind="SALE",
+            unit_price_minor=stock.price_minor,
             on_hand_delta=-payload.quantity,
             reserved_delta=0,
             on_hand_after=stock.quantity,

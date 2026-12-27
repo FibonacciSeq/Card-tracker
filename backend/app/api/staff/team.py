@@ -17,6 +17,7 @@ from app.api.staff.common import (
     _user_out,
 )
 from app.constants import (
+    STAFF_MAX_OFFSET,
     STAFF_MAX_PAGE_SIZE,
     STAFF_PAGE_SIZE,
     STAFF_ROLES,
@@ -154,6 +155,7 @@ def list_audit_events(
     action: str | None = Query(default=None, max_length=80),
     entity_type: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=STAFF_PAGE_SIZE, ge=1, le=STAFF_MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=STAFF_MAX_OFFSET),
     user: models.User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
@@ -163,6 +165,7 @@ def list_audit_events(
         .where(models.AuditEvent.tenant_id == _staff_tenant(user))
         .order_by(models.AuditEvent.created_at.desc(), models.AuditEvent.id.desc())
         .limit(limit)
+        .offset(offset)
     )
     if action:
         stmt = stmt.where(models.AuditEvent.action.like(f"{action}%"))

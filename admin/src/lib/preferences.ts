@@ -13,6 +13,18 @@ export type AdminPreferences = {
   activityDefaultFilter: string;
 };
 
+export const ACTIVITY_FILTERS = [
+  { value: "", label: "All activity" },
+  { value: "stock", label: "Stock" },
+  { value: "reservation", label: "Reservations" },
+  { value: "settings", label: "Settings" },
+  { value: "staff", label: "Team" },
+  { value: "audit", label: "Log cleanup" },
+];
+
+/** Settings once offered filters that match nothing; saved ones fall back to all. */
+const REMOVED_REQUEST_STATUSES = ["SUBMITTED", "NEEDS_INFO", "ORDERED", "ARRIVED"];
+
 export const DEFAULT_ADMIN_PREFERENCES: AdminPreferences = {
   theme: "system",
   timeFormat: "auto",
@@ -66,12 +78,14 @@ export function normalizeAdminPreferences(
         ? raw.reservationsDefaultStatus
         : DEFAULT_ADMIN_PREFERENCES.reservationsDefaultStatus,
     requestsDefaultStatus:
-      typeof raw.requestsDefaultStatus === "string" && raw.requestsDefaultStatus
+      typeof raw.requestsDefaultStatus === "string" &&
+      raw.requestsDefaultStatus &&
+      !REMOVED_REQUEST_STATUSES.includes(raw.requestsDefaultStatus)
         ? raw.requestsDefaultStatus
         : DEFAULT_ADMIN_PREFERENCES.requestsDefaultStatus,
     activityDefaultFilter:
-      typeof raw.activityDefaultFilter === "string"
-        ? raw.activityDefaultFilter
+      ACTIVITY_FILTERS.some((option) => option.value === raw.activityDefaultFilter)
+        ? String(raw.activityDefaultFilter)
         : DEFAULT_ADMIN_PREFERENCES.activityDefaultFilter,
   };
 }

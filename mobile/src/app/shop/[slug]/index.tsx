@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStock, useShop, useFacets, useDebouncedValue } from "../../../api/queries";
 import { goBackOrHome } from "../../../lib/navigation";
 import type { StockFilters, StockItem, StockSort } from "../../../api/types";
+import { HeaderBack } from "../../../components/HeaderBack";
 import { CartBar } from "../../../components/CartBar";
 import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState, LoadingState } from "../../../components/LoadingState";
@@ -29,9 +30,11 @@ import { useFavorites } from "../../../state/favorites";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
 import { useWishlist, wishlistCardFromStock } from "../../../state/wishlist";
-import { colors, radii, spacing, type } from "../../../theme";
+import { useTheme } from "../../../state/theme";
+import { radii, spacing, type, type Colors } from "../../../theme";
 
 export default function ShopScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { slug, q } = useLocalSearchParams<{ slug: string; q?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -69,16 +72,8 @@ export default function ShopScreen() {
       <Stack.Screen
         options={{
           title,
-          headerLeft: () => (
-            <Pressable
-              accessibilityLabel={t("Go back")}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => goBackOrHome(router)}
-              style={({ pressed }) => pressed && styles.headerPressed}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.white} />
-            </Pressable>
+          headerLeft: ({ tintColor }) => (
+            <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
           ),
           headerRight: () => (
             <View style={styles.headerActions}>
@@ -297,6 +292,7 @@ export default function ShopScreen() {
 }
 
 function ShopHero({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data"]> }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const contact = (shop.contact ?? {}) as { email?: string; phone?: string; address?: string };
   const name = shop.brand_name || shop.name;
@@ -333,6 +329,7 @@ function ShopHero({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data
 }
 
 function Meta({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.meta}>
       <Ionicons name={icon} size={13} color={colors.inkMuted} />
@@ -362,6 +359,7 @@ function StockRow({
   wishlisted: boolean;
   onToggleWishlist: () => void;
 }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.row}>
       <StockCard
@@ -378,9 +376,14 @@ function StockRow({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginRight: spacing.lg,
+  },
   headerPressed: { opacity: 0.6 },
   hero: {
     margin: spacing.lg,

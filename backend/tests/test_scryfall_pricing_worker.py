@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import gzip
 import json
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
+from threading import Thread
 from typing import cast
 
 import ijson
@@ -281,3 +284,31 @@ def test_worker_main_logs_refresh_errors_and_retries_next_day(monkeypatch, failu
     monkeypatch.setattr("app.workers.ensure_schema_ready", lambda: None)
     with pytest.raises(KeyboardInterrupt):
         worker.main()
+
+
+@pytest.mark.parametrize("packing", ["plain", "in transit", "as a file"])
+def test_bulk_download_is_unpacked_however_it_is_compressed(packing):
+    """Reads through a real HTTP response, because urllib3 does the unpacking."""
+    body = json.dumps([{"id": str(number), "text": "x" * 50} for number in range(5000)]).encode()
+    sent = body if packing == "plain" else gzip.compress(body)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            if packing == "in transit":
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(sent)))
+            self.end_headers()
+            self.wfile.write(sent)
+
+        def log_message(self, *_args):
+            return None
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with worker.requests.get(f"http://127.0.0.1:{server.server_port}/", stream=True, timeout=10) as response:
+            assert len(list(worker.ijson.items(worker._plain_json(response.raw), "item"))) == 5000
+    finally:
+        server.shutdown()
+        server.server_close()

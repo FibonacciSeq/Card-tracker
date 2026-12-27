@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.constants import CONDITION_ALIASES, CONDITIONS, FINISHES, MAX_STOCK_IMPORT_ROWS
-from app.services import restock, stock_archive
+from app.services import favorite_shops, restock, stock_archive
 
 COLUMNS = [
     "card_name",
@@ -340,6 +340,7 @@ def apply_rows(
         (stock.card_id, stock.finish, stock.condition, stock.language): stock for stock in stock_rows
     }
 
+    arrived: list[models.Stock] = []
     for row in rows:
         card = cards_by_key.get((row.set_code.upper(), row.collector_number.upper()))
         if card is None:
@@ -378,7 +379,7 @@ def apply_rows(
             stock_by_key[key] = stock
             if row.quantity:
                 db.add(_movement(tenant.id, stock, actor_id, row.quantity, "CSV import: new card"))
-            restock.notify_waiting(db, tenant, stock)
+            arrived.append(stock)
             continue
 
         if row.quantity < stock.reserved:
@@ -406,6 +407,8 @@ def apply_rows(
             continue
 
         delta = row.quantity - stock.quantity
+        if delta > 0 or restore or (row.is_online and not stock.is_online):
+            arrived.append(stock)
         stock.archived_at = None
         stock.quantity = row.quantity
         stock.price_minor = row.price_minor
@@ -416,7 +419,10 @@ def apply_rows(
             db.add(
                 _movement(tenant.id, stock, actor_id, delta, "CSV import: restored card" if restore else "CSV import")
             )
-        restock.notify_waiting(db, tenant, stock)
+
+    for stock in arrived:
+        restock.notify_waiting(db, tenant, stock, new_arrival=False)
+    favorite_shops.notify_arrivals(db, tenant, arrived)
 
     return created, updated, unchanged, errors
 

@@ -115,7 +115,8 @@ def _sold_in_window(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, int]:
         )
         .group_by(models.StockMovement.stock_id)
     ).all()
-    return {stock_id: int(total) for stock_id, total in rows}
+    # Sales of permanently deleted stock have no row left to show them on.
+    return {stock_id: int(total) for stock_id, total in rows if stock_id is not None}
 
 
 def _stock_import_pricing(tenant: models.Tenant) -> dict[str, int] | None:

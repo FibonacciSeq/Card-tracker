@@ -3482,6 +3482,8 @@ export interface components {
         StockUpdateIn: {
             /** Quantity */
             quantity?: number | null;
+            /** Expected Quantity */
+            expected_quantity?: number | null;
             /** Price Minor */
             price_minor?: number | null;
             /** Is Online */
@@ -5814,6 +5816,7 @@ export interface operations {
                 action?: string | null;
                 entity_type?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -5881,6 +5884,7 @@ export interface operations {
                 stale?: boolean;
                 archived?: boolean;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -6324,6 +6328,7 @@ export interface operations {
                 status?: string | null;
                 query?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -6488,6 +6493,7 @@ export interface operations {
             query?: {
                 status?: string | null;
                 limit?: number;
+                offset?: number;
             };
             header?: never;
             path?: never;

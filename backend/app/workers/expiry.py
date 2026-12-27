@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
+
+from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
 from app.services.audit import purge_expired_audit_events
 from app.services.card_requests import expire_due_quotes
+from app.services.ratelimit import purge_expired as purge_expired_rate_limits
 from app.services.reservations import expire_due_reservations
 from app.services.stock_archive import purge_expired_archived_stock
 
@@ -15,12 +19,22 @@ logger = logging.getLogger(__name__)
 INTERVAL_SECONDS = 60
 
 
+def _step(name: str, task: Callable[[Session], int]) -> int:
+    """Run one clean-up job in its own session, so a failure cannot stop the others."""
+    try:
+        with SessionLocal() as db:
+            return task(db)
+    except Exception:
+        logger.exception("Expiry step failed: %s", name)
+        return 0
+
+
 def run_once() -> int:
-    with SessionLocal() as db:
-        count = expire_due_reservations(db)
-        quotes = expire_due_quotes(db)
-        purged = purge_expired_archived_stock(db)
-        logs_purged = purge_expired_audit_events(db)
+    count = _step("reservations", expire_due_reservations)
+    quotes = _step("quotes", expire_due_quotes)
+    purged = _step("archived stock", purge_expired_archived_stock)
+    logs_purged = _step("activity log", purge_expired_audit_events)
+    _step("rate limits", purge_expired_rate_limits)
     if count:
         logger.info("Expired %s reservation(s)", count)
     if quotes:

@@ -155,18 +155,19 @@ the legacy SQL Server schema.
   canonical public app URL while remaining compatible with the custom-scheme
   fallback.
 - Favorite-shop stock notices are account-backed delivery subscriptions synced
-  from the device-local hearts when the customer signs in. Each stock row
-  triggers one in-app + push notice per follower with a card deep link; guests
+  with the customer's hearts. An arriving card triggers one in-app + push notice
+  per follower with a card deep link, and a CSV import triggers one summary; guests
   keep their visible favorites locally but receive no remote notification. The
   favorites screen now states whether new-stock alerts are on, shows a bell on
   each followed shop, and links to account notification settings.
 - Wishlists are card-level, not shop- or variant-specific. The saved list is
   device-local first and syncs to the account when signed in; guests can save
   cards but receive no stock-arrival notice until they sign in. Notifications
-  are deduped per stock row, so a restock under the same row does not repeat,
-  while a new row for the card can notify again.
-- OTP and guest-create rate limiting is in-process, so it assumes a single API
-  worker; the per-email challenge cooldown is also database-backed.
+  are deduped per stock row for 30 days, so a restock under the same row does not
+  repeat, while a new row for the card can notify again.
+- OTP, guest-create, and sign-in rate limiting (per address, and per account
+  after 20 wrong passwords in 15 minutes) is counted in the `rate_limits` table on
+  PostgreSQL, so every API instance shares it (SQLite counts in memory); the per-email challenge cooldown is also database-backed.
 - The PostgreSQL-only tests skip locally unless the two test URLs are set;
   SQLite cannot exercise RLS, row locking, or the last-copy race.
 - The admin static host must serve the CSP/security headers from

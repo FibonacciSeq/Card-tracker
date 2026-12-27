@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Money } from "../api/types";
 import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function CartBar({
   count,
@@ -17,6 +18,7 @@ export function CartBar({
   bottomInset: number;
   onPress: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   return (
     <View style={[styles.wrap, { paddingBottom: bottomInset + spacing.sm }]}>
@@ -41,7 +43,7 @@ export function CartBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
@@ -50,7 +52,7 @@ const styles = StyleSheet.create({
   bar: {
     minHeight: 60,
     borderRadius: radii.lg,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.bar,
     paddingHorizontal: spacing.lg,
     flexDirection: "row",
     alignItems: "center",
@@ -67,7 +69,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     alignItems: "center",
     justifyContent: "center",
   },

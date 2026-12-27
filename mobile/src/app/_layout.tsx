@@ -1,18 +1,19 @@
-import { Stack, usePathname, type Href } from "expo-router";
+import { DefaultTheme, Stack, ThemeProvider, usePathname, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { Platform, useColorScheme } from "react-native";
+import { useEffect, useMemo, type ReactNode } from "react";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { hydrateQueryClient, persistQueryCache } from "../lib/queryCache";
 import { syncViewportHeight } from "../lib/viewportHeight";
-import { colors, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { type } from "../theme";
 import { AuthProvider, useAuth } from "../state/auth";
 import { CartProvider } from "../state/cart";
 import { FavoritesProvider } from "../state/favorites";
 import { LocaleProvider, useLocale } from "../state/locale";
-import { PreferencesProvider, usePreferences } from "../state/preferences";
+import { PreferencesProvider } from "../state/preferences";
 import { PushProvider } from "../state/push";
 import { ReservationsProvider } from "../state/reservations";
 import { RestockAlertsProvider } from "../state/restockAlerts";
@@ -55,7 +56,9 @@ export default function RootLayout() {
                         <RestockAlertsProvider>
                           <SpecialOrdersProvider>
                             <ThemedStatusBar />
-                            <RootNavigator />
+                            <NavigationTheme>
+                              <RootNavigator />
+                            </NavigationTheme>
                           </SpecialOrdersProvider>
                         </RestockAlertsProvider>
                       </ReservationsProvider>
@@ -72,25 +75,44 @@ export default function RootLayout() {
 }
 
 function ThemedStatusBar() {
-  const systemScheme = useColorScheme();
-  const { preferences } = usePreferences();
-  const effective = preferences.appearance === "system" ? systemScheme ?? "light" : preferences.appearance;
-  return <StatusBar style={effective === "dark" ? "light" : "dark"} />;
+  const { scheme, colors } = useTheme();
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    // The browser's own parts: scroll bars, form controls, and overscroll.
+    document.documentElement.style.colorScheme = scheme;
+    document.documentElement.style.backgroundColor = colors.background;
+    document.body.style.backgroundColor = colors.background;
+  }, [scheme, colors]);
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+}
+
+/** Colours the navigator itself paints, such as the layer behind each screen. */
+function NavigationTheme({ children }: { children: ReactNode }) {
+  const { scheme, colors } = useTheme();
+  const value = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: scheme === "dark",
+      colors: {
+        primary: colors.primary,
+        background: colors.background,
+        card: colors.surface,
+        text: colors.ink,
+        border: colors.line,
+        notification: colors.danger,
+      },
+    }),
+    [scheme, colors],
+  );
+  return <ThemeProvider value={value}>{children}</ThemeProvider>;
 }
 
 function RootNavigator() {
+  const { colors } = useTheme();
   const { t } = useLocale();
   const { hydrated, isAuthenticated } = useAuth();
-  const systemScheme = useColorScheme();
-  const { preferences } = usePreferences();
   const pathname = usePathname();
   const canEnter = hydrated && isAuthenticated;
-  const effectiveScheme =
-    preferences.appearance === "system" ? systemScheme ?? "light" : preferences.appearance;
-  const navColors =
-    effectiveScheme === "dark"
-      ? { background: "#121614", ink: "#F5F0E6" }
-      : { background: colors.background, ink: colors.ink };
   const loginRedirect: Href =
     pathname && pathname !== "/login"
       ? { pathname: "/login", params: { next: pathname } }
@@ -99,11 +121,11 @@ function RootNavigator() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: navColors.background },
-        headerTintColor: navColors.ink,
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.ink,
         headerTitleStyle: { fontWeight: "800", fontSize: type.heading },
         headerShadowVisible: false,
-        contentStyle: { backgroundColor: navColors.background },
+        contentStyle: { backgroundColor: colors.background },
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

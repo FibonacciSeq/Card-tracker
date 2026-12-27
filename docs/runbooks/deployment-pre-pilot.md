@@ -106,6 +106,12 @@ cloudflared tunnel --url http://127.0.0.1:8000
   role used by Compose. Confirm RLS is enabled and forced on all tenant tables.
 - Verify the migration round trip on a copy of the database, including
   `0024_cancellation_policy` and the notification policies.
+- Apply migrations before pushing code that needs them: a push to `main` deploys
+  the API at once. `0027_keep_stock_movements` and `0028_rate_limits` work with the previous API
+  version. Production was moved from `0025` to `0028` on 2026-12-27.
+- A backup from the hosted database carries vendor-only `pg_attver` column settings.
+  To restore into plain PostgreSQL, drop the empty `public` schema, then filter the
+  lines matching `SET (pg_attver=` out of the `pg_restore -f -` output.
 - Confirm a backup exists and a restore has been tested. Record where backups
   live, how to request one, and who can restore.
 
@@ -160,8 +166,8 @@ With the production-like deployment and non-owner role:
   inspected.
 - Confirm there is an owner for delivery/account-access incidents and a
   documented escalation path.
-- Review rate limits: OTP and guest-create limits are in-process, so a
-  multi-worker deployment needs Redis or equivalent before scaling.
+- Review rate limits: they are shared by every API instance through the
+  `rate_limits` table in PostgreSQL.
 - Review staff notification volume; add per-event preferences if the inbox is
   noisy.
 - Run the signed-in multi-device session smoke: restore, refresh, logout,

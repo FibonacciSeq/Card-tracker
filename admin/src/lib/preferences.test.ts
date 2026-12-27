@@ -66,15 +66,24 @@ describe("admin preferences", () => {
       normalizeAdminPreferences({
         stockOnlyOnline: true,
         reservationsDefaultStatus: "CONFIRMED",
-        requestsDefaultStatus: "NEW",
+        requestsDefaultStatus: "QUOTED",
         activityDefaultFilter: "staff",
       }),
     ).toEqual({
       ...DEFAULT_ADMIN_PREFERENCES,
       stockOnlyOnline: true,
       reservationsDefaultStatus: "CONFIRMED",
-      requestsDefaultStatus: "NEW",
+      requestsDefaultStatus: "QUOTED",
       activityDefaultFilter: "staff",
     });
+  });
+
+  it("drops saved filters that never matched anything", () => {
+    for (const status of ["SUBMITTED", "NEEDS_INFO", "ORDERED", "ARRIVED"]) {
+      expect(normalizeAdminPreferences({ requestsDefaultStatus: status }).requestsDefaultStatus).toBe("ALL");
+    }
+    for (const filter of ["catalog", "reservations", "requests"]) {
+      expect(normalizeAdminPreferences({ activityDefaultFilter: filter }).activityDefaultFilter).toBe("");
+    }
   });
 });

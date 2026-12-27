@@ -387,3 +387,95 @@ test("opens the archive confirmation and the archived stock view", async ({ page
   await page.getByTestId("archive-delete-cancel").click();
   await expect(deletePanel).toHaveCount(0);
 });
+
+test("saved default filters can be cleared and always match something", async ({ page }) => {
+  await signIn(page);
+  await nav(page, "Settings").click();
+  await page.locator("#pref-res-status").selectOption("REQUESTED");
+  await page.locator("#pref-req-status").selectOption("REQUESTED");
+  await page.locator("#pref-activity").selectOption("stock");
+
+  for (const name of ["Reservations", "Special orders"]) {
+    await nav(page, name).click();
+    await expect(page.getByRole("tab", { name: "Requested" })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "All" }).click();
+    await expect(page.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
+  }
+  await nav(page, "Activity").click();
+  await expect(page.getByTestId("activity-filter")).toHaveValue("stock");
+});
+
+test("adds one card from the catalog", async ({ page }) => {
+  await signIn(page);
+  await nav(page, "Stock").click();
+  await page.getByTestId("add-card-toggle").click();
+  const panel = page.getByTestId("add-card-panel");
+  await panel.getByLabel("Find a card").fill("Lightning Bolt");
+  await panel.getByTestId("add-card-result").first().click();
+  await panel.getByLabel("Finish").selectOption("etched");
+  await panel.getByLabel("Quantity").fill("3");
+  await expect(panel.getByRole("button", { name: "Add to stock" })).toBeDisabled();
+  await panel.getByLabel(/^Price/).fill("12.50");
+  await panel.getByRole("button", { name: "Add to stock" }).click();
+  await expect(page.getByTestId("add-card-notice")).toHaveText("Added 3 × Lightning Bolt.");
+
+  const row = page.getByTestId("stock-table").getByRole("row", { name: /Lightning Bolt.*etched/ });
+  await expect(row).toContainText("12.50");
+});
+
+async function apiHeaders(request: APIRequestContext) {
+  const login = await request.post(`${E2E.apiUrl}/v1/staff/auth/login`, {
+    data: { tenant_slug: E2E.slug, email: E2E.email, password: E2E.password },
+  });
+  return { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` };
+}
+
+test("a recount is refused when a sale happened meanwhile", async ({ page, request }) => {
+  const headers = await apiHeaders(request);
+  await signIn(page);
+  await nav(page, "Stock").click();
+  await page.getByTestId("stock-search").fill("Black Lotus");
+  const table = page.getByTestId("stock-table");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await table.getByRole("button", { name: "Manage" }).click();
+  const count = page.locator(".row-editor").getByLabel("On hand");
+  const before = Number(await count.inputValue());
+  await count.fill(String(before + 5));
+
+  const list = await request.get(`${E2E.apiUrl}/v1/staff/stock?query=Black%20Lotus`, { headers });
+  const { items } = (await list.json()) as { items: Array<{ stock_id: string }> };
+  const sold = await request.post(`${E2E.apiUrl}/v1/staff/stock/${items[0]!.stock_id}/sell`, {
+    headers,
+    data: { quantity: 1 },
+  });
+  expect(sold.ok()).toBeTruthy();
+
+  const save = page.locator(".row-editor").getByRole("button", { name: "Save" }).first();
+  await save.click();
+  await expect(page.locator(".row-editor").getByText(/The count changed/)).toBeVisible();
+  await expect(count).toHaveValue(String(before - 1));
+  await count.fill(String(before));
+  await save.click();
+  await expect(page.locator(".row-editor").getByText("On-hand count saved.")).toBeVisible();
+});
+
+// Keep this one last: it fills the shop with rows.
+test("a long stock list loads page by page", async ({ page, request }) => {
+  const headers = await apiHeaders(request);
+  const cards = await request.get(`${E2E.apiUrl}/v1/staff/cards?query=Lightning`, { headers });
+  const [card] = (await cards.json()) as Array<{ id: string }>;
+  for (let index = 0; index < 105; index += 1) {
+    const language = `x${String.fromCharCode(97 + Math.floor(index / 26), 97 + (index % 26))}`;
+    const created = await request.post(`${E2E.apiUrl}/v1/staff/stock`, {
+      headers,
+      data: { card_id: card!.id, language, quantity: 1, price_minor: 100 },
+    });
+    expect(created.ok()).toBeTruthy();
+  }
+  await signIn(page);
+  await nav(page, "Stock").click();
+  await expect(page.getByText("100+ cards")).toBeVisible();
+  await page.getByTestId("load-more").click();
+  await expect(page.getByTestId("load-more")).toHaveCount(0);
+  expect(await page.getByTestId("stock-table").getByRole("button", { name: "Manage" }).count()).toBeGreaterThan(104);
+});

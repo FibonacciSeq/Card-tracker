@@ -2,10 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { useLocale } from "../state/locale";
-import { colors, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { spacing, type, type Colors } from "../theme";
 import { PrimaryButton } from "./PrimaryButton";
 
 export function LoadingState({ label }: { label?: string }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   return (
     <View style={styles.wrap}>
@@ -22,6 +24,7 @@ export function ErrorState({
   message: string;
   onRetry?: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   return (
     <View style={styles.wrap}>
@@ -34,7 +37,7 @@ export function ErrorState({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     alignItems: "center",
     paddingVertical: spacing.xxl,

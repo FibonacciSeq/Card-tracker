@@ -21,10 +21,12 @@ import sys
 import threading
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, func, make_url, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
@@ -32,12 +34,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import models, schemas
 from app.constants import RESERVATION_ACTIVE_STATUSES
 from app.db import (
+    get_db,
     set_customer_context,
     set_push_worker_context,
     set_tenant_context,
     set_wishlist_worker_context,
 )
-from app.services import accounts, audit, reservations
+from app.main import app
+from app.security import create_access_token, create_customer_access_token, hash_password
+from app.services import accounts, audit, card_requests, reservations
+from app.services.ratelimit import DatabaseLimiter, limiter
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
 APP_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_URL")
@@ -699,3 +705,196 @@ def test_last_copy_race_has_exactly_one_winner(app_engine: Engine, admin_engine:
             )
         )
         assert active == 1
+
+
+# --- Whole requests as the restricted role -----------------------------------
+# These faults were invisible on SQLite, which has neither RLS nor row locks.
+
+
+@pytest.fixture
+def api(app_engine: Engine) -> Iterator[TestClient]:
+    maker = sessionmaker(bind=app_engine, autoflush=False, expire_on_commit=False)
+
+    def database() -> Iterator[Session]:
+        with maker() as session:
+            yield session
+
+    limiter.reset()
+    app.dependency_overrides[get_db] = database
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.pop(get_db)
+
+
+def _slug(admin: Session, shop: dict[str, uuid.UUID]) -> str:
+    tenant = admin.get(models.Tenant, shop["tenant_id"])
+    assert tenant is not None
+    return tenant.slug
+
+
+def _make_owner(admin: Session, shop: dict[str, uuid.UUID]) -> tuple[models.User, dict[str, str]]:
+    owner = models.User(
+        id=uuid.uuid4(),
+        tenant_id=shop["tenant_id"],
+        email=f"owner-{uuid.uuid4().hex[:8]}@example.com",
+        password_hash=hash_password("old-password-1"),
+        role="owner",
+    )
+    admin.add(owner)
+    admin.commit()
+    token = create_access_token(owner.id, shop["tenant_id"], "owner")
+    return owner, {"Authorization": f"Bearer {token}"}
+
+
+def _customer_headers(customer: models.User) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_customer_access_token(customer.id)}"}
+
+
+def test_staff_can_reset_a_forgotten_password(api: TestClient, admin: Session) -> None:
+    shop = _make_shop(admin)
+    owner, _headers = _make_owner(admin, shop)
+    body = {"tenant_slug": _slug(admin, shop), "email": owner.email}
+    code = api.post("/v1/staff/auth/password/reset/request", json=body).json()["debug_code"]
+    reset = api.post("/v1/staff/auth/password/reset/verify", json={**body, "code": code, "password": "new-password-1"})
+    assert reset.status_code == 200, reset.text
+    login = api.post("/v1/staff/auth/login", json={**body, "password": "new-password-1"})
+    assert login.status_code == 200, login.text
+
+
+def test_list_search_sees_stock(api: TestClient, admin: Session) -> None:
+    shop = _make_shop(admin, quantity=5, reserved=1)
+    for slug in (None, _slug(admin, shop)):
+        body = {"items": [{"card_id": str(shop["card_id"]), "quantity": 1}], "shop_slug": slug}
+        result = api.post("/v1/want-list/availability", json=body)
+        assert result.status_code == 200, result.text
+        assert result.json()["items"][0]["total_available"] == 4
+
+
+def test_a_shared_phone_can_register_for_the_next_customer(api: TestClient, admin: Session) -> None:
+    suffix = uuid.uuid4().hex
+    first = _make_customer(admin, f"first-{suffix}@example.com")
+    second = _make_customer(admin, f"second-{suffix}@example.com")
+    body = {"token": f"device-{suffix}", "platform": "android"}
+    for customer in (first, second):
+        response = api.post("/v1/me/push-tokens", json=body, headers=_customer_headers(customer))
+        assert response.status_code == 201, response.text
+    row = admin.scalar(select(models.PushToken).where(models.PushToken.token == body["token"]))
+    assert row is not None and row.user_id == second.id
+
+    assert api.post("/v1/me/sessions/revoke-all", headers=_customer_headers(second)).status_code == 204
+    admin.refresh(row)
+    assert row.revoked_at is not None
+
+
+def test_confirming_and_cancelling_at_once_stay_consistent(
+    api: TestClient, admin: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop = _make_shop(admin, quantity=5)
+    _owner, headers = _make_owner(admin, shop)
+    customer = _make_customer(admin, f"race-{uuid.uuid4().hex}@example.com")
+    created = api.post(
+        f"/v1/shops/{_slug(admin, shop)}/reservations",
+        json=_payload(shop["stock_id"], 2).model_dump(mode="json"),
+        headers=_customer_headers(customer),
+    )
+    assert created.status_code == 201, created.text
+    hold_id = created.json()["id"]
+    cancelled: list[int] = []
+
+    def cancel() -> None:
+        url = f"/v1/me/reservations/{hold_id}/cancel"
+        cancelled.append(
+            api.post(url, json={"reason": "CHANGED_MIND"}, headers=_customer_headers(customer)).status_code
+        )
+
+    thread = threading.Thread(target=cancel)
+    record = audit.record
+
+    def record_while_customer_cancels(*args, **kwargs):
+        if kwargs.get("action") == "reservation.status":
+            thread.start()
+            thread.join(timeout=1)
+        return record(*args, **kwargs)
+
+    monkeypatch.setattr(audit, "record", record_while_customer_cancels)
+    confirmed = api.post(f"/v1/staff/reservations/{hold_id}/status", json={"status": "CONFIRMED"}, headers=headers)
+    thread.join(timeout=10)
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert cancelled == [409]
+    hold = admin.get(models.Reservation, uuid.UUID(hold_id))
+    stock = admin.get(models.Stock, shop["stock_id"])
+    assert hold is not None and stock is not None
+    admin.refresh(stock)
+    assert (hold.status, hold.lines[0].cancelled_quantity, stock.reserved) == ("CONFIRMED", 0, 2)
+
+
+def test_converting_a_special_order_twice_makes_one_hold(
+    app_engine: Engine, admin_engine: Engine, admin: Session
+) -> None:
+    shop = _make_shop(admin, quantity=10)
+    order = models.CardRequest(
+        id=uuid.uuid4(),
+        tenant_id=shop["tenant_id"],
+        public_ref=f"Q-{uuid.uuid4().hex[:6]}",
+        customer_name="Ana",
+        email="ana@example.com",
+        card_id=shop["card_id"],
+        requested_name="Card",
+        quantity=2,
+        status="ACCEPTED",
+        currency="RSD",
+        finish="nonfoil",
+        condition="NM",
+        language="en",
+    )
+    admin.add(order)
+    admin.commit()
+    maker = sessionmaker(bind=app_engine, autoflush=False, expire_on_commit=False)
+    barrier = threading.Barrier(2)
+    results: list[str] = []
+
+    def convert() -> None:
+        with maker() as session:
+            set_tenant_context(session, shop["tenant_id"])
+            tenant = session.get(models.Tenant, shop["tenant_id"])
+            row = session.get(models.CardRequest, order.id)
+            assert tenant is not None and row is not None
+            barrier.wait(timeout=10)
+            try:
+                card_requests.convert(session, tenant, row)
+                results.append("ok")
+            except card_requests.CardRequestError as exc:
+                results.append(exc.code)
+
+    threads = [threading.Thread(target=convert) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert sorted(results) == ["invalid_status", "ok"]
+    with Session(admin_engine) as check:
+        stock = check.get(models.Stock, shop["stock_id"])
+        assert stock is not None and stock.reserved == 2
+
+
+def test_deleting_stock_keeps_its_movements(api: TestClient, admin: Session) -> None:
+    shop = _make_shop(admin, quantity=3)
+    _owner, headers = _make_owner(admin, shop)
+    sale = {"quantity": 1, "reason": "in store"}
+    assert api.post(f"/v1/staff/stock/{shop['stock_id']}/sell", json=sale, headers=headers).status_code == 200
+    assert api.post("/v1/staff/stock/archive", headers=headers).status_code == 200
+    assert api.delete("/v1/staff/stock/archive", headers=headers).json()["deleted"] == 1
+    movement = admin.scalar(select(models.StockMovement).where(models.StockMovement.tenant_id == shop["tenant_id"]))
+    assert movement is not None
+    assert (movement.stock_id, movement.unit_price_minor) == (None, 125000)
+
+
+def test_concurrent_attempts_are_all_counted(admin_engine: Engine, app_engine: Engine) -> None:
+    shared = DatabaseLimiter(app_engine)
+    shared.reset()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        waits = list(pool.map(lambda _: shared.hit("k", limit=10, window_seconds=60), range(30)))
+    assert waits.count(None) == 10
+    assert shared.peek("k", limit=10, window_seconds=60) is not None

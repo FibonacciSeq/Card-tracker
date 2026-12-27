@@ -34,6 +34,8 @@ def login(payload: schemas.StaffLoginIn, request: Request, db: Session = Depends
         window_seconds=settings.login_rate_window_seconds,
         extra=payload.tenant_slug,
     )
+    failures = ratelimit.FailureGuard("staff-login", f"{payload.tenant_slug}:{str(payload.email).lower()}")
+    failures.check()
     tenant = db.scalar(select(models.Tenant).where(models.Tenant.slug == payload.tenant_slug))
     if tenant is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
@@ -52,6 +54,7 @@ def login(payload: schemas.StaffLoginIn, request: Request, db: Session = Depends
         or not user.password_hash
         or not verify_password(user.password_hash, payload.password)
     ):
+        failures.record()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
     token = create_access_token(user.id, tenant.id, user.role)

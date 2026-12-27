@@ -3,9 +3,11 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { PrimaryButton } from "../components/PrimaryButton";
 import { useLocale } from "../state/locale";
-import { colors, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { spacing, type, type Colors } from "../theme";
 
 export default function NotFoundScreen() {
+  const { styles } = useTheme(createStyles);
   const router = useRouter();
   const { t } = useLocale();
   return (
@@ -18,7 +20,7 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     flex: 1,
     backgroundColor: colors.background,

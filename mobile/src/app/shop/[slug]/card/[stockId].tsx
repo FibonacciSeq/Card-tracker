@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useShop, useStockItem } from "../../../../api/queries";
 import type { StockItem } from "../../../../api/types";
+import { HeaderBack, type HeaderTint } from "../../../../components/HeaderBack";
 import { CartBar } from "../../../../components/CartBar";
 import { EmptyState } from "../../../../components/EmptyState";
 import { LoadingState } from "../../../../components/LoadingState";
@@ -25,9 +26,11 @@ import { useCart } from "../../../../state/cart";
 import { useLocale } from "../../../../state/locale";
 import { usePreferences } from "../../../../state/preferences";
 import { useWishlist, wishlistCardFromStock } from "../../../../state/wishlist";
-import { colors, radii, shadow, spacing, type } from "../../../../theme";
+import { useTheme } from "../../../../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../../../../theme";
 
 export default function CardDetailScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { slug, stockId } = useLocalSearchParams<{ slug: string; stockId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -47,16 +50,8 @@ export default function CardDetailScreen() {
     cart.linesFor(slug).find((line) => line.stockId === stockId)?.quantity ?? 0;
   const cartCount = cart.countFor(slug);
   const cartTotal = cart.totalFor(slug);
-  const backButton = () => (
-    <Pressable
-      accessibilityLabel={t("Go back")}
-      accessibilityRole="button"
-      hitSlop={8}
-      onPress={() => goBackOrHome(router)}
-      style={({ pressed }) => pressed && styles.pressed}
-    >
-      <Ionicons name="arrow-back" size={24} color={colors.white} />
-    </Pressable>
+  const backButton = ({ tintColor }: HeaderTint) => (
+    <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
   );
 
   if (itemQuery.isLoading) {
@@ -314,6 +309,7 @@ export default function CardDetailScreen() {
 }
 
 function CardHero({ item, shopName }: { item: StockItem; shopName: string }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const image =
     item.card.image_large ?? item.card.image_normal ?? item.card.image_small ?? null;
@@ -350,6 +346,7 @@ function CardHero({ item, shopName }: { item: StockItem; shopName: string }) {
 }
 
 function Details({ item }: { item: StockItem }) {
+  const { styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
   return (
@@ -379,6 +376,7 @@ function Details({ item }: { item: StockItem }) {
 }
 
 function DetailRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={[styles.detailRow, last && styles.detailRowLast]}>
       <Text style={styles.detailLabel}>{label}</Text>
@@ -387,7 +385,7 @@ function DetailRow({ label, value, last }: { label: string; value: string; last?
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   hero: { padding: spacing.lg, gap: spacing.lg },
   imageWrap: {
@@ -507,7 +505,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     minHeight: 48,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
   },
   addLabel: { color: colors.white, fontSize: type.body, fontWeight: "800" },
   pressed: { opacity: 0.85 },

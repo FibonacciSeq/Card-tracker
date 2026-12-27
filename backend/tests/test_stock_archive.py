@@ -588,14 +588,20 @@ def test_delete_empty_archive_is_a_noop(client, auth, db):
     assert db.query(models.AuditEvent).filter_by(action="stock.delete_all").count() == 0
 
 
-def test_expiring_a_reservation_whose_stock_row_is_missing_fails_safely(db, tenant, stock):
+def test_a_hold_whose_stock_row_is_missing_does_not_stop_other_holds_expiring(db, tenant, stock):
     row = _detached_open_reservation(db, tenant, stock)
+    healthy = _detached_open_reservation(db, tenant, stock)
+    healthy.lines[0].stock_id = stock.id
+    healthy.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    stock.reserved = 1
+    db.commit()
 
-    with pytest.raises(ReservationError):
-        reservation_service.expire_due_reservations(db)
+    assert reservation_service.expire_due_reservations(db) == 1
 
     db.expire_all()
     assert db.get(models.Reservation, row.id).status == "CONFIRMED"
+    assert db.get(models.Reservation, healthy.id).status == "EXPIRED"
+    assert db.get(models.Stock, stock.id).reserved == 0
 
 
 def test_completing_a_reservation_whose_stock_row_is_missing_fails_safely(db, tenant, stock):

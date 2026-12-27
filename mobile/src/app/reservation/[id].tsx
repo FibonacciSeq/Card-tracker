@@ -44,7 +44,8 @@ import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
 import { useAuth } from "../../state/auth";
 import { useReservations } from "../../state/reservations";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 // UI-only copy of the backend RESERVATION_ACTIVE_STATUSES tuple; the API
 // serializes status as a plain string.
@@ -66,6 +67,7 @@ function shopInfo(
 }
 
 export default function ReservationScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -156,18 +158,13 @@ export default function ReservationScreen() {
             : t("Collect within {remaining}", {
                 remaining: formatRemaining(reservation.expires_at, now, t),
               });
+  const ended = reservation.status === "CANCELLED" || expired;
   const expiryIcon =
     reservation.status === "COMPLETED"
       ? "checkmark-circle-outline"
-      : reservation.status === "CANCELLED" || expired
+      : ended
         ? "alert-circle-outline"
         : "time-outline";
-  const expiryTone =
-    reservation.status === "COMPLETED"
-      ? colors.success
-      : reservation.status === "CANCELLED" || expired
-        ? colors.danger
-        : colors.primary;
 
   async function cancel() {
     if (!cancelReasonValid) {
@@ -264,8 +261,8 @@ export default function ReservationScreen() {
           </View>
           <Text style={styles.reference}>#{reservation.public_ref}</Text>
           <View style={styles.expiryRow}>
-            <Ionicons name={expiryIcon} size={17} color={expiryTone} />
-            <Text style={[styles.expiry, expiryTone === colors.danger && styles.expired]}>
+            <Ionicons name={expiryIcon} size={17} color={ended ? colors.onFillDanger : colors.onFillMuted} />
+            <Text style={[styles.expiry, ended && styles.expired]}>
               {expiryText}
             </Text>
           </View>
@@ -512,6 +509,7 @@ export default function ReservationScreen() {
 }
 
 function Info({ label, value }: { label: string; value: string }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.infoCell}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -520,9 +518,9 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   statusCard: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.lg,
     padding: spacing.lg,
     gap: spacing.sm,
@@ -535,7 +533,7 @@ const styles = StyleSheet.create({
   },
   statusTitle: { flex: 1, gap: 3 },
   eyebrow: {
-    color: "#D8E8E1",
+    color: colors.onFillMuted,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.4,
@@ -554,9 +552,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   expiryRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
-  expiry: { color: "#D8E8E1", fontSize: type.small, fontWeight: "700" },
-  expired: { color: "#FFD9D5" },
-  syncNote: { color: "#D8E8E1", fontSize: type.tiny, fontStyle: "italic" },
+  expiry: { color: colors.onFillMuted, fontSize: type.small, fontWeight: "700" },
+  expired: { color: colors.onFillDanger },
+  syncNote: { color: colors.onFillMuted, fontSize: type.tiny, fontStyle: "italic" },
   showCard: {
     flexDirection: "row",
     gap: spacing.md,

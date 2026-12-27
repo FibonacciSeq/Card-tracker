@@ -140,12 +140,23 @@ def get_authorized(
     return row
 
 
+def _lock(db: Session, row: models.CardRequest) -> None:
+    """Lock the request and reload it, so a repeated or competing action sees the result of the first."""
+    db.scalar(
+        select(models.CardRequest)
+        .where(models.CardRequest.id == row.id, models.CardRequest.tenant_id == row.tenant_id)
+        .with_for_update(of=models.CardRequest)
+        .execution_options(populate_existing=True)
+    )
+
+
 def quote(
     db: Session,
     tenant: models.Tenant,
     row: models.CardRequest,
     payload: schemas.QuoteIn,
 ) -> models.CardRequest:
+    _lock(db, row)
     if row.status not in ("REQUESTED", "QUOTED"):
         raise CardRequestError("invalid_status", f"Cannot quote a {row.status.lower()} request.", 409)
 
@@ -184,6 +195,7 @@ def quote(
 
 
 def decline(db: Session, tenant: models.Tenant, row: models.CardRequest, note: str) -> models.CardRequest:
+    _lock(db, row)
     if row.status not in ("REQUESTED", "QUOTED", "ACCEPTED"):
         raise CardRequestError("invalid_status", f"Cannot decline a {row.status.lower()} request.", 409)
 
@@ -209,6 +221,7 @@ def decline(db: Session, tenant: models.Tenant, row: models.CardRequest, note: s
 
 
 def accept(db: Session, tenant: models.Tenant, row: models.CardRequest) -> models.CardRequest:
+    _lock(db, row)
     now = models.utcnow()
     expires_at = as_utc(row.quote_expires_at)
     if row.status == "QUOTED" and expires_at is not None and expires_at <= now:
@@ -247,6 +260,7 @@ def accept(db: Session, tenant: models.Tenant, row: models.CardRequest) -> model
 
 
 def cancel(db: Session, tenant: models.Tenant, row: models.CardRequest) -> models.CardRequest:
+    _lock(db, row)
     if row.status not in CARD_REQUEST_ACTIVE_STATUSES:
         raise CardRequestError("invalid_status", f"Cannot cancel a {row.status.lower()} request.", 409)
     row.status = "CANCELLED"
@@ -273,6 +287,7 @@ def convert(
     row: models.CardRequest,
     quantity: int | None = None,
 ) -> tuple[models.CardRequest, models.Reservation]:
+    _lock(db, row)
     if row.status != "ACCEPTED":
         raise CardRequestError("invalid_status", "Only an accepted request can be converted.", 409)
     if row.card_id is None:

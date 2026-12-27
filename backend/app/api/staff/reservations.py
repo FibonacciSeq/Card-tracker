@@ -16,6 +16,7 @@ from app.api.staff.common import (
 )
 from app.config import settings
 from app.constants import (
+    STAFF_MAX_OFFSET,
     STAFF_RESERVATION_MAX_PAGE_SIZE,
     STAFF_RESERVATION_PAGE_SIZE,
 )
@@ -36,6 +37,7 @@ def list_reservations(
     status_filter: str | None = Query(default=None, alias="status", max_length=20),
     query: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=STAFF_RESERVATION_PAGE_SIZE, ge=1, le=STAFF_RESERVATION_MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=STAFF_MAX_OFFSET),
     user: models.User = Depends(get_current_staff),
     db: Session = Depends(get_db),
 ):
@@ -43,8 +45,9 @@ def list_reservations(
         select(models.Reservation)
         .options(selectinload(models.Reservation.lines))
         .where(models.Reservation.tenant_id == _staff_tenant(user))
-        .order_by(models.Reservation.created_at.desc())
+        .order_by(models.Reservation.created_at.desc(), models.Reservation.id.desc())
         .limit(limit)
+        .offset(offset)
     )
     if status_filter:
         stmt = stmt.where(models.Reservation.status == status_filter.upper())
@@ -102,11 +105,16 @@ def update_reservation_status(
     user: models.User = Depends(get_current_staff),
     db: Session = Depends(get_db),
 ):
+    # Locked so a customer cancelling at the same moment is seen here, instead
+    # of being overwritten by a status decided from the old row.
     reservation = db.scalar(
-        select(models.Reservation).where(
+        select(models.Reservation)
+        .where(
             models.Reservation.id == reservation_id,
             models.Reservation.tenant_id == _staff_tenant(user),
         )
+        .with_for_update(of=models.Reservation)
+        .execution_options(populate_existing=True)
     )
     if reservation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")

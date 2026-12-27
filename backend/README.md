@@ -48,7 +48,8 @@ desktop app is unchanged and still uses its own SQLite database.
   a signed-in customer's favorite shop gains available stock. The mobile app
   registers the same shop slugs against the account when the customer signs in
   or toggles a heart; device-local guest favorites have no backend identity and
-  receive no remote notices. One notice is queued per stock row per follower.
+  receive no remote notices. One notice is queued per stock row per follower,
+  and one summary per follower for a CSV import.
 - A customer wishlist saves cards across shops rather than a single variant.
   The mobile list is device-local first; signed-in customers sync it through
   `/v1/me/wishlist`, and guest entries are pushed to the account on sign-in.
@@ -547,6 +548,10 @@ account is a soft close that keeps shop history. See
   signed-in E2E suite is still outstanding.
 - PostgreSQL-only tests skip unless `CARDTRACKER_TEST_POSTGRES_ADMIN_URL` and
   `CARDTRACKER_TEST_POSTGRES_URL` are set; SQLite cannot prove RLS or locking.
-- Rate limiting is in-process, so it assumes a single API worker.
+- Rate limits are counted in the `rate_limits` table on PostgreSQL and shared by
+  every API instance. SQLite, or a database error, falls back to counting in memory.
+- `requirements.txt` and `requirements-dev.txt` pin the exact dependency versions. After editing
+  `pyproject.toml`, run `./scripts/lock_dependencies.sh` (add `--upgrade` for newer
+  versions); CI fails when they disagree.
 - The root `make check` covers the legacy desktop app only; use the backend
   commands above.

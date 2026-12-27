@@ -12,6 +12,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.constants import TENANT_ACTIVE_STATUSES
+from app.db import set_tenant_context
 
 MAX_WANT_LIST_ROWS = 200
 MAX_CANDIDATES = 5
@@ -163,7 +165,7 @@ def _normalize_headers(fieldnames: list[str | None]) -> list[str]:
 
 def parse_csv_list(text: str) -> list[WantListRow]:
     rows: list[WantListRow] = []
-    stripped = text.lstrip("\ufeff").lstrip("\r\n")
+    stripped = text.lstrip("\ufeff").lstrip("\n")
     if not stripped.strip():
         return rows
 
@@ -233,6 +235,9 @@ def parse_csv_list(text: str) -> list[WantListRow]:
 
 
 def parse_want_list(text: str, fmt: str | None = None) -> list[WantListRow]:
+    # Old spreadsheet exports use bare carriage returns, and PostgreSQL rejects
+    # NUL characters; both would otherwise fail the whole request.
+    text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
     detected = (fmt or "").strip().lower()
     if detected not in {"txt", "csv"}:
         # Auto-detect: header-ish CSV with commas/semicolons in first non-empty line.
@@ -249,7 +254,10 @@ def parse_want_list(text: str, fmt: str | None = None) -> list[WantListRow]:
         else:
             detected = "txt"
     if detected == "csv":
-        return parse_csv_list(text)
+        try:
+            return parse_csv_list(text)
+        except csv.Error:
+            return [WantListRow(line=1, raw="", error="This CSV could not be read. Check the file and try again.")]
     return parse_text_list(text)
 
 
@@ -277,13 +285,14 @@ def _find_exact_printing(db: Session, row: WantListRow) -> list[models.Card]:
 def _find_exact_name(db: Session, row: WantListRow) -> list[models.Card]:
     if not row.name:
         return []
-    stmt = (
-        select(models.Card)
-        .where(func.lower(models.Card.name) == row.name.lower())
-        .order_by(*_card_order())
-        .limit(MAX_CANDIDATES)
-    )
-    return list(db.scalars(stmt).all())
+    stmt = select(models.Card).where(func.lower(models.Card.name) == row.name.lower()).order_by(*_card_order())
+    if row.set_code:
+        # Narrow before limiting: a popular card has more printings than we list.
+        in_set = stmt.where(func.lower(models.Card.set_code) == row.set_code.lower())
+        cards = list(db.scalars(in_set.limit(MAX_CANDIDATES)).all())
+        if cards:
+            return cards
+    return list(db.scalars(stmt.limit(MAX_CANDIDATES)).all())
 
 
 def _find_suggestions(db: Session, row: WantListRow) -> list[models.Card]:
@@ -344,22 +353,6 @@ def match_rows(db: Session, rows: list[WantListRow]) -> list[MatchResult]:
             )
             continue
         if len(by_name) > 1:
-            # If set code was provided, try to narrow by set code.
-            if row.set_code:
-                narrowed = [c for c in by_name if c.set_code.lower() == row.set_code.lower()]
-                if len(narrowed) == 1:
-                    results.append(
-                        MatchResult(
-                            row=row,
-                            status="matched",
-                            candidates=narrowed,
-                            selected_card_id=str(narrowed[0].id),
-                        )
-                    )
-                    continue
-                if narrowed:
-                    results.append(MatchResult(row=row, status="ambiguous", candidates=narrowed))
-                    continue
             results.append(MatchResult(row=row, status="ambiguous", candidates=by_name[:MAX_CANDIDATES]))
             continue
 
@@ -408,29 +401,38 @@ def availability_for_cards(
     cards = list(db.scalars(select(models.Card).where(models.Card.id.in_(card_ids))).all())
     cards_by_id = {str(card.id): card for card in cards}
 
-    stmt = (
-        select(models.Stock, models.Card, models.Tenant)
-        .join(models.Card, models.Card.id == models.Stock.card_id)
-        .join(models.Tenant, models.Tenant.id == models.Stock.tenant_id)
+    shops = (
+        select(models.Tenant)
         .outerjoin(models.TenantSettings, models.TenantSettings.tenant_id == models.Tenant.id)
-        .where(
-            models.Stock.card_id.in_(card_ids),
-            models.Stock.archived_at.is_(None),
-            models.Stock.is_online.is_(True),
-            models.Stock.quantity > 0,
-            models.Tenant.status == "active",
-        )
+        .where(models.Tenant.status.in_(TENANT_ACTIVE_STATUSES))
     )
     if shop_slug:
-        stmt = stmt.where(models.Tenant.slug == shop_slug)
+        shops = shops.where(models.Tenant.slug == shop_slug)
     else:
-        stmt = stmt.where(models.TenantSettings.directory_opt_in.is_(True))
+        shops = shops.where(models.TenantSettings.directory_opt_in.is_(True))
 
-    rows = db.execute(stmt.order_by(func.lower(models.Card.name), models.Stock.price_minor, models.Stock.id)).all()
+    # The public session has no tenant, so each shop is entered explicitly;
+    # otherwise row-level security hides all of its stock.
+    rows: list[tuple[models.Stock, models.Tenant]] = []
+    for tenant in db.scalars(shops).all():
+        set_tenant_context(db, tenant.id)
+        rows.extend(
+            (stock, tenant)
+            for stock in db.scalars(
+                select(models.Stock).where(
+                    models.Stock.tenant_id == tenant.id,
+                    models.Stock.card_id.in_(card_ids),
+                    models.Stock.archived_at.is_(None),
+                    models.Stock.is_online.is_(True),
+                    models.Stock.quantity > 0,
+                )
+            )
+        )
+    rows.sort(key=lambda row: (row[0].price_minor, str(row[0].id)))
 
     grouped: dict[str, list[dict]] = {cid: [] for cid in merged}
-    for stock, card, tenant in rows:
-        cid = str(card.id)
+    for stock, tenant in rows:
+        cid = str(stock.card_id)
         req = merged[cid]
         if req.get("finish") and stock.finish != req["finish"]:
             continue
@@ -438,7 +440,7 @@ def availability_for_cards(
             continue
         if req.get("language") and stock.language != req["language"]:
             continue
-        grouped[cid].append({"stock": stock, "card": card, "tenant": tenant})
+        grouped[cid].append({"stock": stock, "card": cards_by_id[cid], "tenant": tenant})
 
     result: list[dict] = []
     # preserve requested order

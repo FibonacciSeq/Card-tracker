@@ -52,14 +52,15 @@ type RequestOptions = {
 };
 
 let unauthorizedHandler: (() => void) | null = null;
-let refreshHandler: (() => Promise<string | null>) | null = null;
+type RefreshHandler = (rejectedAuthorization?: string) => Promise<string | null>;
+let refreshHandler: RefreshHandler | null = null;
 
 /** Lets AuthProvider handle expired customer sessions without forcing a full sign-out. */
 export function setAccountUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
-export function setAccountRefreshHandler(handler: (() => Promise<string | null>) | null): void {
+export function setAccountRefreshHandler(handler: RefreshHandler | null): void {
   refreshHandler = handler;
 }
 
@@ -118,8 +119,11 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
   const payload: unknown = text ? safeJson(text) : null;
 
   if (!response.ok) {
-    if (options.auth && response.status === 401 && !retried && refreshHandler) {
-      const nextToken = await refreshHandler();
+    const refresh = options.auth && response.status === 401 && !retried ? refreshHandler : null;
+    if (refresh) {
+      // Throws when the session could not be checked (offline, outage), which
+      // must reach the caller as an error and not as a sign-out.
+      const nextToken = await refresh(options.headers?.Authorization);
       if (nextToken) {
         return request<T>(
           path,
@@ -131,7 +135,7 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
         );
       }
     }
-    if (options.auth && response.status === 401) unauthorizedHandler?.();
+    if (options.auth && response.status === 401 && !refresh) unauthorizedHandler?.();
     throw new ApiError(response.status, detailFrom(payload, response.status), payload);
   }
   return payload as T;
@@ -464,6 +468,11 @@ export function revokeAllCustomerSessions(token: string): Promise<void> {
   });
 }
 
+/** Check a token without the automatic refresh, for the refresh itself to use. */
+export function checkSession(token: string): Promise<CustomerAccount> {
+  return request<CustomerAccount>("/v1/me", { headers: bearer(token) });
+}
+
 export function getMe(token: string): Promise<CustomerAccount> {
   return request<CustomerAccount>("/v1/me", {
     headers: bearer(token),
@@ -544,6 +553,13 @@ export function addFavoriteShops(token: string, slugs: string[]): Promise<Favori
   return request<FavoriteShopList>("/v1/me/favorite-shops", {
     method: "POST",
     body: { slugs: slugs.map((slug) => ({ slug })) },
+    headers: bearer(token),
+    auth: true,
+  });
+}
+
+export function getMyFavoriteShops(token: string): Promise<FavoriteShopList> {
+  return request<FavoriteShopList>("/v1/me/favorite-shops", {
     headers: bearer(token),
     auth: true,
   });

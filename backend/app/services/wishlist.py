@@ -75,6 +75,8 @@ def notify_new_stock(db, tenant: models.Tenant, stock: models.Stock) -> int:
             .with_for_update(skip_locked=True)
         ).all()
     )
+    told = notifications.recently_told_about(db, tenant.id, WISHLIST_STOCK, stock.id) if waiters else set()
+    waiters = [waiter for waiter in waiters if waiter.user_id not in told]
     if not waiters:
         return 0
 

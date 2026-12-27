@@ -9,7 +9,8 @@ import {
 } from "react-native";
 
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type FieldProps = {
   label: string;
@@ -44,6 +45,7 @@ export function Field({
   secureTextEntry,
   ...rest
 }: FieldProps) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [passwordVisible, setPasswordVisible] = useState(false);
   const isPassword = secureTextEntry === true && !multiline;
@@ -90,7 +92,7 @@ export function Field({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: { gap: 6 },
   label: {
     color: colors.ink,

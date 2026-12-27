@@ -20,12 +20,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { targetFromInput, targetPath } from "../lib/deeplink";
 import { goBackOrHome } from "../lib/navigation";
+import { HeaderBack } from "../components/HeaderBack";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 const REPEAT_SCAN_MS = 2500;
 
 export default function ScanScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -123,16 +126,8 @@ export default function ScanScreen() {
       <Stack.Screen
         options={{
           title: t("Scan a code"),
-          headerLeft: () => (
-            <Pressable
-              accessibilityLabel={t("Go back")}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => goBackOrHome(router)}
-              style={({ pressed }) => pressed && styles.pressed}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.white} />
-            </Pressable>
+          headerLeft: ({ tintColor }) => (
+            <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
           ),
         }}
       />
@@ -220,7 +215,7 @@ export default function ScanScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: {
     flexGrow: 1,
@@ -231,7 +226,7 @@ const styles = StyleSheet.create({
     height: 360,
     borderRadius: radii.lg,
     overflow: "hidden",
-    backgroundColor: colors.ink,
+    backgroundColor: colors.bar,
   },
   camera: { flex: 1 },
   frame: {
@@ -285,7 +280,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     minHeight: 48,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -316,7 +311,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: radii.md,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     alignItems: "center",
     justifyContent: "center",
   },

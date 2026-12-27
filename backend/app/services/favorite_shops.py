@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 
 from app import models
 from app.constants import FAVORITE_SHOP_STOCK
 from app.services import notifications
+
+_NAMES_IN_SUMMARY = 3
+_IDS_IN_SUMMARY = 200
 
 
 def add(db, customer: models.User, tenants: list[models.Tenant]) -> list[models.FavoriteShop]:
@@ -55,42 +58,55 @@ def remove(db, customer: models.User, slug: str) -> None:
 def notify_new_stock(db, tenant: models.Tenant, stock: models.Stock) -> int:
     """Queue in-app + push notices for followers of a shop with new stock.
 
-    Called inside the same stock-increasing transaction as restock alerts. One
-    follower receives one notice per stock row unless that row is restocked
-    under a different stock id.
+    Called inside the same stock-increasing transaction as restock alerts. A
+    follower who was recently told about this stock row is not told again.
     """
-    if stock.archived_at is not None or not stock.is_online or stock.available <= 0:
+    return notify_arrivals(db, tenant, [stock])
+
+
+def notify_arrivals(db, tenant: models.Tenant, stocks: list[models.Stock]) -> int:
+    """Tell followers about stock that arrived together, in one notice each."""
+    arrived = [stock for stock in stocks if stock.archived_at is None and stock.is_online and stock.available > 0]
+    if not arrived:
         return 0
 
     followers = list(
         db.scalars(
-            select(models.FavoriteShop)
-            .where(
-                models.FavoriteShop.tenant_id == tenant.id,
-                or_(
-                    models.FavoriteShop.last_notified_stock_id.is_(None),
-                    models.FavoriteShop.last_notified_stock_id != stock.id,
-                ),
-            )
-            .with_for_update(skip_locked=True)
+            select(models.FavoriteShop).where(models.FavoriteShop.tenant_id == tenant.id).with_for_update()
         ).all()
     )
     if not followers:
         return 0
 
-    card = stock.card
-    payload = {
-        "name": card.name,
-        "set_code": card.set_code,
-        "collector_number": card.collector_number,
-        "finish": stock.finish,
-        "condition": stock.condition,
-        "language": stock.language,
-        "price_minor": stock.price_minor,
-        "currency": stock.currency,
-        "stock_id": str(stock.id),
-        "shop_slug": tenant.slug,
-    }
+    first = arrived[0]
+    if len(arrived) == 1:
+        told = notifications.recently_told_about(db, tenant.id, FAVORITE_SHOP_STOCK, first.id)
+        followers = [
+            follower
+            for follower in followers
+            if follower.last_notified_stock_id != first.id and follower.user_id not in told
+        ]
+        payload = {
+            "name": first.card.name,
+            "set_code": first.card.set_code,
+            "collector_number": first.card.collector_number,
+            "finish": first.finish,
+            "condition": first.condition,
+            "language": first.language,
+            "price_minor": first.price_minor,
+            "currency": first.currency,
+            "stock_id": str(first.id),
+            "shop_slug": tenant.slug,
+        }
+    else:
+        payload = {
+            "count": len(arrived),
+            "names": list(dict.fromkeys(stock.card.name for stock in arrived[:_NAMES_IN_SUMMARY])),
+            # Lets later single-card changes see that these were announced.
+            "stock_ids": [str(stock.id) for stock in arrived[:_IDS_IN_SUMMARY]],
+            "shop_slug": tenant.slug,
+        }
+
     for follower in followers:
         notifications.enqueue(
             db,
@@ -100,5 +116,5 @@ def notify_new_stock(db, tenant: models.Tenant, stock: models.Stock) -> int:
             user_id=follower.user_id,
             push=True,
         )
-        follower.last_notified_stock_id = stock.id
+        follower.last_notified_stock_id = first.id
     return len(followers)

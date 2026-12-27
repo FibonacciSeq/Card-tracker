@@ -68,16 +68,16 @@ def test_register_and_refresh_push_token(client, db):
     assert last_seen > datetime(2020, 1, 1, tzinfo=UTC)
 
 
-def test_register_rejects_a_token_owned_by_another_customer(client, db):
+def test_a_shared_phone_moves_to_the_customer_who_registers_it(client, db):
     first = _customer(db, "first@example.com")
     second = _customer(db, "second@example.com")
     token = "apns-token-0123456789abcdef"
 
     assert _register(client, first, token, platform="ios").status_code == 201
 
-    conflict = _register(client, second, token, platform="ios")
-    assert conflict.status_code == 409
-    assert conflict.json()["detail"] == "This device token is registered to another account."
+    assert _register(client, second, token, platform="ios").status_code == 201
+    db.expire_all()
+    assert db.scalars(select(models.PushToken.user_id)).all() == [second.id]
 
 
 def test_unregister_is_idempotent_and_allows_re_registration(client, db):

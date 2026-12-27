@@ -20,6 +20,8 @@ cd "$backend"
 
 export CARDTRACKER_ENVIRONMENT=test
 export CARDTRACKER_OTP_RESEND_SECONDS=0
+# Every test signs in from the same address.
+export CARDTRACKER_LOGIN_RATE_LIMIT=100
 export CARDTRACKER_AUTO_CREATE_TABLES=true
 export CARDTRACKER_DATABASE_URL="sqlite+pysqlite:///$db"
 export CARDTRACKER_JWT_SECRET="e2e-secret-e2e-secret-e2e-secret-32"

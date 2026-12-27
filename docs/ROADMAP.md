@@ -169,7 +169,7 @@ Implementation and QA task list (in order):
 7. **Scale only after pilot evidence**
    - Add monitoring for notification failures, token expiration, and
      rate-limit events; review operational edge cases with pilot feedback.
-   - Move in-process rate limiting to Redis before running multiple API workers.
+   - Rate limits are shared through PostgreSQL; move them to Redis only if load asks for it.
    - Monitor staff notification volume and add per-event preferences if the
      pilot inbox becomes noisy; customer in-app and push notifications remain
      the primary delivery channels.

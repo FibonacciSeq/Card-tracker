@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     # scripted password guessing and reservation spam.
     login_rate_limit: int = 10
     login_rate_window_seconds: int = 300
+    # Wrong passwords per account from any address, before sign-in pauses.
+    login_failure_limit: int = 20
+    login_failure_window_seconds: int = 900
     allow_public_signup: bool = True
     signup_rate_limit: int = 5
     signup_rate_window_seconds: int = 3600

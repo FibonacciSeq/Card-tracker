@@ -22,7 +22,8 @@ import {
   toMinorUnits,
 } from "../lib/stockFilters";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 import { Field } from "./Field";
 import { PrimaryButton } from "./PrimaryButton";
 
@@ -55,6 +56,7 @@ export function FilterSheet({
   onApply: (filters: StockFilters) => void;
   onClose: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -316,6 +318,7 @@ function ChipGroup({
   isSelected: (value: string) => boolean;
   onToggle: (value: string) => void;
 }) {
+  const { styles } = useTheme(createStyles);
   if (options.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -356,6 +359,7 @@ function SelectField({
   placeholder: string;
   onSelect: (value: string | undefined) => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -468,7 +472,7 @@ function titleCase(value: string): string {
   return value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : value;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -531,7 +535,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   activeChip: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderColor: colors.primary,
   },
   chipLabel: {

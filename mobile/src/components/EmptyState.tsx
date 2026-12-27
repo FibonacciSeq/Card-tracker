@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 
-import { colors, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { spacing, type, type Colors } from "../theme";
 import { PrimaryButton } from "./PrimaryButton";
 
 type EmptyStateProps = {
@@ -19,6 +20,7 @@ export function EmptyState({
   actionLabel,
   onAction,
 }: EmptyStateProps) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.wrap}>
       <View style={styles.icon}>
@@ -33,7 +35,7 @@ export function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     alignItems: "center",
     paddingVertical: spacing.xxl,

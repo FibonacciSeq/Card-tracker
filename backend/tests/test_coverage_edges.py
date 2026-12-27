@@ -1184,15 +1184,16 @@ def test_complete_cancel_only_without_tenant_and_rollback(db, tenant, stock, mon
         service.complete_reservation(db, reservation)
 
 
-def test_expire_due_reservations_rolls_back_on_failure(db, tenant, stock, monkeypatch):
+def test_expire_due_reservations_survives_a_failure(db, tenant, stock, monkeypatch):
     from app.services import reservations as service
 
     reservation = _made_reservation(db, tenant, stock)
     reservation.expires_at = datetime.now(UTC) - timedelta(hours=1)
     db.commit()
     monkeypatch.setattr(service, "_release", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    with pytest.raises(RuntimeError):
-        service.expire_due_reservations(db)
+    assert service.expire_due_reservations(db) == 0
+    db.refresh(reservation)
+    assert reservation.status == "REQUESTED"
 
 
 def test_recompute_reserved_detects_and_repairs_mismatches(db, tenant, stock):

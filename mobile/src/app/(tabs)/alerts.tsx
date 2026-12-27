@@ -16,9 +16,11 @@ import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
 import { useRestockAlerts } from "../../state/restockAlerts";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function AlertsScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -188,22 +190,22 @@ export default function AlertsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   intro: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.lg,
     padding: spacing.lg,
     gap: spacing.sm,
   },
   eyebrow: {
-    color: "#D8E8E1",
+    color: colors.onFillMuted,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.4,
   },
   title: { color: colors.white, fontSize: type.title, fontWeight: "900", letterSpacing: -0.4 },
-  subtitle: { color: "#D8E8E1", fontSize: type.small, lineHeight: 19 },
+  subtitle: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
   list: { gap: spacing.md },
   card: {
     backgroundColor: colors.surface,
