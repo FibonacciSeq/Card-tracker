@@ -934,6 +934,7 @@ class WantListMatchRowOut(BaseModel):
     raw: str
     quantity: int
     status: str
+    any_version: bool = Field(description="The line names a card with several printings but no set, so any will do.")
     selected_card_id: uuid.UUID | None = None
     candidates: list[WantListCandidateOut] = Field(default_factory=list)
     error: str | None = None

@@ -3600,6 +3600,11 @@ export interface components {
             quantity: number;
             /** Status */
             status: string;
+            /**
+             * Any Version
+             * @description The line names a card with several printings but no set, so any will do.
+             */
+            any_version: boolean;
             /** Selected Card Id */
             selected_card_id?: string | null;
             /** Candidates */

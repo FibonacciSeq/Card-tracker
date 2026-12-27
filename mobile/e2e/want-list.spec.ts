@@ -40,6 +40,7 @@ test("any version of a card shows every print that shops have", async ({ page })
               raw: "2 Lightning Bolt",
               quantity: 2,
               status: "ambiguous",
+              any_version: true,
               selected_card_id: null,
               candidates: [{ card: old }, { card: newer }],
               error: null,
@@ -79,14 +80,9 @@ test("any version of a card shows every print that shops have", async ({ page })
   await page.getByText("Check list").click();
 
   const checkShops = page.getByText("Check shop availability");
-  await page.getByRole("radio", { name: "LEA #161" }).click();
-  await checkShops.click();
-  await expect(page.getByText("Not in stock · 0 shops · total 0")).toBeVisible();
-
-  // The choice can still be changed after it was made.
-  const any = page.getByRole("radio", { name: "Any version" });
-  await any.click();
-  await expect(any).toBeChecked();
+  // The list names no set, so any version is chosen without a tap.
+  await expect(page.getByRole("radio", { name: "Any version" })).toBeChecked();
+  await expect(page.getByText("Found 1/1 cards · 0 need review")).toBeVisible();
   await checkShops.click();
   await expect(page.getByText("Available now · 1 shop · total 5")).toBeVisible();
   await expect(page.getByText("Set m10 (M10 #146)")).toHaveCount(2);
@@ -94,8 +90,12 @@ test("any version of a card shows every print that shops have", async ({ page })
 
   await page.getByText("Show all 5").click();
   await expect(page.getByText("Set m10 (M10 #146)")).toHaveCount(3);
+
+  await page.getByRole("radio", { name: "LEA #161" }).click();
+  await checkShops.click();
+  await expect(page.getByText("Not in stock · 0 shops · total 0")).toBeVisible();
   expect(asked).toEqual([
-    [{ card_id: "c1", any_version: false, quantity: 2 }],
     [{ card_id: "c1", any_version: true, quantity: 2 }],
+    [{ card_id: "c1", any_version: false, quantity: 2 }],
   ]);
 });

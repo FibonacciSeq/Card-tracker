@@ -242,6 +242,7 @@ def match_want_list(payload: schemas.WantListMatchIn, db: Session = Depends(get_
                 raw=result.row.raw,
                 quantity=result.row.quantity,
                 status=result.status,
+                any_version=result.status == "ambiguous" and not (result.row.set_code or result.row.collector_number),
                 selected_card_id=uuid.UUID(result.selected_card_id) if result.selected_card_id else None,
                 candidates=[
                     schemas.WantListCandidateOut(card=serializers.card_out(card)) for card in result.candidates

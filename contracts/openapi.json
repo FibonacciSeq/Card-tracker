@@ -10221,6 +10221,11 @@
             "type": "string",
             "title": "Status"
           },
+          "any_version": {
+            "type": "boolean",
+            "title": "Any Version",
+            "description": "The line names a card with several printings but no set, so any will do."
+          },
           "selected_card_id": {
             "anyOf": [
               {
@@ -10257,7 +10262,8 @@
           "line",
           "raw",
           "quantity",
-          "status"
+          "status",
+          "any_version"
         ],
         "title": "WantListMatchRowOut"
       },

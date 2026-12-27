@@ -615,3 +615,24 @@ def test_availability_of_any_version_lists_every_printing_in_shops(client: TestC
     # One printing and any version of it can be asked for side by side.
     both = check({"card_id": str(second.id)}, {"card_id": str(second.id), "any_version": True, "finish": "foil"})
     assert [(row["any_version"], row["total_available"]) for row in both] == [(False, 3), (True, 1)]
+
+
+def test_match_asks_for_any_version_only_without_a_set(client: TestClient, db: Session):
+    _add_card(db, name="Lightning Bolt", provider_id="a1", set_code="LEA", collector_number="1")
+    _add_card(db, name="Lightning Bolt", provider_id="a2", set_code="M10", collector_number="2")
+    _add_card(db, name="Lightning Bolt", provider_id="a3", set_code="M10", collector_number="3")
+    _add_card(db, name="Sol Ring", provider_id="a4", set_code="LEA", collector_number="4")
+    text = (
+        "name,set_code,collector_number\nLightning Bolt,,\nLightning Bolt,M10,\nLightning Bolt,,9\nSol Ring,,\nNope,,\n"
+    )
+
+    res = client.post("/v1/cards/want-list/match", json={"text": text, "format": "csv"})
+
+    assert res.status_code == 200
+    assert [(row["status"], row["any_version"]) for row in res.json()["rows"]] == [
+        ("ambiguous", True),
+        ("ambiguous", False),
+        ("ambiguous", False),
+        ("matched", False),
+        ("not_found", False),
+    ]

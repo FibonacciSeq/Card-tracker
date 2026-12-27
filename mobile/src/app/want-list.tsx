@@ -76,10 +76,13 @@ export default function WantListScreen() {
       setAvailability(null);
       setSummary(data.summary);
       setRows(
-        data.rows.map((row) => ({
-          ...row,
-          selectedCardId: row.selected_card_id,
-        })),
+        data.rows.map((row) => {
+          const first = row.candidates?.[0]?.card.id;
+          // Without a set in the list, any version is what the customer asked for.
+          return row.any_version && first
+            ? { ...row, anyVersion: true, selectedCardId: first, status: "matched" }
+            : { ...row, selectedCardId: row.selected_card_id };
+        }),
       );
     },
     onError: (error) => {
