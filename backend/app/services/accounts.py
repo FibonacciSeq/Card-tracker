@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.config import settings
-from app.db import set_customer_context, set_tenant_context
+from app.db import set_customer_context, set_push_worker_context, set_tenant_context
 from app.security import (
     create_customer_access_token,
     create_customer_refresh_token,
@@ -470,6 +470,8 @@ def login_with_password(
         window_seconds=settings.login_rate_window_seconds,
         extra=_email_rate_key(email),
     )
+    failures = ratelimit.FailureGuard("password-login", _email_rate_key(email))
+    failures.check()
 
     customer = _find_customer(db, email)
     if (
@@ -478,6 +480,7 @@ def login_with_password(
         or customer.password_hash is None
         or not verify_password(customer.password_hash, password)
     ):
+        failures.record()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -714,6 +717,14 @@ def revoke_customer_refresh_tokens(
     rows = db.scalars(stmt).all()
     for row in rows:
         row.revoked_at = models.utcnow()
+    if refresh_token is None:
+        # Every device was signed out, so none may keep receiving notices.
+        set_customer_context(db, customer_id)
+        db.execute(
+            update(models.PushToken)
+            .where(models.PushToken.user_id == customer_id, models.PushToken.revoked_at.is_(None))
+            .values(revoked_at=models.utcnow())
+        )
     audit.record_customer(
         db,
         customer_id=customer_id,
@@ -787,13 +798,13 @@ def register_push_token(
     token = payload.token.strip()
     token_hash = _push_token_hash(token)
     now = models.utcnow()
-    row = db.scalar(select(models.PushToken).where(models.PushToken.token_hash == token_hash))
+    # A phone belongs to whoever is signed in on it now. Another customer's row
+    # is hidden by row-level security, so look it up as the push worker does;
+    # knowing the secret device token is the proof of holding the phone.
+    set_push_worker_context(db)
+    row = db.scalar(select(models.PushToken).where(models.PushToken.token_hash == token_hash).with_for_update())
     if row is not None:
-        if row.user_id != customer.id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This device token is registered to another account.",
-            )
+        row.user_id = customer.id
         row.token = token
         row.platform = payload.platform
         row.last_seen_at = now
@@ -808,6 +819,8 @@ def register_push_token(
             last_seen_at=now,
         )
         db.add(row)
+    db.flush()
+    set_push_worker_context(db, enabled=False)
     db.commit()
     db.refresh(row)
     return schemas.PushTokenOut.model_validate(row)

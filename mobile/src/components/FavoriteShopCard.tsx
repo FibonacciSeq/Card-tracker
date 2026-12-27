@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { FavoriteShop } from "../state/favorites";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function FavoriteShopCard({
   shop,
@@ -17,6 +18,7 @@ export function FavoriteShopCard({
   onPress: () => void;
   onRemove: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const name = shop.brand_name || shop.name;
   const contact = shop.contact as { address?: unknown } | undefined;
@@ -72,7 +74,7 @@ export function FavoriteShopCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",

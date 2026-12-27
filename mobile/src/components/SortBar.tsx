@@ -3,7 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
 import type { StockSort } from "../api/types";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 const SORTS: { value: StockSort; label: string }[] = [
   { value: "relevance", label: "Best match" },
@@ -28,6 +29,7 @@ export function SortBar({
   activeFilterCount: number;
   onPressFilters: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   return (
     <ScrollView
@@ -81,7 +83,7 @@ export function SortBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   content: {
     gap: spacing.sm,
     paddingVertical: spacing.xs,
@@ -98,7 +100,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   activeChip: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderColor: colors.primary,
   },
   label: {

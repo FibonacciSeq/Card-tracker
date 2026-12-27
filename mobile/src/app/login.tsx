@@ -17,11 +17,13 @@ import { LoadingState } from "../components/LoadingState";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { useAuth } from "../state/auth";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type Mode = "signin" | "signup" | "reset";
 
 export default function LoginScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLocale();
@@ -501,6 +503,7 @@ function safeNextPath(value: string | string[] | undefined): string {
 }
 
 function Notice({ text }: { text: string }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.notice}>
       <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
@@ -510,6 +513,7 @@ function Notice({ text }: { text: string }) {
 }
 
 function ErrorBox({ text }: { text: string }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.errorBox}>
       <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
@@ -519,6 +523,7 @@ function ErrorBox({ text }: { text: string }) {
 }
 
 function DebugCode({ code }: { code: string | null }) {
+  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   if (!__DEV__ || !code) return null;
   return (
@@ -531,7 +536,7 @@ function DebugCode({ code }: { code: string | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   brandMark: {

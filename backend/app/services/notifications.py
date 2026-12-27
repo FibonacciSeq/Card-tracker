@@ -10,8 +10,9 @@ challenge tables.
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, select
 
 from app import models
 from app.config import settings
@@ -89,6 +90,25 @@ def enqueue_staff(db, tenant_id: uuid.UUID, kind: str, payload: dict) -> list[mo
         )
     ).all()
     return [enqueue(db, tenant_id, kind, payload, user_id=user_id) for user_id in user_ids]
+
+
+# A card that comes back after this long is news again.
+STOCK_NOTICE_REPEAT_DAYS = 30
+
+
+def recently_told_about(db, tenant_id: uuid.UUID, kind: str, stock_id: uuid.UUID) -> set[uuid.UUID]:
+    """Customers who already got a ``kind`` notice covering this stock row."""
+    return set(
+        db.scalars(
+            select(models.Notification.user_id).where(
+                models.Notification.tenant_id == tenant_id,
+                models.Notification.kind == kind,
+                models.Notification.channel == "in_app",
+                models.Notification.created_at >= models.utcnow() - timedelta(days=STOCK_NOTICE_REPEAT_DAYS),
+                cast(models.Notification.payload, String).like(f"%{stock_id}%"),
+            )
+        ).all()
+    )
 
 
 SKIPPED_DELIVERY_ERRORS = (
@@ -379,6 +399,14 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         body = (
             f"The card you asked for is in and reserved under {payload.get('reservation_ref', '')}.\n"
             f"Please collect it before {_when(payload.get('expires_at'))}."
+        )
+        return subject, body
+
+    if kind == FAVORITE_SHOP_STOCK and payload.get("count"):
+        subject = f"{payload['count']} new cards at {shop}"
+        body = (
+            f"New in stock at {shop}: {', '.join(payload.get('names') or [])} and more.\n\n"
+            f"Open the shop in the app: {app_card_url(tenant, payload)}\n"
         )
         return subject, body
 

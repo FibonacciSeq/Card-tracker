@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMoney, formatRemaining } from "../lib/format";
 import { useLocale } from "../state/locale";
 import type { SavedCardRequest } from "../state/specialOrders";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 import { StatusPill } from "./StatusPill";
 
 export function RequestCard({
@@ -14,6 +15,7 @@ export function RequestCard({
   request: SavedCardRequest;
   onPress: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const price = request.quote_price ?? request.target_price;
   const quoteActive = request.status === "QUOTED" && request.quote_expires_at;
@@ -57,7 +59,7 @@ export function RequestCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,

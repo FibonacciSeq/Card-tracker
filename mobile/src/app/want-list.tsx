@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,15 +14,17 @@ import * as DocumentPicker from "expo-document-picker";
 
 import { getWantListAvailability, matchWantList } from "../api/client";
 import type { WantListAvailability, WantListMatchRow } from "../api/types";
+import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
 import { Field } from "../components/Field";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type RowState = WantListMatchRow & { selectedCardId?: string | null };
 
-function statusColor(status: string): string {
+function statusColor(status: string, colors: Colors): string {
   if (status === "matched") return colors.success;
   if (status === "ambiguous") return colors.accent;
   return colors.danger;
@@ -37,6 +38,7 @@ function statusLabel(status: string): string {
 }
 
 export default function WantListScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -45,12 +47,21 @@ export default function WantListScreen() {
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [availability, setAvailability] = useState<WantListAvailability | null>(null);
 
+  const [failure, setFailure] = useState<string | null>(null);
+
+  // Shown on the page: native alerts do not exist in browsers.
+  function fail(title: string, error: unknown) {
+    const reason = error instanceof Error ? t(error.message) : t("Please try again.");
+    setFailure(`${t(title)}: ${reason}`);
+  }
+
   const matchMutation = useMutation({
     mutationFn: async () => {
       const trimmed = text.trim();
       if (!trimmed) throw new Error(t("Paste a list first."));
       return matchWantList({ text: trimmed });
     },
+    onMutate: () => setFailure(null),
     onSuccess: (data) => {
       setAvailability(null);
       setSummary(data.summary);
@@ -62,7 +73,7 @@ export default function WantListScreen() {
       );
     },
     onError: (error) => {
-      Alert.alert(t("Could not check list"), error instanceof Error ? error.message : t("Please try again."));
+      fail("Could not check list", error);
     },
   });
 
@@ -77,11 +88,12 @@ export default function WantListScreen() {
       if (items.length === 0) throw new Error(t("No matched cards to check yet."));
       return getWantListAvailability({ items });
     },
+    onMutate: () => setFailure(null),
     onSuccess: (data) => {
       setAvailability(data);
     },
     onError: (error) => {
-      Alert.alert(t("Could not check availability"), error instanceof Error ? error.message : t("Please try again."));
+      fail("Could not check availability", error);
     },
   });
 
@@ -91,6 +103,7 @@ export default function WantListScreen() {
   ).length;
 
   async function importFile() {
+    setFailure(null);
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["text/plain", "text/csv", "text/comma-separated-values", "application/csv", "*/*"],
@@ -106,7 +119,7 @@ export default function WantListScreen() {
       setSummary(null);
       setAvailability(null);
     } catch (error) {
-      Alert.alert(t("Could not read file"), error instanceof Error ? error.message : t("Please try again."));
+      fail("Could not read file", error);
     }
   }
 
@@ -129,16 +142,8 @@ export default function WantListScreen() {
     return map;
   }, [availability]);
 
-  const backButton = () => (
-    <Pressable
-      accessibilityLabel={t("Go back")}
-      accessibilityRole="button"
-      hitSlop={8}
-      onPress={() => router.navigate("/")}
-      style={({ pressed }) => pressed && styles.pressed}
-    >
-      <Ionicons name="arrow-back" size={24} color={colors.white} />
-    </Pressable>
+  const backButton = ({ tintColor }: HeaderTint) => (
+    <HeaderBack onPress={() => router.navigate("/")} tintColor={tintColor} />
   );
 
   return (
@@ -194,6 +199,11 @@ export default function WantListScreen() {
               style={styles.checkButton}
             />
           </View>
+          {failure ? (
+            <Text accessibilityLiveRegion="assertive" role="alert" style={styles.failure}>
+              {failure}
+            </Text>
+          ) : null}
         </View>
 
         {summary ? (
@@ -212,7 +222,7 @@ export default function WantListScreen() {
                     <Text style={styles.rowName} numberOfLines={2}>
                       {row.quantity}x {row.raw || t("Unknown line")}
                     </Text>
-                    <Text style={[styles.badge, { color: statusColor(row.status) }]}>
+                    <Text style={[styles.badge, { color: statusColor(row.status, colors) }]}>
                       {statusLabel(row.status)}
                     </Text>
                   </View>
@@ -308,7 +318,8 @@ export default function WantListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
+  failure: { color: colors.danger, fontSize: type.small, lineHeight: 18 },
   screen: { flex: 1, backgroundColor: colors.background },
   pressed: { opacity: 0.7 },
   intro: {

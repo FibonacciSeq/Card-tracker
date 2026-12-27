@@ -5,7 +5,7 @@ import { useCleanupAuditLog, useRefreshScryfallPrices, useSettings, useUpdateSet
 import type { SettingsUpdate, StaffShop } from "../api/types";
 import { useLocale } from "../state/localeContext";
 import { usePreferences } from "../state/preferencesContext";
-import {
+import { ACTIVITY_FILTERS,
   THEME_OPTIONS,
   TIME_FORMAT_OPTIONS,
   type StockViewPreference,
@@ -202,12 +202,9 @@ function PersonalPreferencesSection() {
                 onChange={(event) => updatePreferences({ requestsDefaultStatus: event.target.value })}
               >
                 <option value="ALL">{t("All statuses")}</option>
-                <option value="SUBMITTED">{t("New")}</option>
-                <option value="NEEDS_INFO">{t("Needs info")}</option>
+                <option value="REQUESTED">{t("Requested")}</option>
                 <option value="QUOTED">{t("Quoted")}</option>
                 <option value="ACCEPTED">{t("Accepted")}</option>
-                <option value="ORDERED">{t("Ordered")}</option>
-                <option value="ARRIVED">{t("Arrived")}</option>
                 <option value="CONVERTED">{t("Converted")}</option>
                 <option value="DECLINED">{t("Declined")}</option>
                 <option value="CANCELLED">{t("Cancelled")}</option>
@@ -223,10 +220,11 @@ function PersonalPreferencesSection() {
                 value={preferences.activityDefaultFilter}
                 onChange={(event) => updatePreferences({ activityDefaultFilter: event.target.value })}
               >
-                <option value="">{t("All activity")}</option>
-                <option value="catalog">{t("Stock & settings")}</option>
-                <option value="reservations">{t("Reservations")}</option>
-                <option value="requests">{t("Special orders")}</option>
+                {ACTIVITY_FILTERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

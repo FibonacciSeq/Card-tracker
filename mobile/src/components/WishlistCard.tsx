@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { WishlistCard as WishlistCardItem } from "../state/wishlist";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function WishlistCard({
   item,
@@ -17,6 +18,7 @@ export function WishlistCard({
   onPress: () => void;
   onRemove: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const setLine = [item.setCode.toUpperCase(), item.collectorNumber ? `#${item.collectorNumber}` : ""]
     .filter(Boolean)
@@ -82,7 +84,7 @@ export function WishlistCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "flex-start",

@@ -1,12 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router/js-tabs";
 import type { ComponentProps } from "react";
-import { Platform, useColorScheme, type ColorValue } from "react-native";
+import { Platform, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useLocale } from "../../state/locale";
-import { usePreferences } from "../../state/preferences";
-import { colors, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { type } from "../../theme";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -23,6 +23,7 @@ function TabIcon({
   inactive: IoniconName;
   size: number;
 }) {
+  const { colors } = useTheme();
   const iconColor = color == null || typeof color === "number" ? colors.inkMuted : color;
   return <Ionicons color={iconColor} name={focused ? active : inactive} size={size} />;
 }
@@ -51,22 +52,15 @@ function tabIcon(active: IoniconName, inactive: IoniconName) {
 const WEB_TAB_BAR_HEIGHT = 1 + 5 + 28 + 16;
 
 export default function TabsLayout() {
+  const { colors } = useTheme();
   const { t } = useLocale();
   const insets = useSafeAreaInsets();
-  const systemScheme = useColorScheme();
-  const { preferences } = usePreferences();
-  const effectiveScheme =
-    preferences.appearance === "system" ? systemScheme ?? "light" : preferences.appearance;
-  const navColors =
-    effectiveScheme === "dark"
-      ? { background: "#121614", ink: "#F5F0E6" }
-      : { background: colors.background, ink: colors.ink };
 
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: navColors.background },
-        headerTintColor: navColors.ink,
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.ink,
         headerTitleStyle: { fontWeight: "800", fontSize: type.heading },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.background },

@@ -12,8 +12,10 @@ import smtplib
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from datetime import time as dt_time
 from email.message import EmailMessage
 from typing import Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -29,15 +31,31 @@ logger = logging.getLogger(__name__)
 INTERVAL_SECONDS = 10
 BACKOFF_BASE_SECONDS = 60
 BACKOFF_MAX_SECONDS = 3600
-# Until per-customer quiet-hours windows are stored, use a conservative
-# overnight window instead of suppressing notifications for the whole day.
-QUIET_HOURS_START_UTC = 22
-QUIET_HOURS_END_UTC = 8
+# Quiet hours follow the shop's clock: customers hold cards at local shops, and
+# no time zone is stored per customer.
+QUIET_HOURS_START = 22
+QUIET_HOURS_END = 8
 
 
-def in_quiet_hours(now: datetime | None = None) -> bool:
-    hour = (now or datetime.now(UTC)).hour
-    return hour >= QUIET_HOURS_START_UTC or hour < QUIET_HOURS_END_UTC
+def quiet_hours_end(now: datetime, timezone_name: str) -> datetime | None:
+    """When the current quiet hours end, or None outside them."""
+    try:
+        zone = ZoneInfo(timezone_name)
+    except (ValueError, ZoneInfoNotFoundError):
+        zone = ZoneInfo("UTC")
+    local = now.astimezone(zone)
+    if QUIET_HOURS_END <= local.hour < QUIET_HOURS_START:
+        return None
+    day = local.date() + timedelta(days=1 if local.hour >= QUIET_HOURS_START else 0)
+    return datetime.combine(day, dt_time(QUIET_HOURS_END), tzinfo=zone).astimezone(UTC)
+
+
+def _held_until(db: Session, row: models.Notification, tenant: models.Tenant, now: datetime) -> datetime | None:
+    """Quiet hours delay a notice until morning; they never drop it."""
+    customer = db.get(models.User, row.user_id) if row.user_id else None
+    if customer is None or not customer.quiet_hours_enabled:
+        return None
+    return quiet_hours_end(now, tenant.timezone)
 
 
 def customer_notification_allowed(db: Session, *, user_id: uuid.UUID | None, channel: str) -> bool:
@@ -47,7 +65,7 @@ def customer_notification_allowed(db: Session, *, user_id: uuid.UUID | None, cha
     customer = db.get(models.User, user_id)
     if customer is None or not customer.is_active:
         return False
-    if customer.notifications_opt_out or (customer.quiet_hours_enabled and in_quiet_hours()):
+    if customer.notifications_opt_out:
         return False
     if channel == "email" and not customer.email_notifications_enabled:
         return False
@@ -232,6 +250,10 @@ def deliver_tenant(
             row.sent_at = now
             row.error = "Customer notification preferences disabled"
             continue
+        held_until = _held_until(db, row, tenant, now)
+        if held_until is not None:
+            row.next_attempt_at = held_until
+            continue
         try:
             subject, body = notifications.render(row, tenant)
             assert row.recipient is not None
@@ -313,6 +335,10 @@ def deliver_push(
         if not customer_notification_allowed(db, user_id=row.user_id, channel="push"):
             row.sent_at = now
             row.error = "Customer notification preferences disabled"
+            continue
+        held_until = _held_until(db, row, tenant, now)
+        if held_until is not None:
+            row.next_attempt_at = held_until
             continue
 
         tokens = list(

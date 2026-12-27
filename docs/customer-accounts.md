@@ -239,7 +239,7 @@ there is no separate rating table and no customer-facing score.
 `POST /v1/auth/otp/request`
 
 - Normalize the email: trim and lower-case.
-- Apply two in-process rate limits:
+- Apply two rate limits:
   - per client IP;
   - per hashed email.
 - Enforce a 60-second resend cooldown per email, also checked against the
@@ -621,9 +621,11 @@ POST /v1/me/favorite-shops
 ```
 
 Idempotently subscribe the customer to the given shops. Unknown or inactive shop
-slugs return 404. The app keeps the visible favorites on the device and calls
-this endpoint when a signed-in customer adds a heart, removes one, or restores a
-session; favorites made while signed out stay local-only.
+slugs return 404. Favorites made as a guest join the first account that signs in.
+After that the account's list is the truth on every device: only changes the
+server has not confirmed yet are sent, and signing out clears the device's copy
+so the next customer never inherits it. The wishlist works the same way
+(`mobile/src/state/useAccountList.ts`).
 
 ```http
 GET /v1/me/favorite-shops
@@ -638,8 +640,10 @@ writes by `tenant_id`.
 
 When a stock row gains available stock, the stock-changing transaction enqueues
 `FAVORITE_SHOP_STOCK` in-app + push rows for that shop's followers, with a card
-deep link and one notice per stock row. Guests have no backend favorite
-subscription and receive no remote notice.
+deep link. A stock row already announced to a follower in the last 30 days is not
+announced again. A CSV import sends each follower one summary ("40 new cards"),
+and a released hold is not announced as new stock. Guests have no backend
+favorite subscription and receive no remote notice.
 
 ```http
 POST /v1/me/wishlist
@@ -757,7 +761,12 @@ tokens:
 ```
 
 The existing `POST /v1/me/push-tokens` and `DELETE /v1/me/push-tokens/{token}`
-endpoints are unchanged. Neither response returns the raw device token.
+endpoints never return the raw device token. Registering a token that another
+customer used moves it to the current customer (a shared phone), and revoking all
+sessions revokes every push token.
+
+Quiet hours run from 22:00 to 08:00 on the shop's clock. Push and event email are
+delayed until they end, never dropped.
 
 ### Public create endpoints
 
@@ -901,8 +910,8 @@ Create forms:
   deduped by `card.id`;
 - the screen and home shortcut count saved cards; tapping a saved card searches
   the home directory by name;
-- while signed in, add/remove calls `/v1/me/wishlist`, and sign-in pushes any
-  local guest entries to the account before merging the remote list;
+- while signed in, add/remove calls `/v1/me/wishlist`, and the first sign-in
+  adds local guest entries to the account; after that the account's list wins;
 - remote metadata wins on the same card, while a local saved timestamp is kept;
 - a failed sync leaves the local copy usable, and a later token rotation retries
   the initial push;
@@ -948,7 +957,7 @@ or OTP data.
 - Claimed rows keep their guest access token. On a shared device, signing out
   does not invalidate a previously saved guest token. This preserves the
   existing guest contract; a later "clear device data" control can address it.
-- Rate limiting remains in-process; Redis is still a production hardening item.
+- Rate limits are shared by every API instance through PostgreSQL.
 - Refresh token secrets are stored hashed; the table supports per-session
   revocation and rotation. A replayed or expired refresh token is rejected.
 - Logout with the current device's refresh token revokes only that row. A

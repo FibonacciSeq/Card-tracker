@@ -33,9 +33,11 @@ import { useAuth } from "../../state/auth";
 import { useReservations } from "../../state/reservations";
 import { useRestockAlerts } from "../../state/restockAlerts";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function HomeScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -108,7 +110,7 @@ export default function HomeScreen() {
         <View style={[styles.hero, { paddingTop: insets.top + spacing.xl }]}>
           <View style={styles.brand}>
             <View style={styles.brandMark}>
-              <Ionicons name="diamond-outline" size={15} color={colors.primary} />
+              <Ionicons name="diamond-outline" size={15} color={colors.primaryFill} />
             </View>
             <Text style={styles.brandText}>CARD TRACKER</Text>
           </View>
@@ -130,7 +132,7 @@ export default function HomeScreen() {
                 {t("Holds, wishlist, alerts, and requests across devices")}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={16} color="#D8E8E1" />
+            <Ionicons name="chevron-forward" size={16} color={colors.onFillMuted} />
           </Pressable>
           <Pressable
             accessibilityHint={t("Opens the camera to scan a QR code at a shop")}
@@ -139,7 +141,7 @@ export default function HomeScreen() {
             onPress={() => router.push("/scan")}
             style={({ pressed }) => [styles.scanButton, pressed && styles.scanPressed]}
           >
-            <Ionicons name="qr-code-outline" size={18} color={colors.primary} />
+            <Ionicons name="qr-code-outline" size={18} color={colors.primaryFill} />
             <Text style={styles.scanLabel}>{t("scanShopCode")}</Text>
           </Pressable>
           <Pressable
@@ -303,6 +305,7 @@ function Step({
   number: string;
   label: string;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.step}>
       <View style={styles.stepIcon}>
@@ -314,10 +317,10 @@ function Step({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   hero: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl,
     borderBottomLeftRadius: 28,
@@ -347,7 +350,7 @@ const styles = StyleSheet.create({
     maxWidth: 300,
   },
   subtitle: {
-    color: "#D8E8E1",
+    color: colors.onFillMuted,
     fontSize: type.body,
     lineHeight: 22,
     marginTop: spacing.sm,
@@ -367,7 +370,7 @@ const styles = StyleSheet.create({
   },
   accountText: { flex: 1, gap: 1 },
   accountTitle: { color: colors.white, fontSize: type.small, fontWeight: "800" },
-  accountSubtitle: { color: "#D8E8E1", fontSize: type.tiny },
+  accountSubtitle: { color: colors.onFillMuted, fontSize: type.tiny },
   scanButton: {
     marginTop: spacing.sm,
     alignSelf: "flex-start",
@@ -381,7 +384,7 @@ const styles = StyleSheet.create({
   },
   scanPressed: { opacity: 0.85 },
   scanLabel: {
-    color: colors.primary,
+    color: colors.primaryFill,
     fontSize: type.small,
     fontWeight: "800",
   },

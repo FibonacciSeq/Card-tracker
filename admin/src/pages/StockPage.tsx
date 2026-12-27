@@ -15,6 +15,9 @@ import {
   useUpdateStock,
 } from "../api/queries";
 import type { StaffStock, StockImportReportWithRates } from "../api/types";
+import { useAuth } from "../auth/context";
+import { AddCardPanel } from "../components/AddCardPanel";
+import { LoadMore } from "../components/LoadMore";
 import { StockLevels } from "../components/StockLevels";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
@@ -34,6 +37,7 @@ export function StockPage() {
   const staleOnly = !archivedView && staleFromUrl;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
   const [deleteArchiveOpen, setDeleteArchiveOpen] = useState(false);
@@ -41,13 +45,16 @@ export function StockPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const query = useDebounced(search.trim());
-  const { data, isPending, error, refetch, isFetching } = useStock(query, onlyOnline, staleOnly, archivedView);
+  const stock = useStock(query, onlyOnline, staleOnly, archivedView);
+  const { data, isPending, error, refetch, isFetching } = stock;
+  const isOwner = useAuth().session?.me.role === "owner";
   const archive = useArchiveAllStock();
   const deleteArchive = useDeleteAllArchivedStock();
   const confirmAllStale = useConfirmAllStaleStock();
   const [confirmStaleNotice, setConfirmStaleNotice] = useState<string | null>(null);
 
-  const items = data?.items ?? [];
+  const items = data ?? [];
+  const shown = stock.hasNextPage ? `${items.length}+` : items.length;
 
   function setStaleOnly(next: boolean) {
     const params = new URLSearchParams(searchParams);
@@ -60,6 +67,7 @@ export function StockPage() {
     setArchivedView(archived);
     setExpanded(null);
     setImportOpen(false);
+    setAddOpen(false);
     setArchiveOpen(false);
     setDeleteArchiveOpen(false);
     setArchiveNotice(null);
@@ -215,16 +223,16 @@ export function StockPage() {
           {isPending
             ? t("Loading…")
             : archivedView
-              ? t("{count} archived cards", { count: items.length })
+              ? t("{count} archived cards", { count: shown })
               : staleOnly
-                ? t("{count} stale cards", { count: items.length })
-                : t("{count} cards", { count: items.length })}
+                ? t("{count} stale cards", { count: shown })
+                : t("{count} cards", { count: shown })}
         </span>
         <div className="toolbar__actions">
           <button type="button" className="btn btn--small" onClick={() => void downloadCsv()} disabled={exporting}>
             {exporting ? t("Exporting…") : t("Export CSV")}
           </button>
-          {archivedView ? (
+          {archivedView && isOwner ? (
             <button
               type="button"
               className="btn btn--small btn--danger"
@@ -251,25 +259,42 @@ export function StockPage() {
               </button>
               <button
                 type="button"
+                className="btn btn--small btn--primary"
+                onClick={() => {
+                  setImportOpen(false);
+                  setAddOpen((open) => !open);
+                }}
+                aria-expanded={addOpen}
+                data-testid="add-card-toggle"
+              >
+                {t("Add card")}
+              </button>
+              <button
+                type="button"
                 className="btn btn--small"
-                onClick={() => setImportOpen((open) => !open)}
+                onClick={() => {
+                  setAddOpen(false);
+                  setImportOpen((open) => !open);
+                }}
                 aria-expanded={importOpen}
                 data-testid="import-toggle"
               >
                 {t("Import CSV")}
               </button>
-              <button
-                type="button"
-                className="btn btn--small btn--danger"
-                onClick={() => {
-                  setArchiveNotice(null);
-                  archive.reset();
-                  setArchiveOpen(true);
-                }}
-                data-testid="archive-all"
-              >
-                {t("Archive all stock")}
-              </button>
+              {isOwner ? (
+                <button
+                  type="button"
+                  className="btn btn--small btn--danger"
+                  onClick={() => {
+                    setArchiveNotice(null);
+                    archive.reset();
+                    setArchiveOpen(true);
+                  }}
+                  data-testid="archive-all"
+                >
+                  {t("Archive all stock")}
+                </button>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -397,6 +422,8 @@ export function StockPage() {
         </section>
       ) : null}
 
+      {addOpen && !archivedView ? <AddCardPanel onClose={() => setAddOpen(false)} /> : null}
+
       {importOpen && !archivedView ? <StockImport onClose={() => setImportOpen(false)} /> : null}
 
       {error ? (
@@ -451,6 +478,8 @@ export function StockPage() {
           </div>
         ) : null}
       </div>
+
+      <LoadMore list={stock} />
     </div>
   );
 }
@@ -469,6 +498,7 @@ function StockRow({
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
   const restore = useRestoreStock();
+  const isOwner = useAuth().session?.me.role === "owner";
   const remove = useDeleteArchivedStock();
   const confirm = useConfirmStock();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -588,17 +618,19 @@ function StockRow({
                   >
                     {restore.isPending ? t("Restoring…") : t("Restore")}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--danger"
-                    onClick={() => {
-                      remove.reset();
-                      setConfirmingDelete(true);
-                    }}
-                    data-testid="stock-delete"
-                  >
-                    {t("Delete")}
-                  </button>
+                  {isOwner ? (
+                    <button
+                      type="button"
+                      className="btn btn--small btn--danger"
+                      onClick={() => {
+                        remove.reset();
+                        setConfirmingDelete(true);
+                      }}
+                      data-testid="stock-delete"
+                    >
+                      {t("Delete")}
+                    </button>
+                  ) : null}
                 </>
               )}
             </div>
@@ -640,7 +672,10 @@ function StockEditor({ item, onClose }: { item: StaffStock; onClose: () => void 
   const sell = useSellStock();
   const confirm = useConfirmStock();
 
-  const [quantity, setQuantity] = useState(String(item.on_hand));
+  // The typed count and the count it replaces. The server refuses the save when
+  // the count has changed since, so a recount cannot undo a sale.
+  const [recount, setRecount] = useState<{ value: string; from: number } | null>(null);
+  const quantity = recount?.value ?? String(item.on_hand);
   const [price, setPrice] = useState((item.price.amount_minor / 100).toFixed(2));
   const [delta, setDelta] = useState("1");
   const [reason, setReason] = useState("");
@@ -654,11 +689,23 @@ function StockEditor({ item, onClose }: { item: StaffStock; onClose: () => void 
     return cause instanceof ApiError ? t(cause.message) : String(cause);
   }
 
-  function saveStock(next: { quantity?: number; price_minor?: number; is_online?: boolean }, message: string) {
+  function saveStock(next: { price_minor?: number; is_online?: boolean }, message: string) {
     setNotice(null);
     update.mutate(
       { id: item.stock_id, patch: next },
       { onSuccess: () => setNotice(message) },
+    );
+  }
+
+  function saveRecount() {
+    setNotice(null);
+    update.mutate(
+      {
+        id: item.stock_id,
+        patch: { quantity: Number(quantity), expected_quantity: recount?.from ?? item.on_hand },
+      },
+      // Saved or refused, the field goes back to following the real count.
+      { onSuccess: () => setNotice(t("On-hand count saved.")), onSettled: () => setRecount(null) },
     );
   }
 
@@ -677,13 +724,15 @@ function StockEditor({ item, onClose }: { item: StaffStock; onClose: () => void 
               type="number"
               min={0}
               value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) =>
+                setRecount({ value: event.target.value, from: recount?.from ?? item.on_hand })
+              }
             />
             <button
               type="button"
               className="btn btn--small"
               disabled={busy || quantity === ""}
-              onClick={() => saveStock({ quantity: Number(quantity) }, t("On-hand count saved."))}
+              onClick={saveRecount}
             >
               {t("Save")}
             </button>

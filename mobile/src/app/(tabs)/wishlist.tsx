@@ -9,9 +9,11 @@ import { WishlistCard } from "../../components/WishlistCard";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useWishlist } from "../../state/wishlist";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function WishlistScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
@@ -93,7 +95,7 @@ export default function WishlistScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg },
   section: { gap: spacing.md },

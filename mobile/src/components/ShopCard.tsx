@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ShopSearch } from "../api/types";
 import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function ShopCard({
   shop,
@@ -18,6 +19,7 @@ export function ShopCard({
   favorite?: boolean;
   onToggleFavorite?: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const name = shop.brand_name || shop.name;
   const contact = shop.contact as { address?: unknown } | undefined;
@@ -111,7 +113,7 @@ export function ShopCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",

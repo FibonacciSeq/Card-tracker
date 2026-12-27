@@ -29,13 +29,15 @@ import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
 import { useAuth } from "../../state/auth";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 // UI-only copy of the backend CARD_REQUEST_ACTIVE_STATUSES tuple; the API
 // serializes status as a plain string.
 const ACTIVE = new Set(["REQUESTED", "QUOTED", "ACCEPTED"]);
 
 export default function RequestScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -408,6 +410,7 @@ function statusMessage(
 }
 
 function Info({ label, value }: { label: string; value: string }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.infoCell}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -416,9 +419,9 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   statusCard: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.lg,
     padding: spacing.lg,
     gap: spacing.sm,
@@ -430,7 +433,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   statusTitle: { flex: 1, gap: 3 },
-  eyebrow: { color: "#D8E8E1", fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
+  eyebrow: { color: colors.onFillMuted, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
   shopName: {
     color: colors.white,
     fontSize: type.title,
@@ -444,8 +447,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     marginTop: spacing.sm,
   },
-  statusLine: { color: "#D8E8E1", fontSize: type.small, lineHeight: 19 },
-  syncNote: { color: "#D8E8E1", fontSize: type.tiny, fontStyle: "italic" },
+  statusLine: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
+  syncNote: { color: colors.onFillMuted, fontSize: type.tiny, fontStyle: "italic" },
   quoteCard: {
     backgroundColor: colors.accentSoft,
     borderWidth: 1,

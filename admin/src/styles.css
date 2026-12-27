@@ -548,6 +548,69 @@ a:hover {
   margin-bottom: 0.15rem;
 }
 
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem;
+}
+
+.add-card__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 20rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.add-card__results li + li {
+  border-top: 1px solid var(--border);
+}
+
+.add-card__results button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.add-card__results button:hover {
+  background: var(--surface-2);
+}
+
+.add-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.add-card__chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.add-card__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+
+.add-card__fields .field {
+  margin-bottom: 0;
+}
+
 .tabs {
   display: flex;
   gap: 0.35rem;

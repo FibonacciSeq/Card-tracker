@@ -59,13 +59,18 @@ def dashboard(
             models.StockMovement.created_at >= today_start,
         )
     )
-    # App sales keep the price on the reservation line; in-store sales fall back
-    # to the stock price because the movement has no separate price column.
-    sale_price = func.coalesce(models.ReservationLine.unit_price_minor, models.Stock.price_minor)
+    # App sales keep the price on the reservation line and in-store sales on the
+    # movement; in-store sales from before that column use the stock price.
+    sale_price = func.coalesce(
+        models.ReservationLine.unit_price_minor,
+        models.StockMovement.unit_price_minor,
+        models.Stock.price_minor,
+        0,
+    )
     today_sales_total = db.scalar(
         select(func.coalesce(func.sum(sale_price * -models.StockMovement.on_hand_delta), 0))
         .select_from(models.StockMovement)
-        .join(models.Stock, models.Stock.id == models.StockMovement.stock_id)
+        .outerjoin(models.Stock, models.Stock.id == models.StockMovement.stock_id)
         .outerjoin(models.ReservationLine, models.ReservationLine.id == models.StockMovement.line_id)
         .where(
             models.StockMovement.tenant_id == _staff_tenant(user),

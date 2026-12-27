@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import gzip
+import io
 import logging
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, cast
 
 import ijson
 import requests
@@ -137,6 +139,18 @@ def reprice_configured_shops() -> tuple[int, int]:
     return updated, skipped
 
 
+def _plain_json(raw: BinaryIO) -> BinaryIO:
+    """Unpack the download whether it is compressed in transit, as a file, or not at all."""
+    # urllib3 unpacks a Content-Encoding only on request, and must not close
+    # itself while the wrapper below still reads from it.
+    raw.decode_content = True  # type: ignore[attr-defined]
+    raw.auto_close = False  # type: ignore[attr-defined]
+    buffered = io.BufferedReader(raw)  # type: ignore[type-var]
+    if buffered.peek(2)[:2] == b"\x1f\x8b":
+        return cast(BinaryIO, gzip.GzipFile(fileobj=buffered))
+    return buffered
+
+
 def _run_once(http: requests.Session) -> tuple[int, int, int]:
     download_uri = default_cards_download_url(http)
     with http.get(
@@ -147,7 +161,7 @@ def _run_once(http: requests.Session) -> tuple[int, int, int]:
     ) as response:
         response.raise_for_status()
         with SessionLocal() as db:
-            processed = update_catalog_prices(db, response.raw)
+            processed = update_catalog_prices(db, _plain_json(response.raw))
     updated, skipped = reprice_configured_shops()
     logger.info(
         "Scryfall refresh complete: %s cards read, %s stock prices updated, %s stock rows skipped",

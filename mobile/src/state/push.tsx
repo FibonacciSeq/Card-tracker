@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
@@ -33,6 +34,9 @@ type PushContextValue = {
   disable: () => Promise<void>;
 };
 
+/** The account that turned notifications on here, so restarts can restore it. */
+const ENABLED_FOR_KEY = "cardtracker.push.enabled-for";
+
 const PushContext = createContext<PushContextValue | null>(null);
 
 if (Platform.OS !== "web") {
@@ -47,14 +51,22 @@ if (Platform.OS !== "web") {
 }
 
 export function PushProvider({ children }: { children: ReactNode }) {
-  const { token: authToken, isAuthenticated } = useAuth();
+  const { token: authToken, customer, isAuthenticated, onSignOut } = useAuth();
+  const customerId = customer?.id ?? null;
   const [status, setStatus] = useState<PushStatus>("idle");
   const [deviceToken, setDeviceToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const previousAuth = useRef<string | null>(null);
+  const deviceTokenRef = useRef<string | null>(null);
 
+  const rememberDevice = useCallback((next: string | null) => {
+    deviceTokenRef.current = next;
+    setDeviceToken(next);
+  }, []);
+
+  // The app does not remember the native token between starts, and the server
+  // drops it when sessions are revoked, so register again for each new token.
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !authToken || !customerId) return;
     let cancelled = false;
     void (async () => {
       if (!canUseNativePush(Platform.OS, Device.isDevice)) {
@@ -64,39 +76,39 @@ export function PushProvider({ children }: { children: ReactNode }) {
       const permission = await Notifications.getPermissionsAsync();
       if (cancelled) return;
       if (permission.granted) {
-        setStatus((current) => (current === "enabled" ? current : "idle"));
+        if ((await AsyncStorage.getItem(ENABLED_FOR_KEY)) !== customerId) {
+          if (cancelled) return;
+          rememberDevice(null);
+          setStatus("idle");
+          return;
+        }
+        const native = await Notifications.getDevicePushTokenAsync();
+        const platform = pushPlatform(native.type);
+        if (cancelled || !platform || typeof native.data !== "string") return;
+        await registerPushToken(authToken, { token: native.data, platform });
+        if (cancelled) return;
+        rememberDevice(native.data);
+        setStatus("enabled");
       } else if (permission.status === "denied") {
         setStatus("denied");
       }
-    })();
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated]);
+  }, [authToken, customerId, isAuthenticated, rememberDevice]);
 
-  useEffect(() => {
-    if (authToken) {
-      previousAuth.current = authToken;
-      return;
-    }
-    if (!deviceToken) {
-      previousAuth.current = null;
-      return;
-    }
-    const oldToken = previousAuth.current;
-    previousAuth.current = null;
-    if (!oldToken) {
-      setDeviceToken(null);
-      setStatus("idle");
-      return;
-    }
-    void unregisterPushToken(oldToken, deviceToken)
-      .catch(() => undefined)
-      .finally(() => {
-        setDeviceToken(null);
+  // Must run before the session is revoked: afterwards the server refuses it.
+  useEffect(
+    () =>
+      onSignOut(async (accessToken) => {
+        const registered = deviceTokenRef.current;
+        rememberDevice(null);
         setStatus("idle");
-      });
-  }, [authToken, deviceToken]);
+        if (registered) await unregisterPushToken(accessToken, registered);
+      }),
+    [onSignOut, rememberDevice],
+  );
 
   useEffect(() => {
     if (
@@ -111,7 +123,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
       const platform = pushPlatform(next.type);
       if (!platform || typeof next.data !== "string") return;
       void registerPushToken(authToken, { token: next.data, platform })
-        .then(() => setDeviceToken(next.data))
+        .then(() => rememberDevice(next.data as string))
         .catch((caught) => {
           setError(
             caught instanceof Error
@@ -121,7 +133,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         });
     });
     return () => subscription.remove();
-  }, [authToken, deviceToken, status]);
+  }, [authToken, deviceToken, rememberDevice, status]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -169,7 +181,8 @@ export function PushProvider({ children }: { children: ReactNode }) {
         return;
       }
       await registerPushToken(authToken, { token: token.data, platform });
-      setDeviceToken(token.data);
+      rememberDevice(token.data);
+      if (customerId) await AsyncStorage.setItem(ENABLED_FOR_KEY, customerId);
       setStatus("enabled");
     } catch (caught) {
       setError(
@@ -177,18 +190,19 @@ export function PushProvider({ children }: { children: ReactNode }) {
       );
       setStatus("error");
     }
-  }, [authToken]);
+  }, [authToken, customerId, rememberDevice]);
 
   const disable = useCallback(async () => {
     setError(null);
     if (!authToken || !deviceToken) {
-      setDeviceToken(null);
+      rememberDevice(null);
       setStatus("idle");
       return;
     }
     try {
       await unregisterPushToken(authToken, deviceToken);
-      setDeviceToken(null);
+      await AsyncStorage.removeItem(ENABLED_FOR_KEY);
+      rememberDevice(null);
       setStatus("idle");
     } catch (caught) {
       setError(
@@ -196,7 +210,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
       );
       setStatus("error");
     }
-  }, [authToken, deviceToken]);
+  }, [authToken, deviceToken, rememberDevice]);
 
   const value = useMemo<PushContextValue>(
     () => ({ status, error, enable, disable }),

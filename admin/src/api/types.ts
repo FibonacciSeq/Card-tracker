@@ -53,6 +53,7 @@ export type StaffNotificationList = Schemas["StaffNotificationListOut"];
 export type NotificationReadResult = Schemas["NotificationReadResultOut"];
 
 /** Card variant values, derived from the generated request schema. */
+export type StockCreate = Schemas["StockCreateIn"];
 export type Finish = Schemas["StockCreateIn"]["finish"];
 export type Condition = Schemas["StockCreateIn"]["condition"];
 

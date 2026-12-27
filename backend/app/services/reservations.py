@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timedelta
 
@@ -30,6 +31,8 @@ from app.security import (
     normalize_email,
 )
 from app.services import notifications
+
+logger = logging.getLogger(__name__)
 
 
 class ReservationError(Exception):
@@ -543,7 +546,7 @@ def _release(
     tenant = db.get(models.Tenant, reservation.tenant_id)
     if tenant is not None:
         for stock in stocks.values():
-            restock.notify_waiting(db, tenant, stock)
+            restock.notify_waiting(db, tenant, stock, new_arrival=False)
 
 
 def cancel_reservation(
@@ -784,7 +787,7 @@ def complete_reservation(
             tenant = db.get(models.Tenant, locked.tenant_id)
             if tenant is not None:
                 for stock in released_stocks:
-                    restock.notify_waiting(db, tenant, stock)
+                    restock.notify_waiting(db, tenant, stock, new_arrival=False)
 
         db.commit()
         db.refresh(locked)
@@ -807,25 +810,30 @@ def expire_due_reservations(db: Session, now: datetime | None = None) -> int:
         # RLS is transaction-scoped, so the worker must enter each tenant
         # context before touching tenant-owned tables.
         set_tenant_context(db, tenant.id)
-        stmt = (
-            select(models.Reservation)
-            .where(
-                models.Reservation.tenant_id == tenant.id,
-                models.Reservation.status.in_(RESERVATION_ACTIVE_STATUSES),
-                models.Reservation.expires_at <= now,
-            )
-            .order_by(models.Reservation.expires_at)
-            .with_for_update(skip_locked=True)
+        due = (
+            models.Reservation.tenant_id == tenant.id,
+            models.Reservation.status.in_(RESERVATION_ACTIVE_STATUSES),
+            models.Reservation.expires_at <= now,
         )
-        due = list(db.scalars(stmt).all())
-        for reservation in due:
+        due_ids = db.scalars(select(models.Reservation.id).where(*due).order_by(models.Reservation.expires_at)).all()
+        for reservation_id in due_ids:
+            # Each hold is locked, checked again and saved on its own, so one
+            # damaged hold cannot keep the others' cards reserved.
             try:
+                reservation = db.scalar(
+                    select(models.Reservation)
+                    .where(models.Reservation.id == reservation_id, *due)
+                    .with_for_update(of=models.Reservation, skip_locked=True)
+                    .execution_options(populate_existing=True)
+                )
+                if reservation is None:
+                    continue
                 _release(db, reservation, new_status="EXPIRED", reason="hold expired", actor_id=None)
                 db.commit()
                 expired += 1
             except Exception:
                 db.rollback()
-                raise
+                logger.exception("Could not expire reservation %s", reservation_id)
     return expired
 
 

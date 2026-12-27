@@ -15,6 +15,7 @@ from app.api.staff.common import (
     _tenant,
 )
 from app.constants import (
+    STAFF_MAX_OFFSET,
     STAFF_REQUEST_MAX_PAGE_SIZE,
     STAFF_REQUEST_PAGE_SIZE,
 )
@@ -32,6 +33,7 @@ router = APIRouter()
 def list_card_requests(
     status_filter: str | None = Query(default=None, alias="status", max_length=20),
     limit: int = Query(default=STAFF_REQUEST_PAGE_SIZE, ge=1, le=STAFF_REQUEST_MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=STAFF_MAX_OFFSET),
     user: models.User = Depends(get_current_staff),
     db: Session = Depends(get_db),
 ):
@@ -40,8 +42,9 @@ def list_card_requests(
         select(models.CardRequest)
         .options(joinedload(models.CardRequest.reservation), joinedload(models.CardRequest.card))
         .where(models.CardRequest.tenant_id == _staff_tenant(user))
-        .order_by(models.CardRequest.created_at.desc())
+        .order_by(models.CardRequest.created_at.desc(), models.CardRequest.id.desc())
         .limit(limit)
+        .offset(offset)
     )
     if status_filter:
         stmt = stmt.where(models.CardRequest.status == status_filter.upper())

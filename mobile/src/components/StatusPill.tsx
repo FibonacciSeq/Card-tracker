@@ -2,7 +2,8 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { statusTone, titleCase } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 const STATUS_LABELS: Record<string, string> = {
   READY: "Ready",
@@ -17,6 +18,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export function StatusPill({ status }: { status: string }) {
+  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   const tone = statusTone(status);
   const label = STATUS_LABELS[status] ?? t(titleCase(status));
@@ -43,7 +45,7 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   pill: {
     alignSelf: "flex-start",
     backgroundColor: colors.surfaceMuted,

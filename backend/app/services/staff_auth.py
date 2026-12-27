@@ -165,6 +165,8 @@ def reset_password(
     tenant = db.scalar(select(models.Tenant).where(models.Tenant.slug == payload.tenant_slug))
     user = None
     if tenant is not None:
+        # Row-level security hides every user until the shop is selected.
+        set_tenant_context(db, tenant.id)
         user = db.scalar(
             select(models.User).where(
                 models.User.tenant_id == tenant.id,
@@ -185,7 +187,6 @@ def reset_password(
             detail="This account is unavailable.",
         )
 
-    set_tenant_context(db, tenant.id)
     user.password_hash = hash_password(payload.password)
     user.email = email
     if user.email_verified_at is None:

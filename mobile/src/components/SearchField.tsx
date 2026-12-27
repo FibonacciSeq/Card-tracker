@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type SearchFieldProps = {
   value: string;
@@ -11,6 +12,7 @@ type SearchFieldProps = {
 };
 
 export function SearchField({ value, onChangeText, placeholder }: SearchFieldProps) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   return (
     <View style={styles.wrap}>
@@ -40,7 +42,7 @@ export function SearchField({ value, onChangeText, placeholder }: SearchFieldPro
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     minHeight: 48,
     borderRadius: radii.md,

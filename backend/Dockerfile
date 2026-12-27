@@ -6,13 +6,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY pyproject.toml requirements.txt ./
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
 
 RUN pip install --upgrade pip \
-    && pip install .
+    && pip install -r requirements.txt
 
 RUN useradd --create-home --uid 10001 appuser
 

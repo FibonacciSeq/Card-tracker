@@ -41,13 +41,13 @@ export function DashboardPage() {
               label={t("Active holds")}
               value={data.active_reservations}
               hint={t("Requested, confirmed, or ready")}
-              to="/reservations"
+              to="/reservations?status=ALL"
             />
             <Stat
               label={t("Special orders")}
               value={data.open_requests}
               hint={t("Requested, quoted, or accepted")}
-              to="/requests"
+              to="/requests?status=ALL"
               tone={data.open_requests > 0 ? "attention" : undefined}
             />
             <Stat

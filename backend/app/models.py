@@ -437,7 +437,10 @@ class StockMovement(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
-    stock_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("stock.id", ondelete="CASCADE"), index=True)
+    # Empty once archived stock is permanently deleted: the history outlives it.
+    stock_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("stock.id", ondelete="SET NULL"), index=True)
+    # What an in-store sale was sold for. App sales keep it on the hold's line.
+    unit_price_minor: Mapped[int | None] = mapped_column(Integer)
     reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(20))
@@ -606,3 +609,17 @@ class IdempotencyKey(Base):
     response: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RateLimit(Base):
+    """Attempts counted per limiter key, shared by every API instance.
+
+    Keys are hashes, so the table holds no address or email. It is not tenant
+    data: sign-in limits apply before any shop is known.
+    """
+
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

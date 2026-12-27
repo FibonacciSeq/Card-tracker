@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { accountKeys, useMyCardRequests, useMyReservations, useMyRestockAlerts } from "../../api/queries";
 import type { ClaimedCounts, CustomerAccount, CustomerProfileUpdate } from "../../api/types";
+import { HeaderBack } from "../../components/HeaderBack";
 import { Field } from "../../components/Field";
 import { LoadingState } from "../../components/LoadingState";
 import { PrimaryButton } from "../../components/PrimaryButton";
@@ -30,12 +31,14 @@ import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
 import { useAuth } from "../../state/auth";
 import { usePush, type PushStatus } from "../../state/push";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 type EmailChangeStep = "idle" | "code";
 type AccountAction = "delete" | "sign-out" | "sign-out-all" | null;
 
 export default function AccountScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { t, locale } = useLocale();
@@ -246,17 +249,9 @@ export default function AccountScreen() {
       <>
         <Tabs.Screen
           options={{
-            headerLeft: () => (
-              <Pressable
-                accessibilityLabel={t("Go back")}
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => router.navigate("/")}
-                style={({ pressed }) => [{ marginLeft: spacing.xs }, pressed && styles.pressed]}
-              >
-                <Ionicons name="arrow-back" size={24} color={colors.white} />
-              </Pressable>
-            ),
+            headerLeft: ({ tintColor }) => (
+            <HeaderBack onPress={() => router.navigate("/")} tintColor={tintColor} />
+          ),
           }}
         />
         <ScrollView
@@ -269,7 +264,7 @@ export default function AccountScreen() {
         >
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
-            <Ionicons name="person-outline" size={22} color={colors.primary} />
+            <Ionicons name="person-outline" size={22} color={colors.primaryFill} />
           </View>
           <Text style={styles.heroEyebrow}>{t("signedIn")}</Text>
           <Text style={styles.heroEmail}>{customer.email}</Text>
@@ -514,6 +509,7 @@ function PasswordCard({
   hasPassword: boolean;
   onSave: (currentPassword: string | null, newPassword: string) => Promise<void>;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -669,6 +665,7 @@ function CountCard({
   label: string;
   value: number;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.countCard}>
       <Ionicons name={icon} size={18} color={colors.primary} />
@@ -679,6 +676,7 @@ function CountCard({
 }
 
 function Row({ label, value }: { label: string; value: string }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
@@ -694,6 +692,7 @@ function ProfileCard({
   customer: CustomerAccount;
   onSave: (values: CustomerProfileUpdate) => Promise<void>;
 }) {
+  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [displayName, setDisplayName] = useState(customer.display_name ?? "");
   const [phone, setPhone] = useState(customer.phone ?? "");
@@ -786,6 +785,7 @@ function SettingToggle({
   value: boolean;
   onValueChange: (next: boolean) => void;
 }) {
+  const { styles } = useTheme(createStyles);
   return (
     <View style={styles.toggleRow}>
       <Text style={styles.toggleLabel}>{label}</Text>
@@ -813,6 +813,7 @@ function OptionChip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { styles } = useTheme(createStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -830,6 +831,7 @@ function OptionChip({
 }
 
 function AppPreferencesCard() {
+  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const { preferences, updatePreferences } = usePreferences();
 
@@ -906,6 +908,7 @@ function AppPreferencesCard() {
 }
 
 function Notice({ text }: { text: string }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.notice}>
       <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
@@ -915,6 +918,7 @@ function Notice({ text }: { text: string }) {
 }
 
 function ErrorBox({ text }: { text: string }) {
+  const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.errorBox}>
       <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
@@ -923,9 +927,9 @@ function ErrorBox({ text }: { text: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   hero: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.lg,
     padding: spacing.lg,
     gap: spacing.sm,
@@ -940,7 +944,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   heroEyebrow: {
-    color: "#D8E8E1",
+    color: colors.onFillMuted,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.4,
@@ -951,7 +955,7 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: -0.4,
   },
-  heroBody: { color: "#D8E8E1", fontSize: type.small, lineHeight: 19 },
+  heroBody: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
   resend: { minHeight: 40, alignItems: "center", justifyContent: "center" },
   resendLabel: { color: colors.primary, fontSize: type.small, fontWeight: "800" },
   resendDisabled: { color: colors.inkMuted },
@@ -1055,7 +1059,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 4,
   },
-  switchOn: { backgroundColor: colors.primary },
+  switchOn: { backgroundColor: colors.primaryFill },
   switchOff: { backgroundColor: colors.line },
   switchThumb: {
     width: 20,

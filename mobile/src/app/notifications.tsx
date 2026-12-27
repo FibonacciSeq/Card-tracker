@@ -12,17 +12,18 @@ import { formatDateTime } from "../lib/format";
 import { useAuth } from "../state/auth";
 import { useLocale } from "../state/locale";
 import { usePreferences } from "../state/preferences";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type Translate = ReturnType<typeof useLocale>["t"];
 
-const statusColors: Record<AccountNotification["status"], string> = {
+const statusColors = (colors: Colors): Record<AccountNotification["status"], string> => ({
   pending: colors.inkMuted,
   retrying: colors.accent,
   sent: colors.success,
   skipped: colors.inkMuted,
   failed: colors.danger,
-};
+});
 
 function getStatusLabels(t: Translate): Record<AccountNotification["status"], string> {
   return {
@@ -54,6 +55,7 @@ function deviceLabel(token: PushToken, t: Translate): string {
 }
 
 export default function NotificationsScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, locale } = useLocale();
@@ -220,11 +222,11 @@ export default function NotificationsScreen() {
                 <View style={styles.itemTop}>
                   <View style={styles.itemChannel}>
                     <View
-                      style={[styles.statusDot, { backgroundColor: statusColors[item.status] }]}
+                      style={[styles.statusDot, { backgroundColor: statusColors(colors)[item.status] }]}
                     />
                     <Text style={styles.channel}>{channelLabel(item.channel, t)}</Text>
                   </View>
-                  <Text style={[styles.status, { color: statusColors[item.status] }]}>
+                  <Text style={[styles.status, { color: statusColors(colors)[item.status] }]}>
                     {statusLabels[item.status]}
                   </Text>
                 </View>
@@ -263,22 +265,22 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   intro: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.lg,
     padding: spacing.lg,
     gap: spacing.sm,
   },
   eyebrow: {
-    color: "#D8E8E1",
+    color: colors.onFillMuted,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.4,
   },
   title: { color: colors.white, fontSize: type.title, fontWeight: "900", letterSpacing: -0.4 },
-  subtitle: { color: "#D8E8E1", fontSize: type.small, lineHeight: 19 },
+  subtitle: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
   body: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
   note: { color: colors.inkMuted, fontSize: type.tiny, lineHeight: 17 },
   devicesCard: {

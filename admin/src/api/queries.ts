@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { joinPages, nextOffset, PAGE_SIZE } from "../lib/paging";
 import { request } from "./client";
 import type {
   AuditEvent,
   AuditLogCleanup,
+  Card,
   CancellationReason,
   CustomerReliability,
   CompleteIn,
@@ -28,6 +30,7 @@ import type {
   StockAdjust,
   StockArchiveResult,
   StockConfirmStaleResult,
+  StockCreate,
   StockDeleteResult,
   StockImportReportWithRates,
   StockSell,
@@ -41,6 +44,7 @@ export const queryKeys = {
   reservations: (status: string) => ["reservations", status] as const,
   reservation: (id: string) => ["reservation", id] as const,
   reliability: (id: string) => ["reservation", id, "reliability"] as const,
+  cards: (query: string) => ["cards", query] as const,
   settings: ["settings"] as const,
   team: ["team"] as const,
   audit: (action: string) => ["audit", action] as const,
@@ -58,17 +62,41 @@ export function useDashboard() {
 }
 
 export function useStock(query: string, onlyOnline: boolean, stale = false, archived = false) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.stock(query, onlyOnline, stale, archived),
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: "200" });
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (query.trim()) params.set("query", query.trim());
       if (archived) params.set("archived", "true");
       else {
         if (onlyOnline) params.set("only_online", "true");
         if (stale) params.set("stale", "true");
       }
-      return request<StaffStockList>(`/v1/staff/stock?${params.toString()}`, { signal });
+      return (await request<StaffStockList>(`/v1/staff/stock?${params.toString()}`, { signal })).items;
+    },
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (data) => joinPages(data, (row) => row.stock_id),
+  });
+}
+
+/** Cards in the shared catalog, whether or not this shop stocks them. */
+export function useCatalogSearch(query: string) {
+  return useQuery({
+    queryKey: queryKeys.cards(query),
+    enabled: query.length >= 2,
+    queryFn: ({ signal }) =>
+      request<Card[]>(`/v1/staff/cards?${new URLSearchParams({ query, limit: "20" }).toString()}`, { signal }),
+  });
+}
+
+export function useCreateStock() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StockCreate) => request<StaffStock>("/v1/staff/stock", { method: "POST", body }),
+    onSuccess: () => {
+      refreshStock(client);
+      client.invalidateQueries({ queryKey: ["audit"] });
     },
   });
 }
@@ -126,7 +154,8 @@ export function useUpdateStock() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: StockUpdate }) =>
       request<StaffStock>(`/v1/staff/stock/${id}`, { method: "PATCH", body: patch }),
-    onSuccess: () => refreshStock(client),
+    // Also after a refusal: it usually means this page shows an old count.
+    onSettled: () => refreshStock(client),
   });
 }
 
@@ -195,13 +224,16 @@ export function useImportStock() {
 }
 
 export function useReservations(status: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.reservations(status),
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: "200" });
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (status !== "ALL") params.set("status", status);
       return request<ReservationSummary[]>(`/v1/staff/reservations?${params.toString()}`, { signal });
     },
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (data) => joinPages(data, (row) => row.id),
     refetchInterval: 20_000,
   });
 }
@@ -335,25 +367,30 @@ export function useUpdateStaff() {
 }
 
 export function useAudit(action: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.audit(action),
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: "100" });
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (action) params.set("action", action);
       return request<AuditEvent[]>(`/v1/staff/audit?${params.toString()}`, { signal });
     },
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (data) => joinPages(data, (row) => row.id),
   });
 }
 
 export function useCardRequests(status: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.requests(status),
-    queryFn: ({ signal }) => {
-      const params = new URLSearchParams();
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (status !== "ALL") params.set("status", status);
-      const query = params.size ? `?${params.toString()}` : "";
-      return request<StaffCardRequest[]>(`/v1/staff/card-requests${query}`, { signal });
+      return request<StaffCardRequest[]>(`/v1/staff/card-requests?${params.toString()}`, { signal });
     },
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (data) => joinPages(data, (row) => row.id),
   });
 }
 

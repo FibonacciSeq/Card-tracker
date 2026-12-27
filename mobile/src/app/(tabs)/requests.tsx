@@ -10,9 +10,11 @@ import { mergeCardRequests } from "../../lib/accountMerge";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function RequestsScreen() {
+  const { styles } = useTheme(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, token } = useAuth();
@@ -70,7 +72,7 @@ export default function RequestsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   intro: {
     backgroundColor: colors.accentSoft,

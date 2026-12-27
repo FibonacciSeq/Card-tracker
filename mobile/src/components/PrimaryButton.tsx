@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
 
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 type PrimaryButtonProps = {
   label: string;
@@ -19,6 +20,7 @@ export function PrimaryButton({
   variant = "primary",
   style,
 }: PrimaryButtonProps) {
+  const { colors, styles } = useTheme(createStyles);
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -52,11 +54,11 @@ export function PrimaryButton({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   base: {
     minHeight: 50,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.xl,

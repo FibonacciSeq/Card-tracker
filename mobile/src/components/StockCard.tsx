@@ -6,7 +6,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import type { StockItem } from "../api/types";
 import { formatMoney, titleCase } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, shadow, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 type StockCardProps = {
   item: StockItem;
@@ -29,6 +30,7 @@ export function StockCard({
   wishlisted = false,
   onToggleWishlist,
 }: StockCardProps) {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const [previewOpen, setPreviewOpen] = useState(false);
   const soldOut = item.available <= 0;
@@ -186,7 +188,7 @@ export function StockCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     flexDirection: "row",
     gap: spacing.md,
@@ -281,7 +283,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryFill,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: 7,

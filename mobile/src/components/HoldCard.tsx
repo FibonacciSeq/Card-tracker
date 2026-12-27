@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ReservationListItem } from "../lib/accountMerge";
 import { formatMoney, formatRemaining } from "../lib/format";
 import { useLocale } from "../state/locale";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 import { StatusPill } from "./StatusPill";
 
 export function HoldCard({
@@ -14,6 +15,7 @@ export function HoldCard({
   reservation: ReservationListItem;
   onPress: () => void;
 }) {
+  const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const shop = reservation.shop as { name?: string; slug?: string };
   return (
@@ -41,7 +43,7 @@ export function HoldCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,

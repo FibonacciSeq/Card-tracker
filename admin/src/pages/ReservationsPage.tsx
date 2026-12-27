@@ -15,6 +15,7 @@ import {
   type CustomerReliability,
   type StaffReservation,
 } from "../api/types";
+import { LoadMore } from "../components/LoadMore";
 import { StatusBadge } from "../components/StatusBadge";
 import { describeRemaining, formatDateTime, formatMoney } from "../lib/format";
 import { useLocale } from "../state/localeContext";
@@ -57,7 +58,8 @@ export function ReservationsPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? preferences.reservationsDefaultStatus;
   const [selected, setSelected] = useState<string | null>(null);
-  const { data, isPending, error, refetch, isFetching } = useReservations(status);
+  const list = useReservations(status);
+  const { data, isPending, error, refetch, isFetching } = list;
 
   const reservations = data ?? [];
   const filterLabels: Record<string, string> = {
@@ -93,7 +95,8 @@ export function ReservationsPage() {
             className={`tab${status === filter ? " tab--active" : ""}`}
             onClick={() => {
               setSelected(null);
-              setParams(filter === "ALL" ? {} : { status: filter }, { replace: true });
+              // "ALL" stays in the address: without it the saved default applies.
+              setParams({ status: filter }, { replace: true });
             }}
           >
             {filterLabels[filter]}
@@ -169,6 +172,7 @@ export function ReservationsPage() {
               </p>
             </div>
           ) : null}
+          <LoadMore list={list} />
         </div>
 
         {selected ? (

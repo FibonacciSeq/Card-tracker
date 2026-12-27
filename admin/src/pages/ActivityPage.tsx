@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { useAudit } from "../api/queries";
+import { LoadMore } from "../components/LoadMore";
 import { formatDateTime } from "../lib/format";
+import { ACTIVITY_FILTERS } from "../lib/preferences";
 import { useLocale } from "../state/localeContext";
 import { usePreferences } from "../state/preferencesContext";
-
-const FILTERS = [
-  { value: "", label: "All activity" },
-  { value: "stock", label: "Stock" },
-  { value: "reservation", label: "Reservations" },
-  { value: "settings", label: "Settings" },
-  { value: "staff", label: "Team" },
-  { value: "audit", label: "Log cleanup" },
-];
 
 const ACTION_LABELS: Record<string, string> = {
   "stock.create": "Card added",
@@ -46,7 +39,8 @@ export function ActivityPage() {
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
   const [filter, setFilter] = useState(preferences.activityDefaultFilter);
-  const { data, isPending, error } = useAudit(filter);
+  const list = useAudit(filter);
+  const { data, isPending, error } = list;
 
   return (
     <div className="page">
@@ -62,7 +56,7 @@ export function ActivityPage() {
         <label className="field field--inline">
           <span>{t("Show")}</span>
           <select value={filter} onChange={(event) => setFilter(event.target.value)} data-testid="activity-filter">
-            {FILTERS.map((option) => (
+            {ACTIVITY_FILTERS.map((option) => (
               <option key={option.value} value={option.value}>
                 {t(option.label)}
               </option>
@@ -118,6 +112,7 @@ export function ActivityPage() {
           </table>
         </div>
       ) : null}
+      <LoadMore list={list} />
     </div>
   );
 }

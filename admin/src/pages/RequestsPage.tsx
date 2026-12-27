@@ -8,6 +8,7 @@ import {
   useQuoteCardRequest,
 } from "../api/queries";
 import type { StaffCardRequest } from "../api/types";
+import { LoadMore } from "../components/LoadMore";
 import { StatusBadge } from "../components/StatusBadge";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useLocale } from "../state/localeContext";
@@ -32,7 +33,8 @@ export function RequestsPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? preferences.requestsDefaultStatus;
   const [panel, setPanel] = useState<Panel>(null);
-  const { data, isPending, error, refetch, isFetching } = useCardRequests(status);
+  const list = useCardRequests(status);
+  const { data, isPending, error, refetch, isFetching } = list;
 
   const requests = data ?? [];
   const filterLabels: Record<string, string> = {
@@ -73,7 +75,8 @@ export function RequestsPage() {
             className={`tab${status === filter ? " tab--active" : ""}`}
             onClick={() => {
               setPanel(null);
-              setParams(filter === "ALL" ? {} : { status: filter }, { replace: true });
+              // "ALL" stays in the address: without it the saved default applies.
+              setParams({ status: filter }, { replace: true });
             }}
           >
             {filterLabels[filter]}
@@ -227,6 +230,8 @@ export function RequestsPage() {
           </div>
         ) : null}
       </div>
+
+      <LoadMore list={list} />
 
       <p className="hint">
         {t(

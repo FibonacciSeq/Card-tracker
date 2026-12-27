@@ -1032,12 +1032,17 @@ def test_refresh_rejects_unknown_tokens_and_non_customer_rows(client, db, tenant
     assert event.data == {"token_count": 1, "single_token": True}
 
 
-def test_quiet_hours_only_suppresses_the_overnight_window():
+def test_quiet_hours_follow_the_shop_clock():
     from datetime import UTC, datetime
 
-    assert worker.in_quiet_hours(datetime(2026, 1, 1, 23, tzinfo=UTC)) is True
-    assert worker.in_quiet_hours(datetime(2026, 1, 1, 7, tzinfo=UTC)) is True
-    assert worker.in_quiet_hours(datetime(2026, 1, 1, 12, tzinfo=UTC)) is False
+    # Belgrade is one hour ahead of UTC in January, two in July.
+    late = datetime(2026, 1, 1, 21, 30, tzinfo=UTC)
+    morning = datetime(2026, 1, 2, 7, tzinfo=UTC)
+    assert worker.quiet_hours_end(late, "Europe/Belgrade") == morning
+    assert worker.quiet_hours_end(datetime(2026, 1, 2, 3, tzinfo=UTC), "Europe/Belgrade") == morning
+    assert worker.quiet_hours_end(morning, "Europe/Belgrade") is None
+    assert worker.quiet_hours_end(datetime(2026, 7, 1, 6, tzinfo=UTC), "Europe/Belgrade") is None
+    assert worker.quiet_hours_end(late, "Not/AZone") is None
 
 
 def test_notification_allowed_rejects_inactive_unknown_and_disabled_channels(db):

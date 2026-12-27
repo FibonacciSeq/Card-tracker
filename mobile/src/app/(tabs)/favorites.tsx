@@ -10,9 +10,11 @@ import { shopPath } from "../../lib/config";
 import { useAuth } from "../../state/auth";
 import { useFavorites } from "../../state/favorites";
 import { useLocale } from "../../state/locale";
-import { colors, radii, spacing, type } from "../../theme";
+import { useTheme } from "../../state/theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function FavoritesScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
@@ -93,7 +95,7 @@ export default function FavoritesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg },
   section: { gap: spacing.md },

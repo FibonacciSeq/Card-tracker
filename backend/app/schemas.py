@@ -653,6 +653,9 @@ class StockCreateIn(BaseModel):
 
 class StockUpdateIn(BaseModel):
     quantity: int | None = Field(default=None, ge=0)
+    # The count the editor started from. The save is refused when it has changed
+    # since, so a recount cannot undo a sale made in the meantime.
+    expected_quantity: int | None = Field(default=None, ge=0)
     price_minor: int | None = Field(default=None, ge=0)
     is_online: bool | None = None
 

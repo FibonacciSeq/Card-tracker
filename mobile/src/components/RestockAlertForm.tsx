@@ -21,7 +21,8 @@ import { useLocale } from "../state/locale";
 import { useRestockAlerts } from "../state/restockAlerts";
 import { Field } from "./Field";
 import { PrimaryButton } from "./PrimaryButton";
-import { colors, radii, spacing, type } from "../theme";
+import { useTheme } from "../state/theme";
+import { radii, spacing, type, type Colors } from "../theme";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export function RestockAlertForm({ shopSlug, shopName, item }: Props) {
+  const { colors, styles } = useTheme(createStyles);
   const queryClient = useQueryClient();
   const { t } = useLocale();
   const { customer, token } = useAuth();
@@ -239,7 +241,7 @@ export function RestockAlertForm({ shopSlug, shopName, item }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   panel: {
     backgroundColor: colors.surface,
     borderWidth: 1,

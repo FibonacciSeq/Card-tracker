@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createReservation } from "../../../api/client";
 import { accountKeys, useShop } from "../../../api/queries";
 import type { ReservationCreate } from "../../../api/types";
+import { HeaderBack } from "../../../components/HeaderBack";
 import { EmptyState } from "../../../components/EmptyState";
 import { Field } from "../../../components/Field";
 import { PrimaryButton } from "../../../components/PrimaryButton";
@@ -27,7 +28,8 @@ import { useAuth } from "../../../state/auth";
 import { useLocale } from "../../../state/locale";
 import { useCart } from "../../../state/cart";
 import { useReservations } from "../../../state/reservations";
-import { colors, radii, spacing, type } from "../../../theme";
+import { useTheme } from "../../../state/theme";
+import { radii, spacing, type, type Colors } from "../../../theme";
 
 type Errors = {
   name?: string;
@@ -38,6 +40,7 @@ type Errors = {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function CartScreen() {
+  const { colors, styles } = useTheme(createStyles);
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -119,17 +122,9 @@ export default function CartScreen() {
       <View style={styles.screen}>
         <Stack.Screen
           options={{
-            headerLeft: () => (
-              <Pressable
-                accessibilityLabel={t("Go back")}
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => goBackOrHome(router)}
-                style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-              >
-                <Ionicons name="arrow-back" size={24} color={colors.white} />
-              </Pressable>
-            ),
+            headerLeft: ({ tintColor }) => (
+            <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
+          ),
           }}
         />
         <EmptyState
@@ -150,16 +145,8 @@ export default function CartScreen() {
     >
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Pressable
-              accessibilityLabel={t("Go back")}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => goBackOrHome(router)}
-              style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.white} />
-            </Pressable>
+          headerLeft: ({ tintColor }) => (
+            <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
           ),
         }}
       />
@@ -319,7 +306,7 @@ export default function CartScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   summary: {
     backgroundColor: colors.surface,

@@ -12,6 +12,7 @@ import {
 
 import {
   changeCustomerPassword,
+  checkSession,
   deleteMe,
   getMe,
   loginCustomer,
@@ -29,6 +30,13 @@ import {
   verifySignup as verifySignupApi,
 } from "../api/client";
 import { clearAccountCache } from "../lib/accountCache";
+import {
+  isSessionRejected,
+  parseSavedCustomer,
+  renewSession,
+  withSessionLock,
+  type TokenPair,
+} from "../lib/session";
 import { readAuthToken, removeAuthToken, writeAuthToken } from "../lib/tokenStore";
 import type {
   ClaimedCounts,
@@ -68,10 +76,16 @@ type AuthContextValue = {
   deleteAccount: () => Promise<void>;
   signOut: () => Promise<void>;
   signOutEverywhere: () => Promise<void>;
+  /** Run `cleanup` with the old token while the server still accepts it. */
+  onSignOut: (cleanup: (accessToken: string) => Promise<void>) => () => void;
 };
 
 const ACCESS_TOKEN_KEY = "cardtracker.customer.access.token";
 const REFRESH_TOKEN_KEY = "cardtracker.customer.refresh.token";
+
+const PROFILE_KEY = "cardtracker.customer.profile";
+/** How often to retry a saved session that could not be checked at start. */
+const PROFILE_RETRY_MS = 15_000;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -85,12 +99,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Handlers installed at module scope must not close over stale tokens: every
   // 401 retry reads the latest pair from here, and one refresh is shared by
   // all concurrent requests.
-  const tokensRef = useRef<{ access: string | null; refresh: string | null }>({
+  const tokensRef = useRef<TokenPair>({
     access: null,
     refresh: null,
   });
   const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
   const sessionEpochRef = useRef(0);
+  const customerIdRef = useRef<string | null>(null);
+  const signOutCleanupRef = useRef<((accessToken: string) => Promise<void>) | null>(null);
 
   const persistTokens = useCallback(async (access: string | null, refresh: string | null) => {
     if (access) {
@@ -102,8 +118,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await writeAuthToken(REFRESH_TOKEN_KEY, refresh);
     } else {
       await removeAuthToken(REFRESH_TOKEN_KEY);
+      await removeAuthToken(PROFILE_KEY);
     }
   }, []);
+
+  const readTokens = useCallback(
+    async (): Promise<TokenPair> => ({
+      access: await readAuthToken(ACCESS_TOKEN_KEY),
+      refresh: await readAuthToken(REFRESH_TOKEN_KEY),
+    }),
+    [],
+  );
+
+  // Kept so a start without a connection still shows the signed-in account.
+  useEffect(() => {
+    customerIdRef.current = customer?.id ?? null;
+    if (!customer) return;
+    writeAuthToken(PROFILE_KEY, JSON.stringify(customer)).catch(() => undefined);
+  }, [customer]);
 
   /** Clear this device without calling the API. */
   const clearLocalSession = useCallback(async () => {
@@ -129,6 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearLocalSession();
     if (currentAccess) {
       try {
+        await signOutCleanupRef.current?.(currentAccess);
+      } catch {
+        // The session must still be revoked below.
+      }
+      try {
         await logoutCustomerSession(currentAccess, currentRefresh);
       } catch {
         // Ignore network issues when clearing a stale local session.
@@ -144,39 +181,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearLocalSession();
   }, [clearLocalSession, token]);
 
+  const onSignOut = useCallback((cleanup: (accessToken: string) => Promise<void>) => {
+    signOutCleanupRef.current = cleanup;
+    return () => {
+      signOutCleanupRef.current = null;
+    };
+  }, []);
+
   /**
-   * Rotate the refresh token once for all concurrent 401s and return the new
-   * access token so the API client can rebuild its Authorization header.
+   * Renew the session once for all concurrent 401s and return the new access
+   * token so the API client can rebuild its Authorization header. Returns null
+   * after the session ended; throws, keeping the session, when that could not
+   * be determined.
    */
   const refreshSession = useCallback(async (): Promise<string | null> => {
     if (refreshPromiseRef.current) return refreshPromiseRef.current;
-    const refresh = tokensRef.current.refresh;
-    if (!refresh) {
-      await clearLocalSession();
-      return null;
-    }
 
     const epoch = sessionEpochRef.current;
+    const isCurrent = () => epoch === sessionEpochRef.current;
     const promise = (async () => {
       try {
-        const next = await refreshCustomerToken(refresh);
-        if (epoch !== sessionEpochRef.current) return null;
-        setToken(next.access_token);
-        setRefreshToken(next.refresh_token ?? refresh);
+        const next = await withSessionLock(() =>
+          renewSession({
+            current: tokensRef.current,
+            readStored: readTokens,
+            fetchProfile: checkSession,
+            rotate: refreshCustomerToken,
+            persist: persistTokens,
+            isCurrent,
+          }),
+        );
+        if (!isCurrent()) return null;
+        if (!next) {
+          await clearLocalSession();
+          return null;
+        }
+        // Another tab may have signed in with a different account.
+        if (customerIdRef.current && customerIdRef.current !== next.customer.id) {
+          await clearAccountCache(queryClient);
+        }
+        tokensRef.current = { access: next.access, refresh: next.refresh };
+        setToken(next.access);
+        setRefreshToken(next.refresh);
         setCustomer(next.customer);
-        setLastClaimed(next.claimed);
-        await persistTokens(next.access_token, next.refresh_token ?? refresh);
-        return next.access_token;
-      } catch {
-        if (epoch === sessionEpochRef.current) await clearLocalSession();
-        return null;
+        if (next.claimed) setLastClaimed(next.claimed);
+        return next.access;
       } finally {
-        if (epoch === sessionEpochRef.current) refreshPromiseRef.current = null;
+        if (isCurrent()) refreshPromiseRef.current = null;
       }
     })();
     refreshPromiseRef.current = promise;
     return promise;
-  }, [clearLocalSession, persistTokens]);
+  }, [clearLocalSession, persistTokens, queryClient, readTokens]);
 
   useEffect(() => {
     tokensRef.current = { access: token, refresh: refreshToken };
@@ -189,7 +245,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccountUnauthorizedHandler(() => {
       void clearLocalSession();
     });
-    setAccountRefreshHandler(() => refreshSession());
+    setAccountRefreshHandler(async (rejected) => {
+      // A slow request may report a token that was already replaced; renewing
+      // again would only invalidate the new one for everybody else.
+      const { access } = tokensRef.current;
+      if (access && rejected && rejected !== `Bearer ${access}`) return access;
+      return refreshSession();
+    });
     return () => {
       setAccountUnauthorizedHandler(null);
       setAccountRefreshHandler(null);
@@ -200,58 +262,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const savedAccess = await readAuthToken(ACCESS_TOKEN_KEY);
-        const savedRefresh = await readAuthToken(REFRESH_TOKEN_KEY);
+        const saved = await readTokens();
+        const profile = parseSavedCustomer(await readAuthToken(PROFILE_KEY));
+        if (!active || (!saved.access && !saved.refresh)) return;
+        tokensRef.current = saved;
+        setToken(saved.access);
+        setRefreshToken(saved.refresh);
+        try {
+          if (saved.access) {
+            const me = await checkSession(saved.access);
+            if (active) setCustomer(me);
+            return;
+          }
+        } catch (error) {
+          if (!isSessionRejected(error)) {
+            // Offline or an outage: stay signed in with the last known profile.
+            if (active) setCustomer(profile);
+            return;
+          }
+        }
         if (!active) return;
-
-        if (savedAccess) {
-          setToken(savedAccess);
+        try {
+          await refreshSession();
+        } catch {
+          if (active) setCustomer(profile);
         }
-        if (savedRefresh) {
-          setRefreshToken(savedRefresh);
-        }
-
-        if (savedAccess) {
-          try {
-            const me = await getMe(savedAccess);
-            if (active) {
-              setCustomer(me);
-              setHydrated(true);
-              return;
-            }
-          } catch {
-            // Fall through to refresh-token recovery below.
-          }
-        }
-
-        if (active && savedRefresh) {
-          try {
-            const next = await refreshCustomerToken(savedRefresh);
-            setToken(next.access_token);
-            setRefreshToken(next.refresh_token ?? savedRefresh);
-            setCustomer(next.customer);
-            setLastClaimed(next.claimed);
-            await persistTokens(next.access_token, next.refresh_token ?? savedRefresh);
-          } catch {
-            if (active) {
-              setToken(null);
-              setRefreshToken(null);
-              setCustomer(null);
-              setLastClaimed(null);
-              await persistTokens(null, null);
-            }
-          }
-        }
+      } catch {
+        // Unreadable storage: start as a guest without touching what is saved.
       } finally {
-        if (active) {
-          setHydrated(true);
-        }
+        if (active) setHydrated(true);
       }
     })();
     return () => {
       active = false;
     };
-  }, [persistTokens]);
+  }, [readTokens, refreshSession]);
+
+  // A saved session with no known profile (first start was offline): keep
+  // trying, so the account appears once the connection is back.
+  useEffect(() => {
+    if (!hydrated || customer || (!token && !refreshToken)) return;
+    const timer = setInterval(() => {
+      refreshSession().catch(() => undefined);
+    }, PROFILE_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [customer, hydrated, refreshSession, refreshToken, token]);
 
   /**
    * Apply a fresh session after any flow that can switch identity or claim
@@ -262,6 +317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionEpochRef.current += 1;
       refreshPromiseRef.current = null;
       await clearAccountCache(queryClient);
+      await persistTokens(result.access_token, result.refresh_token ?? null);
       tokensRef.current = {
         access: result.access_token,
         refresh: result.refresh_token ?? null,
@@ -270,7 +326,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRefreshToken(result.refresh_token ?? null);
       setCustomer(result.customer);
       setLastClaimed(result.claimed);
-      await persistTokens(result.access_token, result.refresh_token ?? null);
       return result;
     },
     [persistTokens, queryClient],
@@ -386,6 +441,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       deleteAccount,
       signOut,
       signOutEverywhere,
+      onSignOut,
     }),
     [
       changePassword,
@@ -394,6 +450,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hydrated,
       lastClaimed,
       login,
+      onSignOut,
       refreshCustomer,
       requestEmailChange,
       requestPasswordReset,
