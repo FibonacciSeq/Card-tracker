@@ -217,7 +217,16 @@ test.describe("on an Android phone", () => {
       return route.fulfill({ body: "app" });
     });
     await open(page);
-    await page.getByRole("button", { name: "Get the Android app" }).click();
+    const link = page.getByRole("button", { name: "Get the Android app" });
+    const search = page.getByPlaceholder("Find a card");
+    await expect(page.getByText("All shops")).toBeVisible();
+    const before = (await search.boundingBox())!;
+    expect((await link.boundingBox())!.y).toBeLessThan(before.y);
+    await page.screenshot({ path: "test-results/android-link.png" });
+    await search.fill("bolt");
+    await expect(page.getByText("Shops with this card")).toBeVisible();
+    expect((await search.boundingBox())!.y).toBe(before.y);
+    await link.click();
     await expect.poll(() => asked).toMatch(/\/releases\/latest\/download\/card-tracker\.apk$/);
   });
 });
