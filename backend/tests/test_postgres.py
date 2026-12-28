@@ -799,8 +799,10 @@ def test_owner_can_refresh_prices(api: TestClient, admin: Session, monkeypatch: 
     admin.commit()
     monkeypatch.setattr(
         scryfall_pricing,
-        "_fetch_scryfall_prices",
-        lambda _client, ids: {card_id: {"usd": "2.00", "usd_foil": "3.00"} for card_id in ids},
+        "_fetch_scryfall_cards",
+        lambda _client, ids: {
+            card_id: {"id": card_id, "cmc": 4.0, "prices": {"usd": "2.00", "usd_foil": "3.00"}} for card_id in ids
+        },
     )
     monkeypatch.setattr(scryfall_pricing, "_exchange_rate", lambda _source, _target: Decimal("100"))
 
@@ -812,6 +814,10 @@ def test_owner_can_refresh_prices(api: TestClient, admin: Session, monkeypatch: 
     admin.refresh(first)
     admin.refresh(foil)
     assert foil.price_minor > first.price_minor > 20_000
+    card = admin.get(models.Card, shop["card_id"])
+    assert card is not None
+    admin.refresh(card)
+    assert card.cmc == 4
 
 
 def test_a_shared_phone_can_register_for_the_next_customer(api: TestClient, admin: Session) -> None:

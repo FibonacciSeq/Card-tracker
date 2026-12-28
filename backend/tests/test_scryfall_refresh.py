@@ -127,6 +127,24 @@ def test_refresh_asks_once_for_a_card_with_several_stock_rows(db, tenant, card, 
     assert calls == [["scryfall-lightning-bolt"]]
 
 
+def test_refresh_updates_mana_values(db, tenant, card, stock):
+    card.cmc = 0
+    unpriced = _extra_card(db, tenant, "scryfall-unpriced")
+    kept = _extra_card(db, tenant, "scryfall-kept")
+    kept.cmc = 3
+    db.commit()
+    data = [
+        {"id": "scryfall-lightning-bolt", "cmc": 1.0, "prices": {"usd": "3.50"}},
+        # A card without a price still has a mana value.
+        {"id": "scryfall-unpriced", "cmc": 5.0},
+        {"id": "scryfall-kept", "prices": {"usd": "1.00"}},
+    ]
+    client, _calls = _collection_client(payload={"object": "list", "data": data})
+
+    assert scryfall_pricing.refresh_stock_market_prices(db, tenant, client) == (2, 1)
+    assert (card.cmc, unpriced.cmc, kept.cmc) == (1, 5, 3)
+
+
 def test_refresh_counts_cards_scryfall_cannot_price(db, tenant, card, stock):
     gone = _extra_card(db, tenant, "scryfall-gone")
     unlinked = _extra_card(db, tenant, "")

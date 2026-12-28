@@ -624,7 +624,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
             </button>
             <small className="hint">
               {t(
-                "Fetches the current Scryfall market prices for the cards in stock and reprices them immediately, using the saved rules above. The nightly refresh at 02:00 UTC keeps running either way.",
+                "Fetches the current Scryfall market prices and mana values for the cards in stock and reprices them immediately, using the saved rules above. The nightly refresh at 02:00 UTC keeps running either way.",
               )}
             </small>
             <span aria-live="polite" className="small tone--available" data-testid="scryfall-refresh-result">

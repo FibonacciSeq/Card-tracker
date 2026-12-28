@@ -679,6 +679,12 @@ public HTTPS domain are configured but not yet validated in production.
 - The button's tests only ran on SQLite, which allows such a query. It now also
   has a test on PostgreSQL.
 
+### The price refresh also updates mana values — 2026-12-28
+
+- "Update prices from Scryfall now" also saves the mana value of the cards in
+  stock. It was 0 for cards added before the app stored mana values, which made
+  the mana value filter useless.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):
