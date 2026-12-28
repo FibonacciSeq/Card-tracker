@@ -18,6 +18,10 @@ on:
         description: "Customer app: signed, for the live site"
         type: boolean
         default: false
+      publish:
+        description: "Also offer the customer app for download to everyone"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,3 +125,26 @@ jobs:
             mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
+
+  # The website links to releases/latest/download/card-tracker.apk, so customers
+  # get the new app as soon as this is done.
+  publish:
+    name: Offer the customer app for download
+    if: inputs.customer_app && inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: card-tracker-customer-app
+      - run: |
+          mv apk/release/app-release.apk card-tracker.apk
+          gh release create "android-$GITHUB_RUN_NUMBER" card-tracker.apk --latest \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Card Tracker for Android, build $GITHUB_RUN_NUMBER" \
+            --notes "Download card-tracker.apk on an Android phone and open it to install."
+        env:
+          GH_TOKEN: ${{ github.token }}

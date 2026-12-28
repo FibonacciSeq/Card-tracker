@@ -290,6 +290,11 @@ The finished run holds `card-tracker-customer-app`: an APK that installs directl
 on a phone, and a bundle (AAB) for Google Play. Every build gets a higher version
 code. The addresses of the live site are in `.github/workflows/android.yml`.
 
+To offer it to customers, tick **Also offer the customer app** too, or add
+`-f publish=true`. This makes a public GitHub release. The website shows **Get
+the Android app** on its home page to visitors on Android, with a link to the
+newest release. Phones do not update an app installed this way by themselves.
+
 The customer app does not install over the test app, because their signatures
 differ. Remove the test app first.
 

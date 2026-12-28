@@ -776,6 +776,8 @@ public HTTPS domain are configured but not yet validated in production.
 
 - GitHub can build the signed Android app for the live site, as an APK and as a
   bundle for Google Play. Every build gets a higher version code.
+- The website offers the app for download to visitors on Android. GitHub hosts
+  it as a public release.
 - `mobile/scripts/create-signing-key.sh` makes the signing key once and gives
   GitHub its copy, see "Android customer app" in
   [`mobile/README.md`](mobile/README.md).
