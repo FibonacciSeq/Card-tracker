@@ -22,7 +22,6 @@ dependencies = [
     "google-auth>=2.35",
     "cryptography>=42",
     "requests>=2.32",
-    "ijson>=3.3",
     "dnspython>=2.6",
     "vercel-schedules>=0.1.0",
 ]
@@ -100,7 +99,6 @@ constraint-dependencies = [
     "httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'",
     "hyperframe==6.2.1",
     "idna==3.22",
-    "ijson==3.6.0",
     "mako==1.4.3",
     "markupsafe==3.0.4",
     "opentelemetry-api==1.46.2",
