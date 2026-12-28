@@ -647,6 +647,13 @@ public HTTPS domain are configured but not yet validated in production.
 - A download that ends early, or a damaged line, stops the update with an error.
 - The `ijson` package is no longer needed and was removed.
 
+### Top and bottom bars as wide as the page — 2026-12-28
+
+- In a wide browser window, the page title, back arrow, and header buttons of
+  the customer app line up with the page below them, and the tab bar is as wide
+  as its panels. On a phone the tab bar still fills the screen.
+- The page width is set once, as `pageWidth` in `mobile/src/theme.ts`.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

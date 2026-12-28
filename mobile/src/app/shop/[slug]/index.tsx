@@ -32,16 +32,18 @@ import { StockCard } from "../../../components/StockCard";
 import { countActiveFilters } from "../../../lib/stockFilters";
 import { useCart } from "../../../state/cart";
 import { useFavorites } from "../../../state/favorites";
+import { useBarInset } from "../../../state/barInset";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
 import { useWishlist, wishlistCardFromStock } from "../../../state/wishlist";
 import { useTheme } from "../../../state/theme";
-import { look, radii, spacing, touch, type Colors } from "../../../theme";
+import { look, pageWidth, radii, spacing, touch, type Colors } from "../../../theme";
 
 export default function ShopScreen() {
   const { colors, styles } = useTheme(createStyles);
   const { slug, q } = useLocalSearchParams<{ slug: string; q?: string }>();
   const router = useRouter();
+  const barInset = useBarInset();
   const insets = useSafeAreaInsets();
   const { t } = useLocale();
   const { preferences } = usePreferences();
@@ -83,7 +85,7 @@ export default function ShopScreen() {
             <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />
           ),
           headerRight: () => (
-            <View style={styles.headerActions}>
+            <View style={[styles.headerActions, { marginRight: barInset + spacing.sm }]}>
               {shop ? (
                 <HeartButton
                   saved={isFavorite}
@@ -336,12 +338,12 @@ const createStyles = (colors: Colors) => {
   const ui = look(colors);
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
-    headerActions: { flexDirection: "row", alignItems: "center", marginRight: spacing.sm },
+    headerActions: { flexDirection: "row", alignItems: "center" },
     headerButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
     pressed: ui.pressed,
     content: {
       width: "100%",
-      maxWidth: 720,
+      maxWidth: pageWidth,
       alignSelf: "center",
       paddingHorizontal: spacing.lg,
       paddingBottom: spacing.xl,

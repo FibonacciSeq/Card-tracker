@@ -105,6 +105,9 @@ export const shadow = {
  */
 export const touch = 44;
 
+/** Pages, and the bars above and below them, never get wider than this. */
+export const pageWidth = 720;
+
 export const look = (colors: Colors) =>
   ({
     display: { color: colors.ink, fontSize: type.display, lineHeight: 40, fontWeight: "600", letterSpacing: -0.4 },

@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../state/theme";
-import { look, spacing, type Colors } from "../theme";
+import { look, pageWidth, spacing, type Colors } from "../theme";
 
 /** The scrolling body of a page: same edges, width and rhythm everywhere. */
 export function Page({
@@ -64,7 +64,7 @@ const createStyles = (colors: Colors) => {
     screen: { flex: 1, backgroundColor: colors.background },
     content: {
       width: "100%",
-      maxWidth: 720,
+      maxWidth: pageWidth,
       alignSelf: "center",
       paddingHorizontal: spacing.lg,
       gap: spacing.lg,

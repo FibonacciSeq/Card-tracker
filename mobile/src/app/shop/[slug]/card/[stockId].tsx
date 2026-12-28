@@ -26,7 +26,7 @@ import { useLocale } from "../../../../state/locale";
 import { usePreferences } from "../../../../state/preferences";
 import { useWishlist, wishlistCardFromStock } from "../../../../state/wishlist";
 import { useTheme } from "../../../../state/theme";
-import { look, spacing, type Colors } from "../../../../theme";
+import { look, pageWidth, spacing, type Colors } from "../../../../theme";
 
 export default function CardDetailScreen() {
   const { colors, styles } = useTheme(createStyles);
@@ -270,7 +270,7 @@ const createStyles = (colors: Colors) => {
     flex: { flex: 1, minWidth: 0 },
     content: {
       width: "100%",
-      maxWidth: 720,
+      maxWidth: pageWidth,
       alignSelf: "center",
       paddingHorizontal: spacing.lg,
       gap: spacing.lg,
