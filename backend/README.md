@@ -481,14 +481,15 @@ Staff:
 - `GET /v1/staff/me`
 - `GET /v1/staff/dashboard`
 - `GET /v1/staff/cards`
-- `GET|POST /v1/staff/stock` (`?stale=true` lists active online rows that
-  have not been updated recently)
+- `GET|POST /v1/staff/stock` (`?stale=true` lists active online rows the
+  shop has not checked recently; holds and price updates do not count)
 - `POST /v1/staff/stock/archive`
 - `DELETE /v1/staff/stock/archive` (permanently delete eligible archived rows)
 - `DELETE /v1/staff/stock/{id}` (permanently delete one archived row)
 - `POST /v1/staff/stock/{id}/restore`
 - `POST /v1/staff/stock/{id}/confirm` (confirm counts are still accurate)
-- `GET /v1/staff/stock/export.csv` (`?archived=true` exports the archived view)
+- `GET /v1/staff/stock/export.csv` (`?archived=true` exports the archived view;
+  `exported_quantity` lets a later import keep sales made in the meantime)
 - `PATCH /v1/staff/stock/{id}`
 - `POST /v1/staff/stock/{id}/adjust`
 - `POST /v1/staff/stock/{id}/sell`

@@ -905,6 +905,17 @@ class StockImportErrorOut(BaseModel):
     field: str | None = None
 
 
+class StockCountChangeOut(BaseModel):
+    name: str
+    set_code: str
+    collector_number: str
+    finish: str
+    condition: str
+    language: str
+    before: int
+    after: int
+
+
 class ExchangeRateOut(BaseModel):
     source_currency: str
     target_currency: str
@@ -919,6 +930,9 @@ class StockImportReportOut(BaseModel):
     updated: int
     unchanged: int
     errors: list[StockImportErrorOut]
+    count_changes_total: int
+    # The first of them; a long list would be too much to read.
+    count_changes: list[StockCountChangeOut]
     exchange_rates: list[ExchangeRateOut]
 
 

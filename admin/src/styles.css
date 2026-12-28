@@ -1549,6 +1549,15 @@ input[type="file"] {
   overflow-y: auto;
 }
 
+.results > li > span > strong {
+  text-align: left;
+}
+
+.count-change {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .results button {
   display: flex;
   align-items: center;

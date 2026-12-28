@@ -208,7 +208,7 @@ def owner(db, tenant):
 
 @pytest.fixture
 def auth(owner, tenant):
-    token = create_access_token(owner.id, tenant.id, owner.role)
+    token = create_access_token(owner.id, tenant.id, owner.role, owner.password_hash)
     return {"Authorization": f"Bearer {token}"}
 
 

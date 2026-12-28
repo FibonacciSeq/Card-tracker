@@ -374,9 +374,11 @@ export function useCreateStaff() {
 export function useUpdateStaff() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: StaffUserUpdate }) =>
+    mutationFn: ({ id, patch }: { id: string; patch: StaffUserUpdate; signInAgain?: () => Promise<void> }) =>
       request<StaffUser>(`/v1/staff/users/${id}`, { method: "PATCH", body: patch }),
-    onSuccess: () => {
+    onSuccess: async (_person, { signInAgain }) => {
+      // A new password ends every sign-in made with the old one, this one too.
+      await signInAgain?.();
       client.invalidateQueries({ queryKey: queryKeys.team });
       client.invalidateQueries({ queryKey: ["audit"] });
     },

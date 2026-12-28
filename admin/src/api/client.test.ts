@@ -60,6 +60,22 @@ describe("API client", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a 401 for an earlier sign-in", async () => {
+    setAccessToken("old");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => {
+        setAccessToken("new");
+        return response("", 401);
+      }),
+    );
+    const listener = vi.fn();
+    window.addEventListener("cardtracker:unauthorized", listener);
+
+    await expect(request("/x")).rejects.toBeInstanceOf(ApiError);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("formats string, validation, and status errors", async () => {
     const fetchMock = vi
       .fn()

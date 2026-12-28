@@ -6,12 +6,13 @@ import base64
 import html
 import json
 import uuid
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
-from sqlalchemy import String, and_, case, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, String, and_, case, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -49,6 +50,24 @@ def _decode_cursor(cursor: str) -> dict:
         return data
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor") from exc
+
+
+_CURSOR_TYPES: dict[str, Callable[[str], Any]] = {
+    "s": int,
+    "r": int,
+    "p": int,
+    "n": str,
+    "t": datetime.fromisoformat,
+    "i": uuid.UUID,
+}
+
+
+def _after(place: list[tuple[Any, bool, Any]]) -> ColumnElement[bool]:
+    """Match rows that come after a place in a list sorted by (column, highest first, value)."""
+    found: ColumnElement[bool] = false()
+    for column, down, value in reversed(place):
+        found = or_(column < value if down else column > value, and_(column == value, found))
+    return found
 
 
 def _color_predicate(raw: str):
@@ -367,6 +386,7 @@ def list_stock(
     db: Session = Depends(get_db),
 ):
     tenant = get_tenant_by_slug(slug, db)
+    searching = bool(query and query.strip())
     on_shelf = and_(models.Stock.archived_at.is_(None), models.Stock.quantity > 0)
 
     stmt = (
@@ -376,7 +396,7 @@ def list_stock(
             models.Stock.tenant_id == tenant.id,
             models.Stock.is_online.is_(True),
             # Someone looking for a card also finds it sold out, to ask for a restock alert.
-            or_(on_shelf, models.Stock.quantity == 0) if query and query.strip() else on_shelf,
+            or_(on_shelf, models.Stock.quantity == 0) if searching else on_shelf,
         )
     )
 
@@ -411,60 +431,42 @@ def list_stock(
     if available_only:
         stmt = stmt.where(models.Stock.quantity > models.Stock.reserved)
 
-    if sort == "price_asc":
-        stmt = stmt.order_by(models.Stock.price_minor, models.Stock.id)
-    elif sort == "price_desc":
-        stmt = stmt.order_by(models.Stock.price_minor.desc(), models.Stock.id)
+    # What the list is sorted by, as (cursor field, column, highest first).
+    keys: list[tuple[str, Any, bool]] = []
+    if searching:
+        # Cards that can be held come before the sold-out ones, whatever the sort.
+        keys.append(("s", case((models.Stock.quantity > models.Stock.reserved, 0), else_=1), False))
+    if sort == "price_asc" or sort == "price_desc":
+        keys.append(("p", models.Stock.price_minor, sort == "price_desc"))
     elif sort == "newest":
-        stmt = stmt.order_by(models.Stock.created_at.desc(), models.Stock.id)
-    elif sort == "name" or sort == "relevance":  # pragma: no branch - enum rejects other values
-        stmt = stmt.order_by(func.lower(models.Card.name), models.Stock.id)
+        keys.append(("t", models.Stock.created_at, True))
+    else:
+        if searching and sort == "relevance":
+            keys.append(("r", card_name_rank(query, models.Card.name), False))
+        keys.append(("n", func.lower(models.Card.name), False))
+    keys.append(("i", models.Stock.id, False))
 
     if cursor:
         data = _decode_cursor(cursor)
         try:
-            last_id = uuid.UUID(str(data["i"]))
-            if sort in ("name", "relevance"):
-                name = str(data["n"]).lower()
-                stmt = stmt.where(tuple_(func.lower(models.Card.name), models.Stock.id) > (name, last_id))
-            elif sort == "price_asc":
-                price = int(data["p"])
-                stmt = stmt.where(tuple_(models.Stock.price_minor, models.Stock.id) > (price, last_id))
-            elif sort == "price_desc":
-                price = int(data["p"])
-                stmt = stmt.where(
-                    or_(
-                        models.Stock.price_minor < price,
-                        and_(models.Stock.price_minor == price, models.Stock.id > last_id),
-                    )
-                )
-            elif sort == "newest":  # pragma: no branch - enum rejects other values
-                created_at = datetime.fromisoformat(str(data["t"]))
-                stmt = stmt.where(
-                    or_(
-                        models.Stock.created_at < created_at,
-                        and_(models.Stock.created_at == created_at, models.Stock.id > last_id),
-                    )
-                )
-        except (KeyError, TypeError, ValueError) as exc:
+            place = [(column, down, _CURSOR_TYPES[field](str(data[field]))) for field, column, down in keys]
+        except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor") from exc
+        stmt = stmt.where(_after(place))
 
+    stmt = stmt.add_columns(*(column for _, column, _ in keys))
+    stmt = stmt.order_by(*(column.desc() if down else column for _, column, down in keys))
     rows = db.execute(stmt.limit(limit + 1)).all()
     has_more = len(rows) > limit
     rows = rows[:limit]
 
-    items = [serializers.stock_item_out(stock, card) for stock, card in rows]
+    items = [serializers.stock_item_out(row[0], row[1]) for row in rows]
     next_cursor = None
     if has_more and rows:
-        last_stock = rows[-1][0]
-        if sort in ("name", "relevance"):
-            next_cursor = _encode_cursor(n=rows[-1][1].name.lower(), i=str(last_stock.id))
-        elif sort == "price_asc" or sort == "price_desc":
-            next_cursor = _encode_cursor(p=last_stock.price_minor, i=str(last_stock.id))
-        elif sort == "newest":
-            next_cursor = _encode_cursor(t=last_stock.created_at.isoformat(), i=str(last_stock.id))
-        else:  # pragma: no cover - enum rejects other values
-            next_cursor = _encode_cursor(i=str(last_stock.id))
+        last_place: Sequence[Any] = rows[-1][2:]
+        next_cursor = _encode_cursor(
+            **{field: str(value) for (field, _, _), value in zip(keys, last_place, strict=True)}
+        )
 
     return schemas.StockListOut(items=items, next_cursor=next_cursor)
 

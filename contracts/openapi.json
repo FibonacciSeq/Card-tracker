@@ -9874,6 +9874,54 @@
         ],
         "title": "StockConfirmStaleResultOut"
       },
+      "StockCountChangeOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "set_code": {
+            "type": "string",
+            "title": "Set Code"
+          },
+          "collector_number": {
+            "type": "string",
+            "title": "Collector Number"
+          },
+          "finish": {
+            "type": "string",
+            "title": "Finish"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "before": {
+            "type": "integer",
+            "title": "Before"
+          },
+          "after": {
+            "type": "integer",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "set_code",
+          "collector_number",
+          "finish",
+          "condition",
+          "language",
+          "before",
+          "after"
+        ],
+        "title": "StockCountChangeOut"
+      },
       "StockCreateIn": {
         "properties": {
           "card_id": {
@@ -10110,6 +10158,17 @@
             "type": "array",
             "title": "Errors"
           },
+          "count_changes_total": {
+            "type": "integer",
+            "title": "Count Changes Total"
+          },
+          "count_changes": {
+            "items": {
+              "$ref": "#/components/schemas/StockCountChangeOut"
+            },
+            "type": "array",
+            "title": "Count Changes"
+          },
           "exchange_rates": {
             "items": {
               "$ref": "#/components/schemas/ExchangeRateOut"
@@ -10126,6 +10185,8 @@
           "updated",
           "unchanged",
           "errors",
+          "count_changes_total",
+          "count_changes",
           "exchange_rates"
         ],
         "title": "StockImportReportOut"

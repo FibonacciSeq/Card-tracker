@@ -3460,6 +3460,25 @@ export interface components {
             /** Confirmed */
             confirmed: number;
         };
+        /** StockCountChangeOut */
+        StockCountChangeOut: {
+            /** Name */
+            name: string;
+            /** Set Code */
+            set_code: string;
+            /** Collector Number */
+            collector_number: string;
+            /** Finish */
+            finish: string;
+            /** Condition */
+            condition: string;
+            /** Language */
+            language: string;
+            /** Before */
+            before: number;
+            /** After */
+            after: number;
+        };
         /** StockCreateIn */
         StockCreateIn: {
             /**
@@ -3559,6 +3578,10 @@ export interface components {
             unchanged: number;
             /** Errors */
             errors: components["schemas"]["StockImportErrorOut"][];
+            /** Count Changes Total */
+            count_changes_total: number;
+            /** Count Changes */
+            count_changes: components["schemas"]["StockCountChangeOut"][];
             /** Exchange Rates */
             exchange_rates: components["schemas"]["ExchangeRateOut"][];
         };

@@ -7,6 +7,9 @@ The exported file is the import template: round-tripping it is safe. Import
 matches on card identity plus variant (finish/condition/language) and treats the
 `quantity` column as the absolute on-hand count, recording an IMPORT movement
 for the difference so the ledger stays truthful.
+
+`exported_quantity` is the count at the time of the export. It lets the import
+see cards that were sold or counted since, so an old file does not undo that.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ COLUMNS = [
     "currency",
     "is_online",
     "available",
+    "exported_quantity",
 ]
 
 REQUIRED_COLUMNS = {"set_code", "collector_number", "quantity"}
@@ -68,6 +72,8 @@ class ImportRow:
     currency: str
     is_online: bool
     uses_pricing_rules: bool = False
+    # Empty for lists that did not come from this app.
+    exported_quantity: int | None = None
 
 
 @dataclass
@@ -75,6 +81,14 @@ class RowError:
     row: int
     message: str
     field: str | None = None
+
+
+@dataclass
+class CountChange:
+    card: models.Card
+    row: ImportRow
+    before: int
+    after: int
 
 
 class CsvFormatError(Exception):
@@ -107,6 +121,7 @@ def export_rows(db: Session, tenant_id, *, archived: bool = False) -> list[dict[
                 "currency": stock.currency,
                 "is_online": "true" if stock.is_online else "false",
                 "available": str(max(0, stock.quantity - stock.reserved)),
+                "exported_quantity": str(stock.quantity),
             }
         )
     return rows
@@ -263,6 +278,7 @@ def _parse_row(line: int, raw: dict[str, str | None], tenant_currency: str) -> t
             currency=currency,
             is_online=is_online,
             uses_pricing_rules=uses_pricing_rules,
+            exported_quantity=int(exported) if (exported := value("exported_quantity")).isdecimal() else None,
         ),
         [],
     )
@@ -324,13 +340,14 @@ def apply_rows(
     *,
     dry_run: bool,
     follows_market: bool = False,
-) -> tuple[int, int, int, list[RowError]]:
-    """Apply parsed rows and return (created, updated, unchanged, errors).
+) -> tuple[int, int, int, list[RowError], list[CountChange]]:
+    """Apply parsed rows and return (created, updated, unchanged, errors, count changes).
 
     ``follows_market``: the shop's prices follow Scryfall, so prices it chose to
     keep stay as they are.
     """
     errors: list[RowError] = []
+    changes: list[CountChange] = []
     created = updated = unchanged = 0
 
     set_codes = {row.set_code.upper() for row in rows}
@@ -340,7 +357,11 @@ def apply_rows(
         for catalog_card in cards:
             cards_by_key[(catalog_card.set_code.upper(), catalog_card.collector_number.upper())] = catalog_card
 
-    stock_rows = db.scalars(select(models.Stock).where(models.Stock.tenant_id == tenant.id)).all()
+    stock_stmt = select(models.Stock).where(models.Stock.tenant_id == tenant.id)
+    if not dry_run:
+        # A hold or sale made during the import waits, in the order holds lock cards too.
+        stock_stmt = stock_stmt.order_by(models.Stock.id).with_for_update()
+    stock_rows = db.scalars(stock_stmt).all()
     stock_by_key: dict[tuple, models.Stock] = {
         (stock.card_id, stock.finish, stock.condition, stock.language): stock for stock in stock_rows
     }
@@ -387,7 +408,25 @@ def apply_rows(
             arrived.append(stock)
             continue
 
-        if row.quantity < stock.reserved:
+        quantity = row.quantity
+        if row.exported_quantity is not None and stock.quantity not in (quantity, row.exported_quantity):
+            if quantity != row.exported_quantity:
+                errors.append(
+                    RowError(
+                        row.line,
+                        f"{card.name}: the count changed from {row.exported_quantity} to {stock.quantity} after this "
+                        "list was exported. Correct it in your stock.",
+                        "quantity",
+                    )
+                )
+                continue
+            # Nobody edited this count in the file, so what happened since is right.
+            quantity = stock.quantity
+            if quantity == 0:
+                unchanged += 1
+                continue
+
+        if quantity < stock.reserved:
             errors.append(
                 RowError(
                     row.line,
@@ -401,7 +440,7 @@ def apply_rows(
         price_minor = stock.price_minor if follows_market and stock.keep_price else row.price_minor
         if (
             not restore
-            and stock.quantity == row.quantity
+            and stock.quantity == quantity
             and stock.price_minor == price_minor
             and stock.is_online == row.is_online
         ):
@@ -409,14 +448,16 @@ def apply_rows(
             continue
 
         updated += 1
+        delta = quantity - stock.quantity
+        if delta:
+            changes.append(CountChange(card, row, stock.quantity, quantity))
         if dry_run:
             continue
 
-        delta = row.quantity - stock.quantity
         if delta > 0 or restore or (row.is_online and not stock.is_online):
             arrived.append(stock)
         stock.archived_at = None
-        stock.quantity = row.quantity
+        stock.quantity = quantity
         stock.price_minor = price_minor
         stock.is_online = row.is_online
         stock.updated_at = models.utcnow()
@@ -430,7 +471,7 @@ def apply_rows(
         restock.notify_waiting(db, tenant, stock, new_arrival=False)
     favorite_shops.notify_arrivals(db, tenant, arrived)
 
-    return created, updated, unchanged, errors
+    return created, updated, unchanged, errors, changes
 
 
 def _movement(tenant_id, stock: models.Stock, actor_id, delta: int, reason: str) -> models.StockMovement:

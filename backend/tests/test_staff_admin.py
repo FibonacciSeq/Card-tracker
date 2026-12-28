@@ -23,7 +23,7 @@ def _make_user(db, tenant, *, role="staff", email=None, active=True):
 
 
 def _token(row, tenant):
-    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, row.role)}"}
+    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, row.role, row.password_hash)}"}
 
 
 def test_owner_lists_the_team(client, auth, owner):
@@ -195,3 +195,42 @@ def test_reservation_and_settings_changes_are_audited(client, auth, stock, reser
     assert "settings.update" in actions
     reservation_event = next(event for event in events if event["action"] == "reservation.status")
     assert reservation_event["data"]["to"] == "CONFIRMED"
+
+
+def test_new_password_ends_every_open_session(client, tenant, owner, auth):
+    signed_in = client.post(
+        "/v1/staff/auth/login",
+        json={"tenant_slug": tenant.slug, "email": owner.email, "password": "secret-password"},
+    ).json()["access_token"]
+    other_device = {"Authorization": f"Bearer {signed_in}"}
+    assert client.get("/v1/staff/me", headers=other_device).status_code == 200
+
+    asked = client.post(
+        "/v1/staff/auth/password/reset/request", json={"tenant_slug": tenant.slug, "email": owner.email}
+    )
+    fresh = client.post(
+        "/v1/staff/auth/password/reset/verify",
+        json={
+            "tenant_slug": tenant.slug,
+            "email": owner.email,
+            "code": asked.json()["debug_code"],
+            "password": "a-new-password-1",
+        },
+    )
+    assert fresh.status_code == 200, fresh.text
+
+    for old in (auth, other_device):
+        refused = client.get("/v1/staff/me", headers=old)
+        assert (refused.status_code, refused.json()["detail"]) == (401, "The password changed. Sign in again.")
+    new = {"Authorization": f"Bearer {fresh.json()['access_token']}"}
+    assert client.get("/v1/staff/me", headers=new).status_code == 200
+
+
+def test_password_set_by_the_owner_ends_that_persons_session(client, db, tenant, owner, auth):
+    member = _make_user(db, tenant)
+    session = _token(member, tenant)
+    assert client.get("/v1/staff/me", headers=session).status_code == 200
+    changed = client.patch(f"/v1/staff/users/{member.id}", json={"password": "a-new-password-1"}, headers=auth)
+    assert changed.status_code == 200, changed.text
+    assert client.get("/v1/staff/me", headers=session).status_code == 401
+    assert client.get("/v1/staff/me", headers=auth).status_code == 200

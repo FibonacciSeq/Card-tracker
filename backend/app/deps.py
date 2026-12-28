@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.constants import STAFF_ROLES, TENANT_ACTIVE_STATUSES
 from app.db import get_db, set_customer_context, set_tenant_context
-from app.security import decode_access_token
+from app.security import decode_access_token, password_stamp
 from app.timeutils import as_utc
 
 bearer = HTTPBearer(auto_error=False)
@@ -92,6 +92,8 @@ def get_current_staff(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid user")
     if user.tenant_id != tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid tenant")
+    if payload.get("pwd") != password_stamp(user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The password changed. Sign in again.")
     return user
 
 

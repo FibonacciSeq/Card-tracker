@@ -127,7 +127,7 @@ def test_staff_cannot_clear_activity(client: TestClient, db, tenant):
     )
     db.add(staff)
     db.commit()
-    token = create_access_token(staff.id, tenant.id, staff.role)
+    token = create_access_token(staff.id, tenant.id, staff.role, staff.password_hash)
     headers = {"Authorization": f"Bearer {token}"}
 
     assert client.post("/v1/staff/settings/audit-cleanup", headers=headers).status_code == 403
@@ -162,7 +162,7 @@ def test_cleanup_works_for_shop_without_a_settings_row(client: TestClient, db):
     db.add(owner)
     db.commit()
     _event(db, shop.id, datetime.now(UTC) - timedelta(days=100))
-    token = create_access_token(owner.id, shop.id, owner.role)
+    token = create_access_token(owner.id, shop.id, owner.role, owner.password_hash)
 
     response = client.post(
         "/v1/staff/settings/audit-cleanup",

@@ -57,7 +57,7 @@ def login(payload: schemas.StaffLoginIn, request: Request, db: Session = Depends
         failures.record()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
-    token = create_access_token(user.id, tenant.id, user.role)
+    token = create_access_token(user.id, tenant.id, user.role, user.password_hash)
     return schemas.TokenOut(access_token=token, expires_in=settings.access_token_minutes * 60)
 
 

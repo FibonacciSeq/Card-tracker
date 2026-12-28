@@ -180,7 +180,6 @@ def reprice_tenant_stock(
             skipped += 1
         elif new_price != stock.price_minor:
             stock.price_minor = new_price
-            stock.updated_at = models.utcnow()
             updated += 1
     return updated, skipped
 

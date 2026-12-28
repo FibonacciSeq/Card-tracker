@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useImportStock } from "../api/queries";
 import type { StockImportReport } from "../api/types";
+import { cardDetails } from "../lib/cardText";
 import { useLocale } from "../state/localeContext";
 import { ErrorNote } from "./Notice";
 
@@ -108,6 +109,34 @@ function Report({ report }: { report: StockImportReport }) {
           </li>
         ) : null}
       </ul>
+      {report.count_changes.length > 0 ? (
+        <div className="quiet-box" data-testid="import-counts">
+          <h3>{report.dry_run ? t("Counts that will change") : t("Counts that changed")}</h3>
+          {report.dry_run ? (
+            <p className="hint">
+              {t("Did you sell any of these after making the list? It would bring them back.")}
+            </p>
+          ) : null}
+          <ul className="facts results">
+            {report.count_changes.map((change, index) => (
+              <li key={index}>
+                <span>
+                  <strong>{change.name}</strong>
+                  <small className="muted">{cardDetails(change)}</small>
+                </span>
+                <span className="count-change">
+                  {t("{before} → {after}", { before: change.before, after: change.after })}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {report.count_changes_total > report.count_changes.length ? (
+            <p className="muted">
+              {t("And {count} more.", { count: report.count_changes_total - report.count_changes.length })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {report.errors.length > 0 ? (
         <ul className="quiet-box results" aria-label={t("Rows left out")}>
           {report.errors.map((issue, index) => (

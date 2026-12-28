@@ -246,7 +246,7 @@ def _make_staff_token(db, tenant):
     )
     db.add(row)
     db.commit()
-    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, row.role)}"}
+    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, row.role, row.password_hash)}"}
 
 
 def test_refresh_requires_the_owner_role(client, tenant, owner, stock, auth, db):

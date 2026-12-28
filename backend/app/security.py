@@ -30,12 +30,23 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
-def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID, role: str) -> str:
+def password_stamp(password_hash: str | None) -> str:
+    """Fingerprint of a stored password hash, safe to put in a token."""
+    return hmac.new(
+        settings.jwt_secret.encode("utf-8"),
+        f"staff-password:{password_hash or ''}".encode(),
+        hashlib.sha256,
+    ).hexdigest()[:32]
+
+
+def create_access_token(user_id: uuid.UUID, tenant_id: uuid.UUID, role: str, password_hash: str | None) -> str:
+    """Issue a staff token that stops working once the password changes."""
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "tenant_id": str(tenant_id),
         "role": role,
+        "pwd": password_stamp(password_hash),
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_minutes),
         "iss": settings.jwt_issuer,
