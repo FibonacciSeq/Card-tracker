@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import gzip
 import io
+import json
 import logging
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, BinaryIO, cast
 
-import ijson
 import requests
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -51,10 +52,17 @@ def default_cards_download_url(client: requests.Session) -> str:
         raise RuntimeError("Scryfall bulk-data response did not contain a dataset list.")
     for dataset in datasets:
         if isinstance(dataset, dict) and dataset.get("type") == "default_cards":
-            download_uri = dataset.get("download_uri")
+            download_uri = dataset.get("jsonl_download_uri")
             if isinstance(download_uri, str) and download_uri.startswith("https://"):
                 return download_uri
     raise RuntimeError("Scryfall did not publish a default-cards bulk dataset.")
+
+
+def _card_objects(source: BinaryIO) -> Iterator[Any]:
+    """Read one JSON object per line, so the whole file never has to fit in memory."""
+    for line in source:
+        if line.strip():
+            yield json.loads(line)
 
 
 def update_catalog_prices(db, source: BinaryIO) -> int:
@@ -66,7 +74,7 @@ def update_catalog_prices(db, source: BinaryIO) -> int:
     creates: list[models.Card] = []
     processed = 0
 
-    for obj in ijson.items(source, "item"):
+    for obj in _card_objects(source):
         if not isinstance(obj, dict) or obj.get("object") != "card" or not obj.get("id"):
             continue
         provider_id = str(obj["id"])
@@ -139,7 +147,7 @@ def reprice_configured_shops() -> tuple[int, int]:
     return updated, skipped
 
 
-def _plain_json(raw: BinaryIO) -> BinaryIO:
+def _plain_lines(raw: BinaryIO) -> BinaryIO:
     """Unpack the download whether it is compressed in transit, as a file, or not at all."""
     # urllib3 unpacks a Content-Encoding only on request, and must not close
     # itself while the wrapper below still reads from it.
@@ -161,7 +169,7 @@ def _run_once(http: requests.Session) -> tuple[int, int, int]:
     ) as response:
         response.raise_for_status()
         with SessionLocal() as db:
-            processed = update_catalog_prices(db, _plain_json(response.raw))
+            processed = update_catalog_prices(db, _plain_lines(response.raw))
     updated, skipped = reprice_configured_shops()
     logger.info(
         "Scryfall refresh complete: %s cards read, %s stock prices updated, %s stock rows skipped",
@@ -189,7 +197,8 @@ def main() -> None:
         try:
             run_once()
         except (
-            ijson.JSONError,
+            # The compressed download ended early.
+            EOFError,
             requests.RequestException,
             RuntimeError,
             SQLAlchemyError,

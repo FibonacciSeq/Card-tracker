@@ -34,7 +34,6 @@ httpx2==2.18.2
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
 hyperframe==6.2.1
 idna==3.22
-ijson==3.6.0
 iniconfig==2.3.1
 librt==0.17.0 ; platform_python_implementation != 'PyPy'
 license-expression==30.4.4

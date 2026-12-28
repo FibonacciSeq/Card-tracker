@@ -8,7 +8,6 @@ from io import BytesIO
 from threading import Thread
 from typing import cast
 
-import ijson
 import pytest
 import requests
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,11 +18,16 @@ from app.services.exchange_rates import ExchangeRateError
 from app.workers import scryfall_pricing as worker
 
 
+def _lines(*objects) -> bytes:
+    """The layout of a Scryfall bulk file: one JSON object per line."""
+    return b"".join(json.dumps(item).encode() + b"\n" for item in objects)
+
+
 def test_update_catalog_prices_updates_existing_and_adds_new_card(db, card, monkeypatch):
     monkeypatch.setattr(worker, "BATCH_SIZE", 1)
     source = BytesIO(
-        json.dumps(
-            [
+        _lines(
+            *[
                 None,
                 {"object": "set", "id": "ignored-set"},
                 {"object": "card"},
@@ -51,7 +55,8 @@ def test_update_catalog_prices_updates_existing_and_adds_new_card(db, card, monk
                     "prices": {"usd": "9.99"},
                 },
             ]
-        ).encode()
+        )
+        + b"\n"
     )
 
     assert worker.update_catalog_prices(db, source) == 2
@@ -63,8 +68,8 @@ def test_update_catalog_prices_updates_existing_and_adds_new_card(db, card, monk
 
 def test_update_catalog_prices_flushes_pending_creates_at_end(db, monkeypatch):
     source = BytesIO(
-        json.dumps(
-            [
+        _lines(
+            *[
                 {
                     "object": "card",
                     "id": "final-batch-card",
@@ -75,7 +80,7 @@ def test_update_catalog_prices_flushes_pending_creates_at_end(db, monkeypatch):
                     "prices": {"usd": "2.50"},
                 }
             ]
-        ).encode()
+        )
     )
     monkeypatch.setattr(worker, "BATCH_SIZE", 10)
 
@@ -85,7 +90,12 @@ def test_update_catalog_prices_flushes_pending_creates_at_end(db, monkeypatch):
 
 def test_update_catalog_prices_rejects_empty_bulk_data(db):
     with pytest.raises(RuntimeError, match="no card records"):
-        worker.update_catalog_prices(db, BytesIO(b"[]"))
+        worker.update_catalog_prices(db, BytesIO(b""))
+
+
+def test_update_catalog_prices_stops_at_a_damaged_line(db):
+    with pytest.raises(ValueError):
+        worker.update_catalog_prices(db, BytesIO(b'{"object": "card", "id": \n'))
 
 
 def test_seconds_until_next_refresh_uses_0200_utc():
@@ -132,8 +142,8 @@ def test_default_cards_download_url_selects_default_dataset():
         {
             "data": [
                 "bad-entry",
-                {"type": "oracle_cards", "download_uri": "https://example.test/oracle"},
-                {"type": "default_cards", "download_uri": "https://example.test/default"},
+                {"type": "oracle_cards", "jsonl_download_uri": "https://example.test/oracle"},
+                {"type": "default_cards", "jsonl_download_uri": "https://example.test/default"},
             ]
         }
     )
@@ -146,7 +156,7 @@ def test_default_cards_download_url_selects_default_dataset():
     [
         [],
         {"data": None},
-        {"data": [{"type": "default_cards", "download_uri": "http://example.test/cards"}]},
+        {"data": [{"type": "default_cards", "jsonl_download_uri": "http://example.test/cards"}]},
     ],
 )
 def test_default_cards_download_url_rejects_bad_metadata(payload):
@@ -156,12 +166,12 @@ def test_default_cards_download_url_rejects_bad_metadata(payload):
 
 
 def test_run_once_streams_latest_bulk_and_reprices_shops(db, card, monkeypatch):
-    source = BytesIO(json.dumps([{"object": "card", "id": card.provider_card_id, "prices": {"usd": "3.00"}}]).encode())
+    source = BytesIO(_lines({"object": "card", "id": card.provider_card_id, "prices": {"usd": "3.00"}}))
     client = cast(
         requests.Session,
         _Client(
             [
-                _Response({"data": [{"type": "default_cards", "download_uri": "https://example.test/cards"}]}),
+                _Response({"data": [{"type": "default_cards", "jsonl_download_uri": "https://example.test/cards"}]}),
                 _Response(raw=source),
             ]
         ),
@@ -270,7 +280,7 @@ def test_reprice_configured_shops_skips_missing_tenants_and_unconfigured_setting
 @pytest.mark.parametrize(
     "failure",
     [
-        ijson.JSONError("bad JSON"),
+        EOFError("download ended early"),
         requests.RequestException("offline"),
         RuntimeError("bad metadata"),
         SQLAlchemyError("database unavailable"),
@@ -289,7 +299,7 @@ def test_worker_main_logs_refresh_errors_and_retries_next_day(monkeypatch, failu
 @pytest.mark.parametrize("packing", ["plain", "in transit", "as a file"])
 def test_bulk_download_is_unpacked_however_it_is_compressed(packing):
     """Reads through a real HTTP response, because urllib3 does the unpacking."""
-    body = json.dumps([{"id": str(number), "text": "x" * 50} for number in range(5000)]).encode()
+    body = _lines(*[{"id": str(number), "text": "x" * 50} for number in range(5000)])
     sent = body if packing == "plain" else gzip.compress(body)
 
     class Handler(BaseHTTPRequestHandler):
@@ -308,7 +318,7 @@ def test_bulk_download_is_unpacked_however_it_is_compressed(packing):
     Thread(target=server.serve_forever, daemon=True).start()
     try:
         with worker.requests.get(f"http://127.0.0.1:{server.server_port}/", stream=True, timeout=10) as response:
-            assert len(list(worker.ijson.items(worker._plain_json(response.raw), "item"))) == 5000
+            assert len(list(worker._card_objects(worker._plain_lines(response.raw)))) == 5000
     finally:
         server.shutdown()
         server.server_close()

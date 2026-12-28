@@ -638,6 +638,15 @@ public HTTPS domain are configured but not yet validated in production.
 - Hold, special-order, and notification pages have a back arrow even when they
   are opened from a link.
 
+### Scryfall's new price file — 2026-12-28
+
+- The nightly price update works again. Scryfall replaced its bulk file with a
+  compressed file that has one card per line (`jsonl_download_uri`), so the
+  update could no longer find its download and had been failing since at least
+  2026-12-26. Prices stayed at their last update.
+- A download that ends early, or a damaged line, stops the update with an error.
+- The `ijson` package is no longer needed and was removed.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):
