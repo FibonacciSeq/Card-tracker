@@ -1,29 +1,24 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Field } from "../components/Field";
 import { LoadingState } from "../components/LoadingState";
+import { Notice } from "../components/Notice";
+import { Page, PageIntro } from "../components/Page";
+import { Panel } from "../components/Panel";
 import { PrimaryButton } from "../components/PrimaryButton";
+import { TextButton } from "../components/TextButton";
 import { useAuth } from "../state/auth";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { radii, spacing, type, type Colors } from "../theme";
+import { look, radii, spacing, type Colors } from "../theme";
 
 type Mode = "signin" | "signup" | "reset";
 
 export default function LoginScreen() {
-  const { colors, styles } = useTheme(createStyles);
+  const { styles } = useTheme(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLocale();
@@ -179,316 +174,243 @@ export default function LoginScreen() {
     resendIn > 0 ? `${t("sendNewCodeIn")} ${resendIn}s` : t("sendNewCode");
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={styles.screen}
-    >
-      <ScrollView
-        contentContainerStyle={{
-          padding: spacing.lg,
-          paddingTop: insets.top + spacing.xl,
-          paddingBottom: insets.bottom + spacing.xxl,
-          gap: spacing.lg,
-        }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.brandRow}>
-          <View style={styles.brandMark}>
-            <Ionicons name="diamond-outline" size={16} color={colors.primary} />
-          </View>
-          <Text style={styles.brandText}>CARD TRACKER</Text>
-        </View>
+    <Page topInset={insets.top + spacing.lg}>
+      <PageIntro title={t("loginTitle")}>{t("loginSubtitle")}</PageIntro>
 
-        <View style={styles.hero}>
-          <Text style={styles.eyebrow}>{t("SECURE ACCESS")}</Text>
-          <Text style={styles.title}>{t("loginTitle")}</Text>
-          <Text style={styles.subtitle}>{t("loginSubtitle")}</Text>
-        </View>
-
-        {mode === "reset" ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => switchMode("signin")}
-            style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
-          >
-            <Ionicons name="arrow-back" size={16} color={colors.primary} />
-            <Text style={styles.backLinkText}>{t("backToSignIn")}</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.segment}>
+      {mode === "reset" ? (
+        <TextButton
+          align="start"
+          icon="arrow-back"
+          label={t("backToSignIn")}
+          onPress={() => switchMode("signin")}
+        />
+      ) : (
+        <View style={styles.segment}>
+          {(["signin", "signup"] as const).map((option) => (
             <Pressable
+              key={option}
               accessibilityRole="button"
-              accessibilityState={{ selected: mode === "signin" }}
-              onPress={() => switchMode("signin")}
+              accessibilityState={{ selected: mode === option }}
+              onPress={() => switchMode(option)}
               style={({ pressed }) => [
                 styles.segmentButton,
-                mode === "signin" && styles.segmentButtonActive,
+                mode === option && styles.segmentButtonActive,
                 pressed && styles.pressed,
               ]}
             >
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  mode === "signin" && styles.segmentLabelActive,
-                ]}
-              >
-                {t("signInTab")}
+              <Text style={[styles.segmentLabel, mode === option && styles.segmentLabelActive]}>
+                {t(option === "signin" ? "signInTab" : "createAccountTab")}
               </Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === "signup" }}
-              onPress={() => switchMode("signup")}
-              style={({ pressed }) => [
-                styles.segmentButton,
-                mode === "signup" && styles.segmentButtonActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  mode === "signup" && styles.segmentLabelActive,
-                ]}
-              >
-                {t("createAccountTab")}
-              </Text>
-            </Pressable>
-          </View>
-        )}
+          ))}
+        </View>
+      )}
 
-        {error ? <ErrorBox text={error} /> : null}
-        {notice ? <Notice text={notice} /> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
 
-        <View style={styles.card}>
-          {mode === "signin" ? (
-            <>
-              <Field
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                label={t("emailLabel")}
-                onChangeText={setEmail}
-                placeholder={t("you@example.com")}
-                textContentType="emailAddress"
-                value={email}
-              />
-              <Field
-                autoCapitalize="none"
-                autoComplete="current-password"
-                autoCorrect={false}
-                label={t("passwordLabel")}
-                onChangeText={setPassword}
-                placeholder={t("••••••••")}
-                secureTextEntry
-                textContentType="password"
-                value={password}
-              />
+      <Panel>
+        {mode === "signin" ? (
+          <>
+            <Field
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              label={t("emailLabel")}
+              onChangeText={setEmail}
+              placeholder={t("you@example.com")}
+              textContentType="emailAddress"
+              value={email}
+            />
+            <Field
+              autoCapitalize="none"
+              autoComplete="current-password"
+              autoCorrect={false}
+              label={t("passwordLabel")}
+              onChangeText={setPassword}
+              placeholder={t("••••••••")}
+              secureTextEntry
+              textContentType="password"
+              value={password}
+            />
+            <PrimaryButton
+              disabled={email.trim().length === 0 || password.length === 0}
+              label={t("signInAction")}
+              loading={busy}
+              onPress={() => void submitSignIn()}
+            />
+            <TextButton label={t("forgotPassword")} onPress={() => switchMode("reset")} />
+          </>
+        ) : null}
+
+        {mode === "signup" ? (
+          <>
+            <Field
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              editable={!busy && !codeSent}
+              keyboardType="email-address"
+              label={t("emailLabel")}
+              onChangeText={setEmail}
+              placeholder={t("you@example.com")}
+              textContentType="emailAddress"
+              value={email}
+            />
+            {!codeSent ? (
               <PrimaryButton
-                disabled={email.trim().length === 0 || password.length === 0}
-                label={t("signInAction")}
+                disabled={email.trim().length === 0}
+                label={t("sendVerificationCode")}
                 loading={busy}
-                onPress={() => void submitSignIn()}
+                onPress={() => void sendSignupCode()}
               />
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => switchMode("reset")}
-                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-              >
-                <Text style={styles.linkText}>{t("forgotPassword")}</Text>
-              </Pressable>
-            </>
-          ) : null}
-
-          {mode === "signup" ? (
-            <>
-              <Field
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                editable={!busy && !codeSent}
-                keyboardType="email-address"
-                label={t("emailLabel")}
-                onChangeText={setEmail}
-                placeholder={t("you@example.com")}
-                textContentType="emailAddress"
-                value={email}
-              />
-              {!codeSent ? (
+            ) : (
+              <>
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="one-time-code"
+                  keyboardType="number-pad"
+                  label={t("verificationCodeLabel")}
+                  maxLength={6}
+                  onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder={t("000000")}
+                  returnKeyType="done"
+                  textContentType="oneTimeCode"
+                  value={code}
+                />
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  label={t("newPasswordLabel")}
+                  onChangeText={setNewPassword}
+                  placeholder={t("••••••••")}
+                  secureTextEntry
+                  textContentType="newPassword"
+                  value={newPassword}
+                />
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  label={t("confirmPasswordLabel")}
+                  onChangeText={setConfirmPassword}
+                  placeholder={t("••••••••")}
+                  secureTextEntry
+                  textContentType="newPassword"
+                  value={confirmPassword}
+                />
+                <Text style={styles.hint}>{t("passwordHint")}</Text>
                 <PrimaryButton
-                  disabled={email.trim().length === 0}
-                  label={t("sendVerificationCode")}
+                  disabled={
+                    code.length !== 6 ||
+                    newPassword.length < 8 ||
+                    confirmPassword.length === 0
+                  }
+                  label={t("verifyAndCreate")}
                   loading={busy}
+                  onPress={() => void submitSignup()}
+                />
+                <TextButton
+                  disabled={busy || resendIn > 0}
+                  label={resendLabel}
                   onPress={() => void sendSignupCode()}
                 />
-              ) : (
-                <>
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="one-time-code"
-                    keyboardType="number-pad"
-                    label={t("verificationCodeLabel")}
-                    maxLength={6}
-                    onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder={t("000000")}
-                    returnKeyType="done"
-                    textContentType="oneTimeCode"
-                    value={code}
-                  />
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect={false}
-                    label={t("newPasswordLabel")}
-                    onChangeText={setNewPassword}
-                    placeholder={t("••••••••")}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    value={newPassword}
-                  />
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect={false}
-                    label={t("confirmPasswordLabel")}
-                    onChangeText={setConfirmPassword}
-                    placeholder={t("••••••••")}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    value={confirmPassword}
-                  />
-                  <Text style={styles.hint}>{t("passwordHint")}</Text>
-                  <PrimaryButton
-                    disabled={
-                      code.length !== 6 ||
-                      newPassword.length < 8 ||
-                      confirmPassword.length === 0
-                    }
-                    label={t("verifyAndCreate")}
-                    loading={busy}
-                    onPress={() => void submitSignup()}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy || resendIn > 0}
-                    onPress={() => void sendSignupCode()}
-                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                  >
-                    <Text
-                      style={[
-                        styles.linkText,
-                        (busy || resendIn > 0) && styles.linkDisabled,
-                      ]}
-                    >
-                      {resendLabel}
-                    </Text>
-                  </Pressable>
-                  <DebugCode code={debugCode} />
-                </>
-              )}
-            </>
-          ) : null}
+                <DebugCode code={debugCode} />
+              </>
+            )}
+          </>
+        ) : null}
 
-          {mode === "reset" ? (
-            <>
-              <Text style={styles.cardTitle}>{t("resetPasswordTitle")}</Text>
+        {mode === "reset" ? (
+          <>
+            <View>
+              <Text accessibilityRole="header" style={styles.cardTitle}>
+                {t("resetPasswordTitle")}
+              </Text>
               <Text style={styles.cardBody}>{t("resetPasswordBody")}</Text>
-              <Field
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                editable={!busy && !codeSent}
-                keyboardType="email-address"
-                label={t("emailLabel")}
-                onChangeText={setEmail}
-                placeholder={t("you@example.com")}
-                textContentType="emailAddress"
-                value={email}
+            </View>
+            <Field
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              editable={!busy && !codeSent}
+              keyboardType="email-address"
+              label={t("emailLabel")}
+              onChangeText={setEmail}
+              placeholder={t("you@example.com")}
+              textContentType="emailAddress"
+              value={email}
+            />
+            {!codeSent ? (
+              <PrimaryButton
+                disabled={email.trim().length === 0}
+                label={t("sendResetCode")}
+                loading={busy}
+                onPress={() => void sendResetCode()}
               />
-              {!codeSent ? (
+            ) : (
+              <>
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="one-time-code"
+                  keyboardType="number-pad"
+                  label={t("verificationCodeLabel")}
+                  maxLength={6}
+                  onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder={t("000000")}
+                  returnKeyType="done"
+                  textContentType="oneTimeCode"
+                  value={code}
+                />
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  label={t("newPasswordLabel")}
+                  onChangeText={setNewPassword}
+                  placeholder={t("••••••••")}
+                  secureTextEntry
+                  textContentType="newPassword"
+                  value={newPassword}
+                />
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  autoCorrect={false}
+                  label={t("confirmPasswordLabel")}
+                  onChangeText={setConfirmPassword}
+                  placeholder={t("••••••••")}
+                  secureTextEntry
+                  textContentType="newPassword"
+                  value={confirmPassword}
+                />
+                <Text style={styles.hint}>{t("passwordHint")}</Text>
                 <PrimaryButton
-                  disabled={email.trim().length === 0}
-                  label={t("sendResetCode")}
+                  disabled={
+                    code.length !== 6 ||
+                    newPassword.length < 8 ||
+                    confirmPassword.length === 0
+                  }
+                  label={t("saveNewPassword")}
                   loading={busy}
+                  onPress={() => void submitReset()}
+                />
+                <TextButton
+                  disabled={busy || resendIn > 0}
+                  label={resendLabel}
                   onPress={() => void sendResetCode()}
                 />
-              ) : (
-                <>
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="one-time-code"
-                    keyboardType="number-pad"
-                    label={t("verificationCodeLabel")}
-                    maxLength={6}
-                    onChangeText={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder={t("000000")}
-                    returnKeyType="done"
-                    textContentType="oneTimeCode"
-                    value={code}
-                  />
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect={false}
-                    label={t("newPasswordLabel")}
-                    onChangeText={setNewPassword}
-                    placeholder={t("••••••••")}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    value={newPassword}
-                  />
-                  <Field
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect={false}
-                    label={t("confirmPasswordLabel")}
-                    onChangeText={setConfirmPassword}
-                    placeholder={t("••••••••")}
-                    secureTextEntry
-                    textContentType="newPassword"
-                    value={confirmPassword}
-                  />
-                  <Text style={styles.hint}>{t("passwordHint")}</Text>
-                  <PrimaryButton
-                    disabled={
-                      code.length !== 6 ||
-                      newPassword.length < 8 ||
-                      confirmPassword.length === 0
-                    }
-                    label={t("saveNewPassword")}
-                    loading={busy}
-                    onPress={() => void submitReset()}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy || resendIn > 0}
-                    onPress={() => void sendResetCode()}
-                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                  >
-                    <Text
-                      style={[
-                        styles.linkText,
-                        (busy || resendIn > 0) && styles.linkDisabled,
-                      ]}
-                    >
-                      {resendLabel}
-                    </Text>
-                  </Pressable>
-                  <DebugCode code={debugCode} />
-                </>
-              )}
-            </>
-          ) : null}
-        </View>
+                <DebugCode code={debugCode} />
+              </>
+            )}
+          </>
+        ) : null}
+      </Panel>
 
-        <View style={styles.privacy}>
-          <Ionicons name="lock-closed-outline" size={16} color={colors.primary} />
-          <Text style={styles.privacyText}>{t("loginPrivacy")}</Text>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      <Text style={styles.privacy}>{t("loginPrivacy")}</Text>
+    </Page>
   );
 }
 
@@ -502,146 +424,30 @@ function safeNextPath(value: string | string[] | undefined): string {
   return raw;
 }
 
-function Notice({ text }: { text: string }) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <View style={styles.notice}>
-      <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
-      <Text style={styles.noticeText}>{text}</Text>
-    </View>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <View style={styles.errorBox}>
-      <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-      <Text style={styles.errorText}>{text}</Text>
-    </View>
-  );
-}
-
 function DebugCode({ code }: { code: string | null }) {
-  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   if (!__DEV__ || !code) return null;
-  return (
-    <View style={styles.debug}>
-      <Text style={styles.debugLabel}>{t("Development code")}</Text>
-      <Text selectable style={styles.debugCode}>
-        {code}
-      </Text>
-    </View>
-  );
+  return <Notice title={t("Development code")}>{code}</Notice>;
 }
 
-const createStyles = (colors: Colors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: colors.primarySoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandText: {
-    color: colors.primary,
-    fontSize: type.tiny,
-    fontWeight: "900",
-    letterSpacing: 1.5,
-  },
-  hero: { gap: spacing.sm },
-  eyebrow: {
-    color: colors.accent,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.4,
-  },
-  title: {
-    color: colors.ink,
-    fontSize: type.display,
-    fontWeight: "900",
-    letterSpacing: -0.8,
-  },
-  subtitle: { color: colors.inkMuted, fontSize: type.body, lineHeight: 22 },
-  segment: {
-    flexDirection: "row",
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radii.pill,
-    padding: 4,
-    gap: 4,
-  },
-  segmentButton: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: radii.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  segmentButtonActive: { backgroundColor: colors.surface },
-  segmentLabel: { color: colors.inkMuted, fontSize: type.small, fontWeight: "800" },
-  segmentLabelActive: { color: colors.primary },
-  backLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    minHeight: 40,
-  },
-  backLinkText: { color: colors.primary, fontSize: type.small, fontWeight: "800" },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  cardTitle: { color: colors.ink, fontSize: type.heading, fontWeight: "900" },
-  cardBody: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-  hint: { color: colors.inkMuted, fontSize: type.tiny, lineHeight: 17 },
-  link: { minHeight: 40, alignItems: "center", justifyContent: "center" },
-  linkText: { color: colors.primary, fontSize: type.small, fontWeight: "800" },
-  linkDisabled: { color: colors.inkMuted },
-  pressed: { opacity: 0.82 },
-  notice: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  noticeText: { flex: 1, color: colors.ink, fontSize: type.small, lineHeight: 19 },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  errorText: { flex: 1, color: colors.danger, fontSize: type.small, lineHeight: 19 },
-  debug: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: 2,
-  },
-  debugLabel: { color: colors.inkMuted, fontSize: type.tiny, fontWeight: "700" },
-  debugCode: {
-    color: colors.ink,
-    fontSize: type.heading,
-    fontWeight: "900",
-    letterSpacing: 3,
-  },
-  privacy: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
-  },
-  privacyText: { flex: 1, color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-});
+const createStyles = (colors: Colors) => {
+  const ui = look(colors);
+  return StyleSheet.create({
+    segment: {
+      flexDirection: "row",
+      gap: spacing.xs,
+      padding: spacing.xs,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surfaceMuted,
+    },
+    segmentButton: { ...ui.plainButton, flex: 1, alignItems: "center", borderRadius: radii.pill },
+    segmentButtonActive: { backgroundColor: colors.surface },
+    segmentLabel: ui.note,
+    segmentLabelActive: { color: colors.ink, fontWeight: "600" },
+    pressed: ui.pressed,
+    cardTitle: ui.heading,
+    cardBody: ui.note,
+    hint: ui.small,
+    privacy: { ...ui.small, marginHorizontal: 4 },
+  });
+};

@@ -1,22 +1,17 @@
 import { useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useMyCardRequests } from "../../api/queries";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
+import { Page, PageIntro } from "../../components/Page";
 import { RequestCard } from "../../components/RequestCard";
 import { mergeCardRequests } from "../../lib/accountMerge";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { useSpecialOrders } from "../../state/specialOrders";
-import { useTheme } from "../../state/theme";
-import { radii, spacing, type, type Colors } from "../../theme";
 
 export default function RequestsScreen() {
-  const { styles } = useTheme(createStyles);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { isAuthenticated, token } = useAuth();
   const { t } = useLocale();
   const { hydrated, requests } = useSpecialOrders();
@@ -31,57 +26,29 @@ export default function RequestsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={{
-          padding: spacing.lg,
-          paddingBottom: insets.bottom + spacing.xxl,
-          gap: spacing.lg,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.intro}>
-          <Text style={styles.eyebrow}>{t("SPECIAL ORDERS")}</Text>
-          <Text style={styles.title}>{t("Looking for something specific?")}</Text>
-          <Text style={styles.subtitle}>
-            {t("Open a shop and choose Request a special order to ask it to source a card you cannot find. You will get a quote before anything is reserved.")}
-          </Text>
-        </View>
-
-        {allRequests.length === 0 ? (
-          <EmptyState
-            icon="sparkles-outline"
-            title={t("No special orders yet")}
-            body={t("Open a shop and choose “Request a special order”, or open any card at a shop and choose “Need a different copy?”.")}
-            actionLabel={t("Browse shops")}
-            onAction={() => router.replace("/")}
-          />
-        ) : (
-          <View style={styles.list}>
-            {allRequests.map((request) => (
-              <RequestCard
-                key={request.id}
-                request={request}
-                onPress={() => router.push(`/requests/${request.id}`)}
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
-    </View>
+    <Page>
+      {allRequests.length === 0 ? (
+        <EmptyState
+          icon="sparkles-outline"
+          title={t("No special orders yet")}
+          body={t("Can't find a card? Open a shop and choose “Request a special order”. The shop looks for it and sends you a quote before anything is reserved.")}
+          actionLabel={t("Browse shops")}
+          onAction={() => router.replace("/")}
+        />
+      ) : (
+        <>
+          <PageIntro>
+            {t("Cards you asked shops to find. Open a shop to ask for another one.")}
+          </PageIntro>
+          {allRequests.map((request) => (
+            <RequestCard
+              key={request.id}
+              request={request}
+              onPress={() => router.push(`/requests/${request.id}`)}
+            />
+          ))}
+        </>
+      )}
+    </Page>
   );
 }
-
-const createStyles = (colors: Colors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  intro: {
-    backgroundColor: colors.accentSoft,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  eyebrow: { color: colors.accent, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
-  title: { color: colors.ink, fontSize: type.title, fontWeight: "900", letterSpacing: -0.4 },
-  subtitle: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-  list: { gap: spacing.md },
-});

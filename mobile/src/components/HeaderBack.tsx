@@ -1,9 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, type ColorValue } from "react-native";
+import { Pressable, StyleSheet, type ColorValue } from "react-native";
 
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { spacing } from "../theme";
+import { touch } from "../theme";
 
 /** Supplied by the navigator, so the arrow stays visible on any header. */
 export type HeaderTint = { tintColor?: ColorValue };
@@ -17,11 +17,15 @@ export function HeaderBack({ onPress, tintColor }: Props) {
     <Pressable
       accessibilityLabel={t("Go back")}
       accessibilityRole="button"
-      hitSlop={8}
       onPress={onPress}
-      style={({ pressed }) => [{ marginLeft: spacing.xs }, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
     >
       <Ionicons name="arrow-back" size={24} color={typeof tintColor === "string" ? tintColor : colors.ink} />
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  button: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+  pressed: { opacity: 0.6 },
+});

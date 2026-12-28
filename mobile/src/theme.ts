@@ -3,7 +3,7 @@ const light = {
   surface: "#FFFDF8",
   surfaceMuted: "#EDE6D9",
   ink: "#1B211D",
-  inkMuted: "#626A63",
+  inkMuted: "#5C645D",
   line: "#DDD4C5",
   /** Text, icons, and borders. Under white text use `primaryFill`. */
   primary: "#1E6A57",
@@ -15,9 +15,11 @@ const light = {
   onFillDanger: "#FFD9D5",
   accent: "#C76B2B",
   accentSoft: "#F6E4D6",
+  /** Orange text, dark enough to read on `accentSoft` and `surface`. */
+  accentText: "#8F4713",
   danger: "#A33A32",
   dangerSoft: "#F5E0DD",
-  success: "#2F7553",
+  success: "#2A6B4B",
   successSoft: "#DDEEE3",
   /** Dark in both schemes, for white text: the cart bar and the camera frame. */
   bar: "#1B211D",
@@ -43,6 +45,7 @@ const dark: Colors = {
   onFillDanger: "#FFD9D5",
   accent: "#E79A62",
   accentSoft: "#3D2A1D",
+  accentText: "#E79A62",
   danger: "#F0928A",
   dangerSoft: "#44241F",
   success: "#7FCB9E",
@@ -71,12 +74,15 @@ export const spacing = {
 } as const;
 
 export const type = {
-  display: 32,
-  title: 24,
-  heading: 19,
+  display: 34,
+  title: 25,
+  heading: 20,
+  /** Names of cards, shops and panels inside a page. */
+  strong: 17,
   body: 15,
-  small: 13,
-  tiny: 11,
+  /** The smallest text on a page. */
+  small: 14,
+  tab: 11,
 } as const;
 
 export const shadow = {
@@ -88,3 +94,35 @@ export const shadow = {
     elevation: 2,
   },
 } as const;
+
+/**
+ * The look all customer pages share, so they read as one app. The rules:
+ * - one soft green panel per page, for what matters most to the customer now;
+ *   orange only when a shop waits for the customer's answer;
+ * - everything else sits on white panels with a soft shadow and no outline;
+ * - two weights (400 and 600), sentence case, and nothing under `type.small`;
+ * - anything that can be pressed is at least `touch` points tall and wide.
+ */
+export const touch = 44;
+
+export const look = (colors: Colors) =>
+  ({
+    display: { color: colors.ink, fontSize: type.display, lineHeight: 40, fontWeight: "600", letterSpacing: -0.4 },
+    title: { color: colors.ink, fontSize: type.title, lineHeight: 31, fontWeight: "600", letterSpacing: -0.2 },
+    heading: { color: colors.ink, fontSize: type.heading, lineHeight: 26, fontWeight: "600" },
+    strong: { color: colors.ink, fontSize: type.strong, lineHeight: 22, fontWeight: "600" },
+    label: { color: colors.ink, fontSize: type.body, lineHeight: 21, fontWeight: "600" },
+    body: { color: colors.ink, fontSize: type.body, lineHeight: 22 },
+    note: { color: colors.inkMuted, fontSize: type.body, lineHeight: 22 },
+    small: { color: colors.inkMuted, fontSize: type.small, lineHeight: 20 },
+    panel: {
+      borderRadius: radii.lg,
+      padding: spacing.lg,
+      gap: spacing.md,
+      backgroundColor: colors.surface,
+      ...shadow.card,
+    },
+    /** A pressable row or button without a shape of its own. */
+    plainButton: { minHeight: touch, justifyContent: "center" },
+    pressed: { opacity: 0.82 },
+  }) as const;

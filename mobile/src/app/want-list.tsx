@@ -1,26 +1,23 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 
 import { getWantListAvailability, matchWantList } from "../api/client";
 import type { WantListAvailability, WantListCandidate, WantListMatchRow } from "../api/types";
 import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
 import { Field } from "../components/Field";
+import { Notice } from "../components/Notice";
+import { Page, PageIntro } from "../components/Page";
+import { Facts, Panel } from "../components/Panel";
 import { PrimaryButton } from "../components/PrimaryButton";
-import { formatMoney, titleCase } from "../lib/format";
+import { RadioRow } from "../components/RadioRow";
+import { formatMoney } from "../lib/format";
+import { copyText } from "../lib/stockText";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { radii, spacing, type, type Colors } from "../theme";
+import { look, radii, spacing, type, type Colors } from "../theme";
 
 type CardPrint = WantListCandidate["card"];
 type RowState = WantListMatchRow & { anyVersion?: boolean; selectedCardId?: string | null };
@@ -35,7 +32,7 @@ const resultKey = (card: CardPrint, anyVersion: boolean) =>
 
 function statusColor(status: string, colors: Colors): string {
   if (status === "matched") return colors.success;
-  if (status === "ambiguous") return colors.accent;
+  if (status === "ambiguous") return colors.accentText;
   return colors.danger;
 }
 
@@ -50,7 +47,6 @@ export default function WantListScreen() {
   const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [text, setText] = useState("");
   const [rows, setRows] = useState<RowState[]>([]);
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
@@ -162,304 +158,206 @@ export default function WantListScreen() {
   );
 
   return (
-    <View style={styles.screen}>
+    <Page>
       <Stack.Screen options={{ title: t("Search by list"), headerLeft: backButton }} />
-      <ScrollView
-        contentContainerStyle={{
-          padding: spacing.lg,
-          paddingBottom: insets.bottom + spacing.xxl,
-          gap: spacing.xl,
-        }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.intro}>
-          <View style={styles.introIcon}>
-            <Ionicons name="list-outline" size={20} color={colors.primary} />
-          </View>
-          <View style={styles.introText}>
-            <Text style={styles.introTitle}>{t("Find your want list in local shops")}</Text>
-            <Text style={styles.introBody}>
-              {t("Paste or import a TXT/CSV list to see which shops have the cards you want.")}
-            </Text>
-          </View>
-        </View>
+      <PageIntro title={t("Find your whole list")}>
+        {t("Paste your cards and see which shops have them.")}
+      </PageIntro>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t("Your list")}</Text>
-          <Field
-            autoCapitalize="none"
-            autoCorrect={false}
-            label={t("Paste or import your list")}
-            multiline
-            numberOfLines={7}
-            onChangeText={setText}
-            placeholder={"2 Lightning Bolt\n1x Sol Ring\nname,set_code,collector_number\nOpt,DOM,60"}
-            value={text}
+      <Panel>
+        <Field
+          autoCapitalize="none"
+          autoCorrect={false}
+          label={t("Paste or import your list")}
+          multiline
+          numberOfLines={7}
+          onChangeText={setText}
+          placeholder={"2 Lightning Bolt\n1x Sol Ring\nname,set_code,collector_number\nOpt,DOM,60"}
+          value={text}
+        />
+        <Text style={styles.hint}>
+          {t("One card per line, for example 2x Lightning Bolt. A CSV file with name, set and collector number works too.")}
+        </Text>
+        <View style={styles.actions}>
+          <PrimaryButton
+            label={t("Import a file")}
+            onPress={() => void importFile()}
+            variant="secondary"
+            style={styles.importButton}
           />
-          <Text style={styles.hint}>
-            {t("One card per line, or CSV with name/set/collector columns. Example: 2x Lightning Bolt")}
-          </Text>
-          <View style={styles.actions}>
-            <PrimaryButton
-              label={t("Import .txt/.csv")}
-              onPress={() => void importFile()}
-              variant="secondary"
-              style={styles.importButton}
-            />
-            <PrimaryButton
-              label={t("Check list")}
-              loading={matchMutation.isPending}
-              onPress={() => matchMutation.mutate()}
-              style={styles.checkButton}
-            />
-          </View>
-          {failure ? (
-            <Text accessibilityLiveRegion="assertive" role="alert" style={styles.failure}>
-              {failure}
-            </Text>
-          ) : null}
+          <PrimaryButton
+            label={t("Check list")}
+            loading={matchMutation.isPending}
+            onPress={() => matchMutation.mutate()}
+            style={styles.checkButton}
+          />
         </View>
+        {failure ? <Notice tone="danger">{failure}</Notice> : null}
+      </Panel>
 
-        {summary ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t("Match results")}</Text>
-            <Text style={styles.hint}>
-              {t("Found {matched}/{total} cards", { matched: matchedCount, total: summary.total ?? 0 })} · {t("{count} need review", { count: needsReview })}
-            </Text>
-            {rows.map((row) => {
-              const candidates = (row.candidates ?? []).map((candidate) => candidate.card);
-              const selected = candidates.find((card) => card.id === row.selectedCardId);
-              // Suggestions are different cards, so only the chosen one has versions to pick from.
-              const choices =
-                row.status === "not_found"
-                  ? []
-                  : candidates.filter((card) => card.name === (selected ?? candidates[0]).name);
-              const avail = selected
-                ? availabilityByCard.get(resultKey(selected, Boolean(row.anyVersion)))
-                : undefined;
-              const shops = avail?.shops ?? [];
-              const shownShops = expanded.has(row.line) ? shops : shops.slice(0, SHOPS_SHOWN);
-              return (
-                <View key={`${row.line}-${row.raw}`} style={styles.row}>
-                  <View style={styles.rowTop}>
-                    <Text style={styles.rowName} numberOfLines={2}>
-                      {row.quantity}x {row.raw.replace(/^\s*\d+\s*x?\s+/i, "") || t("Unknown line")}
-                    </Text>
-                    <Text style={[styles.badge, { color: statusColor(row.status, colors) }]}>
-                      {statusLabel(row.status)}
-                    </Text>
-                  </View>
-                  {row.error ? <Text style={styles.errorText}>{row.error}</Text> : null}
-                  {selected ? (
-                    <Text style={styles.hint}>
-                      {row.anyVersion
-                        ? `${selected.name} · ${t("Any version")}`
-                        : `${selected.name} · ${selected.set_name} (${printLabel(selected)})`}
-                    </Text>
-                  ) : null}
-                  {choices.length > 0 ? (
-                    <View accessibilityLabel={t("Version")} accessibilityRole="radiogroup" style={styles.candidates}>
-                      <Choice
-                        hint={t("Shows every print that shops have")}
-                        label={t("Any version")}
-                        onPress={() => selectCard(row.line, selected ?? choices[0], true)}
-                        selected={Boolean(row.anyVersion)}
-                      />
-                      {choices.map((card) => (
-                        <Choice
-                          key={card.id}
-                          label={`${card.name} · ${printLabel(card)}`}
-                          onPress={() => selectCard(row.line, card, false)}
-                          selected={!row.anyVersion && row.selectedCardId === card.id}
-                        />
-                      ))}
-                    </View>
-                  ) : null}
-                  {row.status === "not_found" && candidates.length > 0 ? (
-                    <View style={styles.candidates}>
-                      <Text style={styles.hint}>{t("Suggestions:")}</Text>
-                      {candidates.map((card) => (
-                        <Pressable
-                          accessibilityRole="button"
-                          key={card.id}
-                          style={styles.candidate}
-                          onPress={() => selectCard(row.line, card, false)}
-                        >
-                          <Text style={styles.candidateText}>
-                            {t("Use")}: {card.name} · {printLabel(card)}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-                  {avail ? (
-                    <View style={styles.availBox}>
-                      <Text style={styles.availText}>
-                        {avail.total_available >= avail.requested_quantity
-                          ? t("Available now")
-                          : avail.total_available > 0
-                            ? t("Partially available")
-                            : t("Not in stock")} · {avail.shop_count === 1 ? t("1 shop") : t("{count} shops", { count: avail.shop_count })} · {t("total {count}", { count: avail.total_available })}
-                      </Text>
-                      {avail.min_price ? (
-                        <Text style={styles.hint}>{t("From")} {formatMoney(avail.min_price, locale)}</Text>
-                      ) : null}
-                      {shownShops.map((shopStock) => (
-                        <Pressable
-                          accessibilityRole="link"
-                          key={shopStock.stock_id}
-                          style={styles.shopRow}
-                          onPress={() => router.push(`/shop/${shopStock.shop.slug}/card/${shopStock.stock_id}` as never)}
-                        >
-                          <Text style={styles.shopName}>{shopStock.shop.name}</Text>
-                          <Text style={styles.printText}>
-                            {shopStock.card.set_name} ({printLabel(shopStock.card)})
-                          </Text>
-                          <Text style={styles.hint}>
-                            {t(titleCase(shopStock.finish))} · {shopStock.condition} · {shopStock.language.toUpperCase()} · {shopStock.available} {t("available")} · {formatMoney(shopStock.price, locale)}
-                          </Text>
-                        </Pressable>
-                      ))}
-                      {shops.length > shownShops.length ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => setExpanded((lines) => new Set(lines).add(row.line))}
-                          style={styles.showAll}
-                        >
-                          <Text style={styles.shopName}>{t("Show all {count}", { count: shops.length })}</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
+      {summary ? (
+        <Panel title={t("Match results")}>
+          <Text style={styles.hint}>
+            {t("Found {matched}/{total} cards", { matched: matchedCount, total: summary.total ?? 0 })} · {t("{count} need review", { count: needsReview })}
+          </Text>
+          {rows.map((row) => {
+            const candidates = (row.candidates ?? []).map((candidate) => candidate.card);
+            const selected = candidates.find((card) => card.id === row.selectedCardId);
+            // Suggestions are different cards, so only the chosen one has versions to pick from.
+            const choices =
+              row.status === "not_found"
+                ? []
+                : candidates.filter((card) => card.name === (selected ?? candidates[0]).name);
+            const avail = selected
+              ? availabilityByCard.get(resultKey(selected, Boolean(row.anyVersion)))
+              : undefined;
+            const shops = avail?.shops ?? [];
+            const shownShops = expanded.has(row.line) ? shops : shops.slice(0, SHOPS_SHOWN);
+            return (
+              <View key={`${row.line}-${row.raw}`} style={styles.row}>
+                <View style={styles.rowTop}>
+                  <Text style={styles.rowName} numberOfLines={2}>
+                    {row.quantity}x {row.raw.replace(/^\s*\d+\s*x?\s+/i, "") || t("Unknown line")}
+                  </Text>
+                  <Text style={[styles.badge, { color: statusColor(row.status, colors) }]}>
+                    {statusLabel(row.status)}
+                  </Text>
                 </View>
-              );
-            })}
+                {row.error ? <Text style={styles.errorText}>{row.error}</Text> : null}
+                {selected ? (
+                  <Text style={styles.hint}>
+                    {row.anyVersion
+                      ? `${selected.name} · ${t("Any version")}`
+                      : `${selected.name} · ${selected.set_name} (${printLabel(selected)})`}
+                  </Text>
+                ) : null}
+                {choices.length > 0 ? (
+                  <View accessibilityLabel={t("Version")} accessibilityRole="radiogroup" style={styles.candidates}>
+                    <RadioRow
+                      hint={t("Shows every print that shops have")}
+                      label={t("Any version")}
+                      onPress={() => selectCard(row.line, selected ?? choices[0], true)}
+                      selected={Boolean(row.anyVersion)}
+                    />
+                    {choices.map((card) => (
+                      <RadioRow
+                        key={card.id}
+                        label={`${card.name} · ${printLabel(card)}`}
+                        onPress={() => selectCard(row.line, card, false)}
+                        selected={!row.anyVersion && row.selectedCardId === card.id}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+                {row.status === "not_found" && candidates.length > 0 ? (
+                  <View style={styles.candidates}>
+                    <Text style={styles.hint}>{t("Suggestions:")}</Text>
+                    {candidates.map((card) => (
+                      <Pressable
+                        accessibilityRole="button"
+                        key={card.id}
+                        style={styles.candidate}
+                        onPress={() => selectCard(row.line, card, false)}
+                      >
+                        <Text style={styles.link}>
+                          {t("Use")}: {card.name} · {printLabel(card)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                {avail ? (
+                  <View style={styles.availBox}>
+                    <Text style={styles.availText}>
+                      {avail.total_available >= avail.requested_quantity
+                        ? t("Available now")
+                        : avail.total_available > 0
+                          ? t("Partially available")
+                          : t("Not in stock")} · {avail.shop_count === 1 ? t("1 shop") : t("{count} shops", { count: avail.shop_count })}
+                    </Text>
+                    {avail.min_price ? (
+                      <Text style={styles.hint}>{t("From")} {formatMoney(avail.min_price, locale)}</Text>
+                    ) : null}
+                    {shownShops.map((shopStock) => (
+                      <Pressable
+                        accessibilityRole="link"
+                        key={shopStock.stock_id}
+                        style={styles.shopRow}
+                        onPress={() => router.push(`/shop/${shopStock.shop.slug}/card/${shopStock.stock_id}` as never)}
+                      >
+                        <View style={styles.shopTop}>
+                          <Text style={styles.shopName}>{shopStock.shop.name}</Text>
+                          <Text style={styles.price}>{formatMoney(shopStock.price, locale)}</Text>
+                        </View>
+                        <Text style={styles.printText}>
+                          {shopStock.card.set_name} ({printLabel(shopStock.card)})
+                        </Text>
+                        <Text style={styles.hint}>
+                          {copyText(shopStock, t)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                    {shops.length > shownShops.length ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setExpanded((lines) => new Set(lines).add(row.line))}
+                        style={styles.showAll}
+                      >
+                        <Text style={styles.link}>{t("Show all {count}", { count: shops.length })}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
 
-            <PrimaryButton
-              disabled={matchedCount === 0}
-              label={t("Check shop availability")}
-              loading={availabilityMutation.isPending}
-              onPress={() => availabilityMutation.mutate()}
-            />
-          </View>
-        ) : null}
+          <PrimaryButton
+            disabled={matchedCount === 0}
+            label={t("Check shop availability")}
+            loading={availabilityMutation.isPending}
+            onPress={() => availabilityMutation.mutate()}
+          />
+        </Panel>
+      ) : null}
 
-        {availability ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t("Availability summary")}</Text>
-            <Text style={styles.hint}>
-              {t("Available now")}: {availability.summary.available_now ?? 0} · {t("Partial")}: {availability.summary.partial ?? 0} · {t("Not in stock")}: {availability.summary.unavailable ?? 0}
-            </Text>
-          </View>
-        ) : null}
-      </ScrollView>
-    </View>
+      {availability ? (
+        <Panel title={t("Availability summary")}>
+          <Facts
+            rows={[
+              { label: t("Available now"), value: String(availability.summary.available_now ?? 0) },
+              { label: t("Partial"), value: String(availability.summary.partial ?? 0) },
+              { label: t("Not in stock"), value: String(availability.summary.unavailable ?? 0) },
+            ]}
+          />
+        </Panel>
+      ) : null}
+    </Page>
   );
 }
 
-function Choice({
-  hint,
-  label,
-  onPress,
-  selected,
-}: {
-  hint?: string;
-  label: string;
-  onPress: () => void;
-  selected: boolean;
-}) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      aria-checked={selected}
-      onPress={onPress}
-      style={[styles.candidate, styles.choice, selected && styles.candidateSelected]}
-    >
-      <Ionicons
-        color={selected ? colors.primary : colors.inkMuted}
-        name={selected ? "radio-button-on" : "radio-button-off"}
-        size={18}
-      />
-      <View style={styles.choiceText}>
-        <Text style={styles.candidateText}>{label}</Text>
-        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-      </View>
-    </Pressable>
-  );
-}
-
-const createStyles = (colors: Colors) => StyleSheet.create({
-  failure: { color: colors.danger, fontSize: type.small, lineHeight: 18 },
-  screen: { flex: 1, backgroundColor: colors.background },
-  pressed: { opacity: 0.7 },
-  intro: {
-    flexDirection: "row",
-    gap: spacing.md,
-    alignItems: "center",
-    backgroundColor: colors.accentSoft,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-  },
-  introIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  introText: { flex: 1, gap: 1 },
-  introTitle: { color: colors.ink, fontSize: type.heading, fontWeight: "900" },
-  introBody: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-  section: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  sectionTitle: { color: colors.ink, fontSize: type.heading, fontWeight: "900" },
-  hint: { fontSize: type.small, color: colors.inkMuted, lineHeight: 19 },
-  actions: { flexDirection: "row", gap: spacing.md },
-  importButton: { flex: 1 },
-  checkButton: { flex: 1 },
-  row: {
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    paddingTop: spacing.md,
-    gap: spacing.sm,
-  },
-  rowTop: { flexDirection: "row", justifyContent: "space-between", gap: spacing.md, alignItems: "flex-start" },
-  rowName: { fontSize: type.body, fontWeight: "700", color: colors.ink, flex: 1 },
-  badge: { fontSize: type.small, fontWeight: "800" },
-  errorText: { fontSize: type.small, color: colors.danger },
-  candidates: { gap: spacing.sm },
-  candidate: {
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.background,
-  },
-  choice: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  choiceText: { flex: 1 },
-  candidateSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  candidateText: { fontSize: type.small, fontWeight: "700", color: colors.ink },
-  availBox: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  availText: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  shopRow: { paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line },
-  printText: { fontSize: type.small, color: colors.ink, lineHeight: 19 },
-  showAll: { paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
-  shopName: { fontSize: type.small, fontWeight: "800", color: colors.primary },
-});
+const createStyles = (colors: Colors) => {
+  const ui = look(colors);
+  return StyleSheet.create({
+    hint: ui.small,
+    actions: { flexDirection: "row", gap: spacing.sm },
+    importButton: { flex: 1, paddingHorizontal: spacing.md },
+    checkButton: { flex: 1, paddingHorizontal: spacing.md },
+    row: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.md, gap: spacing.xs },
+    rowTop: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+    rowName: { ...ui.strong, flex: 1 },
+    badge: { fontSize: type.small, lineHeight: 22, fontWeight: "600" },
+    errorText: { ...ui.small, color: colors.danger },
+    candidates: { marginHorizontal: -spacing.sm },
+    candidate: { ...ui.plainButton, paddingHorizontal: spacing.sm },
+    link: { ...ui.label, color: colors.primary },
+    availBox: { gap: spacing.xs, marginTop: spacing.xs },
+    availText: ui.label,
+    shopRow: { ...ui.plainButton, borderRadius: radii.md, backgroundColor: colors.surfaceMuted, padding: spacing.md },
+    shopTop: { flexDirection: "row", justifyContent: "space-between", gap: spacing.md },
+    shopName: { ...ui.label, flex: 1 },
+    price: ui.label,
+    printText: ui.small,
+    showAll: ui.plainButton,
+  });
+};

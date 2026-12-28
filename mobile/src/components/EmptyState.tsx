@@ -53,7 +53,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   title: {
     color: colors.ink,
     fontSize: type.heading,
-    fontWeight: "800",
+    fontWeight: "600",
     textAlign: "center",
   },
   body: {
@@ -65,6 +65,5 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   action: {
     marginTop: spacing.xl,
-    alignSelf: "stretch",
   },
 });

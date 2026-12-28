@@ -93,10 +93,10 @@ export function statusTone(status: string): "success" | "accent" | "muted" | "da
   switch (status) {
     case "READY":
       return "success";
-    case "REQUESTED":
-    case "CONFIRMED":
+    // Only a quote needs an answer from the customer.
     case "QUOTED":
       return "accent";
+    case "CONFIRMED":
     case "ACCEPTED":
     case "CONVERTED":
       return "success";

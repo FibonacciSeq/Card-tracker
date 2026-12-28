@@ -33,15 +33,14 @@ import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
 import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../../lib/config";
-import { formatClock } from "../../lib/format";
 import { arrangeHome, shopName } from "../../lib/homeShops";
-import { describeStatus, isDoneForToday, shopStatus } from "../../lib/openingHours";
+import { isDoneForToday, shopStatus } from "../../lib/openingHours";
 import { useNow } from "../../lib/useNow";
 import { useFavorites } from "../../state/favorites";
 import { useLocale } from "../../state/locale";
 import { useAuth } from "../../state/auth";
-import { usePreferences } from "../../state/preferences";
 import { useReservations } from "../../state/reservations";
+import { useShopHours } from "../../state/shopHours";
 import { useSpecialOrders } from "../../state/specialOrders";
 import { useTheme } from "../../state/theme";
 import { useWishlist } from "../../state/wishlist";
@@ -60,9 +59,9 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { t, locale } = useLocale();
-  const { preferences } = usePreferences();
+  const { t } = useLocale();
   const now = useNow();
+  const hoursOf = useShopHours();
   const { q } = useLocalSearchParams<{ q?: string }>();
   const routeSearch = typeof q === "string" ? q : "";
   const [searchEdit, setSearchEdit] = useState<{ value: string; routeSearch: string } | null>(
@@ -125,11 +124,6 @@ export default function HomeScreen() {
     ]);
   }
 
-  const hoursOf = (shop?: ShopSearch) => {
-    const status = shop && shopStatus(shop, now);
-    const clock = (time: string) => formatClock(time, { locale, timeFormat: preferences.timeFormat });
-    return status ? describeStatus(status, clock, t) : undefined;
-  };
   const openHold = (id: string) => router.push(`/reservation/${id}`);
   const openShop = (slug: string) => router.push(shopPath(slug) as never);
   const tile = (shop: ShopSearch, size: ShopTileSize, detail?: string) => (
@@ -166,7 +160,6 @@ export default function HomeScreen() {
             <View style={styles.flex}>
               <SearchField
                 inputRef={searchInput}
-                large
                 value={search}
                 onChangeText={setSearch}
                 placeholder={t("Find a card")}
@@ -516,5 +509,5 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "center",
   },
   stepLabel: { color: colors.ink, fontSize: type.small, fontWeight: "600", lineHeight: 17 },
-  devHint: { color: colors.inkMuted, fontSize: 10, textAlign: "center" },
+  devHint: { color: colors.inkMuted, fontSize: type.small, textAlign: "center" },
 });
