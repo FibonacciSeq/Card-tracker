@@ -13,11 +13,7 @@ describe("admin preferences", () => {
     expect(DEFAULT_ADMIN_PREFERENCES).toEqual({
       theme: "system",
       timeFormat: "auto",
-      stockDefaultView: "active",
       stockOnlyOnline: false,
-      reservationsDefaultStatus: "ALL",
-      requestsDefaultStatus: "ALL",
-      activityDefaultFilter: "",
     });
     expect(THEME_OPTIONS).toEqual([
       { value: "system", labelKey: "System" },
@@ -39,15 +35,8 @@ describe("admin preferences", () => {
       normalizeAdminPreferences({
         theme: "neon",
         timeFormat: "fractional",
-        stockDefaultView: "hidden",
         stockOnlyOnline: "yes",
-        reservationsDefaultStatus: 1,
-        requestsDefaultStatus: null,
-        activityDefaultFilter: 0,
       } as unknown as Partial<AdminPreferences>),
-    ).toEqual(DEFAULT_ADMIN_PREFERENCES);
-    expect(
-      normalizeAdminPreferences({ reservationsDefaultStatus: "", requestsDefaultStatus: "" }),
     ).toEqual(DEFAULT_ADMIN_PREFERENCES);
   });
 
@@ -58,32 +47,17 @@ describe("admin preferences", () => {
     for (const { value } of TIME_FORMAT_OPTIONS) {
       expect(normalizeAdminPreferences({ timeFormat: value }).timeFormat).toBe(value);
     }
-    for (const value of ["active", "archived"] as const) {
-      expect(normalizeAdminPreferences({ stockDefaultView: value }).stockDefaultView).toBe(value);
-    }
-
-    expect(
-      normalizeAdminPreferences({
-        stockOnlyOnline: true,
-        reservationsDefaultStatus: "CONFIRMED",
-        requestsDefaultStatus: "QUOTED",
-        activityDefaultFilter: "staff",
-      }),
-    ).toEqual({
+    expect(normalizeAdminPreferences({ stockOnlyOnline: true })).toEqual({
       ...DEFAULT_ADMIN_PREFERENCES,
       stockOnlyOnline: true,
-      reservationsDefaultStatus: "CONFIRMED",
-      requestsDefaultStatus: "QUOTED",
-      activityDefaultFilter: "staff",
     });
   });
 
-  it("drops saved filters that never matched anything", () => {
-    for (const status of ["SUBMITTED", "NEEDS_INFO", "ORDERED", "ARRIVED"]) {
-      expect(normalizeAdminPreferences({ requestsDefaultStatus: status }).requestsDefaultStatus).toBe("ALL");
-    }
-    for (const filter of ["catalog", "reservations", "requests"]) {
-      expect(normalizeAdminPreferences({ activityDefaultFilter: filter }).activityDefaultFilter).toBe("");
-    }
+  it("drops the saved filters of the old design", () => {
+    const old = { theme: "dark", reservationsDefaultStatus: "CONFIRMED", stockDefaultView: "archived" };
+    expect(normalizeAdminPreferences(old as Partial<AdminPreferences>)).toEqual({
+      ...DEFAULT_ADMIN_PREFERENCES,
+      theme: "dark",
+    });
   });
 });

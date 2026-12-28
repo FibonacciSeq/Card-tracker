@@ -692,6 +692,26 @@ public HTTPS domain are configured but not yet validated in production.
   password and the sign-in codes. It now refuses a server whose certificate is
   not valid for `CARDTRACKER_SMTP_HOST`.
 
+### Shop pages in the style of the customer app — 2026-12-28
+
+- The shop admin has a new design with the colours, type, and light and dark
+  themes of the customer app. On a PC a list and the chosen item stand side by
+  side; on a phone each has its own screen and the menu is at the bottom.
+- The first page is now **Today**. It lists the people to help, longest wait
+  first, and every step can be done there.
+- The shop marks each requested card as found or missing before it confirms a
+  hold. Missing cards are released; the rest stays on hold.
+- A pickup code can be typed on every page to open its hold.
+- Counts change with − and + in the list. One card can be archived, with
+  `POST /v1/staff/stock/{stock_id}/archive`.
+- Settings are split into topics, including the team and the activity log, and
+  opening hours show what customers will see.
+- Staff lists accept `status=OPEN` and `status=FINISHED`, and a hold in a list
+  has its number of cards (`copy_count`).
+- The admin and its notifications say "hold" where they said "reservation".
+- Removed: saved default filters, the low-stock tile, and the note field for a
+  stock adjustment. The adjustment endpoint is unchanged.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

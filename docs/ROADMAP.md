@@ -22,9 +22,9 @@ public-storefront app links with a custom-scheme fallback.
 Universal links and install flow are now configured around a canonical public
 HTTPS app URL (`https://app.cardtracker.local` by default, overridable per
 deployment), while the legacy `cardtracker://shop/...` scheme remains available
-as a direct app fallback. The admin QR panel shows both so printed codes work
-for customers who land in the browser and customers who already have the app
-installed.
+as a direct app fallback. The printed shop code opens the HTTPS address, which
+works for customers who land in the browser and customers who already have the
+app installed.
 
 The current app work is in final QA/pilot-readiness polish rather than core
 missing functionality. The notification-quality slice is implemented:

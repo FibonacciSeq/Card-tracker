@@ -612,3 +612,35 @@ def test_completing_a_reservation_whose_stock_row_is_missing_fails_safely(db, te
 
     db.expire_all()
     assert db.get(models.Reservation, row.id).status == "CONFIRMED"
+
+
+# --- One row -----------------------------------------------------------------
+
+
+def test_one_row_can_be_archived_and_restored(client, tenant, stock, second_stock, auth, db):
+    stock.reserved = 1
+    db.commit()
+
+    response = client.post(f"/v1/staff/stock/{stock.id}/archive", headers=auth)
+    assert response.status_code == 200, response.text
+    assert response.json()["archived_at"]
+    # The copies and the customer's hold on them are untouched.
+    assert (response.json()["on_hand"], response.json()["reserved"]) == (stock.quantity, 1)
+
+    assert [item["stock_id"] for item in client.get("/v1/staff/stock", headers=auth).json()["items"]] == [
+        str(second_stock.id)
+    ]
+    assert str(stock.id) not in {item["stock_id"] for item in _public_items(client, tenant)}
+    events = client.get("/v1/staff/audit?action=stock.archive", headers=auth).json()
+    assert events[0]["summary"].startswith("Archived Lightning Bolt")
+
+    assert client.post(f"/v1/staff/stock/{stock.id}/archive", headers=auth).status_code == 409
+    restored = client.post(f"/v1/staff/stock/{stock.id}/restore", headers=auth)
+    assert restored.status_code == 200
+    assert restored.json()["archived_at"] is None
+
+
+def test_one_row_of_another_shop_cannot_be_archived(client, stock, auth, db, other_tenant):
+    stock.tenant_id = other_tenant.id
+    db.commit()
+    assert client.post(f"/v1/staff/stock/{stock.id}/archive", headers=auth).status_code == 404

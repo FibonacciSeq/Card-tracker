@@ -1,26 +1,35 @@
-import type { ReservationStatus } from "../api/types";
 import { useLocale } from "../state/localeContext";
 
-/** Colour is never the only signal: every badge also prints its label. */
-export function StatusBadge({ status }: { status: ReservationStatus | string }) {
+const HOLD_LABELS: Record<string, string> = {
+  REQUESTED: "Waiting for you",
+  CONFIRMED: "Confirmed",
+  READY: "Ready",
+  COMPLETED: "Collected",
+  CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
+};
+
+const ORDER_LABELS: Record<string, string> = {
+  REQUESTED: "Needs a price",
+  QUOTED: "Price sent",
+  ACCEPTED: "Price accepted",
+  CONVERTED: "Put on hold",
+  DECLINED: "Declined",
+  CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
+};
+
+/** Orange only where the shop's answer is what somebody waits for. */
+const TONES: Record<string, string> = {
+  REQUESTED: "waiting",
+  ACCEPTED: "waiting",
+  READY: "good",
+  COMPLETED: "good",
+  CONVERTED: "good",
+};
+
+export function StatusBadge({ kind, status }: { kind: "hold" | "order"; status: string }) {
   const { t } = useLocale();
-  const LABELS: Record<string, string> = {
-    REQUESTED: t("Requested"),
-    QUOTED: t("Quoted"),
-    ACCEPTED: t("Accepted"),
-    DECLINED: t("Declined"),
-    CONVERTED: t("Converted"),
-    CONFIRMED: t("Confirmed"),
-    READY: t("Ready"),
-    COMPLETED: t("Completed"),
-    CANCELLED: t("Cancelled"),
-    EXPIRED: t("Expired"),
-  };
-  const tone = status.toLowerCase();
-  return (
-    <span className={`badge badge--${tone}`}>
-      <span aria-hidden="true" className="badge__dot" />
-      {LABELS[status] ?? status}
-    </span>
-  );
+  const label = (kind === "hold" ? HOLD_LABELS : ORDER_LABELS)[status] ?? status;
+  return <span className={`pill pill--${TONES[status] ?? "plain"}`}>{t(label)}</span>;
 }

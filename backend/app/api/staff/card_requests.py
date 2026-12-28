@@ -12,9 +12,11 @@ from app import models, schemas, serializers
 from app.api.staff.common import (
     _get_card_request,
     _staff_tenant,
+    _status_filter,
     _tenant,
 )
 from app.constants import (
+    CARD_REQUEST_ACTIVE_STATUSES,
     STAFF_MAX_OFFSET,
     STAFF_REQUEST_MAX_PAGE_SIZE,
     STAFF_REQUEST_PAGE_SIZE,
@@ -47,7 +49,7 @@ def list_card_requests(
         .offset(offset)
     )
     if status_filter:
-        stmt = stmt.where(models.CardRequest.status == status_filter.upper())
+        stmt = stmt.where(_status_filter(models.CardRequest.status, status_filter, CARD_REQUEST_ACTIVE_STATUSES))
     return [serializers.staff_card_request_out(row, tenant) for row in db.scalars(stmt).all()]
 
 
@@ -119,7 +121,7 @@ def convert_card_request(
         action="card_request.convert",
         entity_type="card_request",
         entity_id=row.id,
-        summary=f"Converted {row.public_ref} into reservation {reservation.public_ref}",
+        summary=f"Put {row.public_ref} on hold as {reservation.public_ref}",
         data={"reservation_id": str(reservation.id), "reservation_ref": reservation.public_ref},
     )
     db.commit()

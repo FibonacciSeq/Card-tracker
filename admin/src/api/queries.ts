@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { joinPages, nextOffset, PAGE_SIZE } from "../lib/paging";
 import { request } from "./client";
 import type {
@@ -27,7 +27,6 @@ import type {
   StaffUserCreate,
   StaffUserUpdate,
   StatusUpdate,
-  StockAdjust,
   StockArchiveResult,
   StockConfirmStaleResult,
   StockCreate,
@@ -41,7 +40,8 @@ export const queryKeys = {
   dashboard: ["dashboard"] as const,
   stock: (query: string, onlyOnline: boolean, stale: boolean, archived: boolean) =>
     ["stock", query, onlyOnline, stale, archived] as const,
-  reservations: (status: string) => ["reservations", status] as const,
+  reservations: (status: string, query: string) => ["reservations", status, query] as const,
+  openReservations: ["reservations", "today"] as const,
   reservation: (id: string) => ["reservation", id] as const,
   reliability: (id: string) => ["reservation", id, "reliability"] as const,
   cards: (query: string) => ["cards", query] as const,
@@ -49,6 +49,7 @@ export const queryKeys = {
   team: ["team"] as const,
   audit: (action: string) => ["audit", action] as const,
   requests: (status: string) => ["requests", status] as const,
+  openRequests: ["requests", "today"] as const,
   notificationsList: ["notifications", "list"] as const,
   notificationsUnread: ["notifications", "unread"] as const,
 };
@@ -59,6 +60,21 @@ export function useDashboard() {
     queryFn: () => request<Dashboard>("/v1/staff/dashboard"),
     refetchInterval: 20_000,
   });
+}
+
+/** Every open hold and special order in one go; the menu and the Today page share it. */
+export function useOpenWork() {
+  const holds = useQuery({
+    queryKey: queryKeys.openReservations,
+    queryFn: () => request<ReservationSummary[]>("/v1/staff/reservations?status=OPEN&limit=300"),
+    refetchInterval: 20_000,
+  });
+  const orders = useQuery({
+    queryKey: queryKeys.openRequests,
+    queryFn: () => request<StaffCardRequest[]>("/v1/staff/card-requests?status=OPEN&limit=300"),
+    refetchInterval: 20_000,
+  });
+  return { holds, orders };
 }
 
 export function useStock(query: string, onlyOnline: boolean, stale = false, archived = false) {
@@ -112,6 +128,17 @@ export function useArchiveAllStock() {
   });
 }
 
+export function useArchiveStock() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<StaffStock>(`/v1/staff/stock/${id}/archive`, { method: "POST" }),
+    onSuccess: (row) => {
+      putStock(client, row);
+      client.invalidateQueries({ queryKey: ["audit"] });
+    },
+  });
+}
+
 export function useRestoreStock() {
   const client = useQueryClient();
   return useMutation({
@@ -154,8 +181,9 @@ export function useUpdateStock() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: StockUpdate }) =>
       request<StaffStock>(`/v1/staff/stock/${id}`, { method: "PATCH", body: patch }),
-    // Also after a refusal: it usually means this page shows an old count.
-    onSettled: () => refreshStock(client),
+    onSuccess: (row) => putStock(client, row),
+    // A refusal usually means this page shows an old count.
+    onError: () => refreshStock(client),
   });
 }
 
@@ -164,9 +192,8 @@ export function useConfirmStock() {
   return useMutation({
     mutationFn: (id: string) =>
       request<StaffStock>(`/v1/staff/stock/${id}/confirm`, { method: "POST" }),
-    onSuccess: () => {
-      refreshStock(client);
-      client.invalidateQueries({ queryKey: queryKeys.dashboard });
+    onSuccess: (row) => {
+      putStock(client, row);
       client.invalidateQueries({ queryKey: ["audit"] });
     },
   });
@@ -184,18 +211,6 @@ export function useConfirmAllStaleStock() {
   });
 }
 
-export function useAdjustStock() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, delta, reason }: { id: string; delta: number; reason?: string }) =>
-      request<StaffStock>(`/v1/staff/stock/${id}/adjust`, {
-        method: "POST",
-        body: { delta, reason: reason ?? "manual adjustment" } satisfies StockAdjust,
-      }),
-    onSuccess: () => refreshStock(client),
-  });
-}
-
 export function useSellStock() {
   const client = useQueryClient();
   return useMutation({
@@ -204,7 +219,8 @@ export function useSellStock() {
         method: "POST",
         body: { quantity, reason: reason ?? "in-store sale" } satisfies StockSell,
       }),
-    onSuccess: () => refreshStock(client),
+    onSuccess: (row) => putStock(client, row),
+    onError: () => refreshStock(client),
   });
 }
 
@@ -223,12 +239,13 @@ export function useImportStock() {
   });
 }
 
-export function useReservations(status: string) {
+export function useReservations(status: string, query: string) {
   return useInfiniteQuery({
-    queryKey: queryKeys.reservations(status),
+    queryKey: queryKeys.reservations(status, query),
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(pageParam) });
       if (status !== "ALL") params.set("status", status);
+      if (query) params.set("query", query);
       return request<ReservationSummary[]>(`/v1/staff/reservations?${params.toString()}`, { signal });
     },
     initialPageParam: 0,
@@ -391,6 +408,7 @@ export function useCardRequests(status: string) {
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     select: (data) => joinPages(data, (row) => row.id),
+    refetchInterval: 20_000,
   });
 }
 
@@ -467,6 +485,28 @@ function refreshRequests(client: ReturnType<typeof useQueryClient>) {
   client.invalidateQueries({ queryKey: queryKeys.dashboard });
   client.invalidateQueries({ queryKey: ["audit"] });
   client.invalidateQueries({ queryKey: ["stock"] });
+}
+
+/**
+ * Puts one changed row into the loaded stock lists. Asking for the lists again
+ * would load every page and could move the row away from under the cursor.
+ */
+function putStock(client: ReturnType<typeof useQueryClient>, row: StaffStock) {
+  client.setQueriesData<InfiniteData<StaffStock[]>>({ queryKey: ["stock"] }, (data) => {
+    if (!data?.pages) return data;
+    const pages = data.pages.map((page) =>
+      page.flatMap((item) => {
+        if (item.stock_id !== row.stock_id) return [item];
+        if (Boolean(item.archived_at) !== Boolean(row.archived_at)) return [];
+        // A single row comes without these two counts.
+        return [{ ...row, sold_30d: item.sold_30d, restock_waiting: item.restock_waiting }];
+      }),
+    );
+    return { ...data, pages };
+  });
+  client.invalidateQueries({ queryKey: queryKeys.dashboard });
+  // Into or out of the archive: the lists that did not have the row are old now.
+  if (row.archived_at) client.invalidateQueries({ queryKey: ["stock"], refetchType: "none" });
 }
 
 function refreshStock(client: ReturnType<typeof useQueryClient>) {

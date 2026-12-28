@@ -1,64 +1,61 @@
 import { useState, type FormEvent } from "react";
-import { ApiError } from "../api/client";
 import { useCatalogSearch, useCreateStock, useSettings } from "../api/queries";
 import type { Card, Condition, Finish } from "../api/types";
+import { toMinor } from "../lib/price";
 import { useDebounced } from "../lib/useDebounced";
 import { useLocale } from "../state/localeContext";
+import { MoneyInput } from "./MoneyInput";
+import { ErrorNote } from "./Notice";
+import { Stepper } from "./Stepper";
+import { Thumb } from "./Thumb";
 
 const FINISHES: { value: Finish; label: string }[] = [
   { value: "nonfoil", label: "Nonfoil" },
   { value: "foil", label: "Foil" },
   { value: "etched", label: "Etched" },
 ];
-const CONDITIONS: Condition[] = ["NM", "LP", "MP", "HP", "DMG"];
+const CONDITIONS: { value: Condition; label: string }[] = [
+  { value: "NM", label: "Near mint" },
+  { value: "LP", label: "Lightly played" },
+  { value: "MP", label: "Moderately played" },
+  { value: "HP", label: "Heavily played" },
+  { value: "DMG", label: "Damaged" },
+];
 const LANGUAGES = ["en", "de", "fr", "it", "es", "pt", "ja", "ko", "ru", "zhs", "zht"];
 
 function printing(card: Card): string {
-  return `${card.set_name || card.set_code.toUpperCase()} · ${card.set_code.toUpperCase()} #${card.collector_number}`;
+  return `${card.set_name || card.set_code.toUpperCase()}, ${card.set_code.toUpperCase()} ${card.collector_number}`;
 }
 
 /** Adds one card from the shared catalog to this shop's stock. */
-export function AddCardPanel({ onClose }: { onClose: () => void }) {
+export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdded: (text: string) => void }) {
   const { t } = useLocale();
   const [search, setSearch] = useState("");
   const query = useDebounced(search.trim());
   const cards = useCatalogSearch(query);
-  const currency = useSettings().data?.currency;
+  const currency = useSettings().data?.currency ?? "";
   const create = useCreateStock();
 
   const [card, setCard] = useState<Card | null>(null);
   const [finish, setFinish] = useState<Finish>("nonfoil");
   const [condition, setCondition] = useState<Condition>("NM");
   const [language, setLanguage] = useState("en");
-  const [quantity, setQuantity] = useState("1");
+  const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState("");
   const [online, setOnline] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const count = Number(quantity);
-  const priceMinor = Math.round(Number(price.replace(",", ".")) * 100);
-  const valid =
-    Number.isInteger(count) && count > 0 && price.trim() !== "" && Number.isFinite(priceMinor) && priceMinor > 0;
+  const minor = toMinor(price);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!card || !valid) return;
+    if (!card || !minor) return;
     create.mutate(
-      {
-        card_id: card.id,
-        finish,
-        condition,
-        language,
-        quantity: count,
-        price_minor: priceMinor,
-        is_online: online,
-      },
+      { card_id: card.id, finish, condition, language, quantity, price_minor: minor, is_online: online },
       {
         onSuccess: () => {
-          setNotice(t("Added {count} × {name}.", { count, name: card.name }));
+          onAdded(t("Added {count} {count|copy|copies} of {name}.", { count: quantity, name: card.name }));
           setCard(null);
           setSearch("");
-          setQuantity("1");
+          setQuantity(1);
           setPrice("");
         },
       },
@@ -66,47 +63,34 @@ export function AddCardPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <section className="card import-panel" aria-labelledby="add-card-title" data-testid="add-card-panel">
-      <div className="import-panel__header">
-        <div>
-          <h2 id="add-card-title">{t("Add a card")}</h2>
-          <p className="muted small">{t("Find the exact printing, then set the count and price.")}</p>
-        </div>
-        <button type="button" className="btn btn--ghost btn--small" onClick={onClose}>
+    <section className="panel stack" aria-labelledby="add-card-title" data-testid="add-card-panel">
+      <header className="row row--apart">
+        <h2 id="add-card-title">{t("Add a card")}</h2>
+        <button type="button" className="btn btn--plain" onClick={onClose}>
           {t("Close")}
         </button>
-      </div>
-
-      {notice ? (
-        <p className="alert alert--success" role="status" data-testid="add-card-notice">
-          {notice}
-        </p>
-      ) : null}
-      {create.error ? (
-        <p className="alert alert--error" role="alert">
-          {create.error instanceof ApiError ? t(create.error.message) : String(create.error)}
-        </p>
-      ) : null}
+      </header>
 
       {card ? (
-        <form className="add-card__form" onSubmit={submit}>
-          <div className="add-card__chosen">
+        <form className="form" onSubmit={submit}>
+          <div className="card-top">
+            <Thumb src={card.image_small} width={92} />
             <div>
-              <strong>{card.name}</strong>
-              <div className="muted small">{printing(card)}</div>
+              <h3 className="lead">{card.name}</h3>
+              <p className="muted">{printing(card)}</p>
+              <button
+                type="button"
+                className="btn btn--plain"
+                onClick={() => {
+                  create.reset();
+                  setCard(null);
+                }}
+              >
+                {t("Another card")}
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn btn--small"
-              onClick={() => {
-                create.reset();
-                setCard(null);
-              }}
-            >
-              {t("Change card")}
-            </button>
           </div>
-          <div className="add-card__fields">
+          <div className="fields fields--short">
             <label className="field">
               <span>{t("Finish")}</span>
               <select value={finish} onChange={(event) => setFinish(event.target.value as Finish)}>
@@ -121,7 +105,9 @@ export function AddCardPanel({ onClose }: { onClose: () => void }) {
               <span>{t("Condition")}</span>
               <select value={condition} onChange={(event) => setCondition(event.target.value as Condition)}>
                 {CONDITIONS.map((option) => (
-                  <option key={option}>{option}</option>
+                  <option key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -135,65 +121,59 @@ export function AddCardPanel({ onClose }: { onClose: () => void }) {
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>{t("Quantity")}</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>{currency ? t("Price ({currency})", { currency }) : t("Price")}</span>
-              <input inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
-            </label>
           </div>
-          <label className="checkbox">
+          <div className="setting-row">
+            <strong>{t("Copies")}</strong>
+            <Stepper label={t("Copies")} value={quantity} min={1} onChange={setQuantity} />
+          </div>
+          <div className="setting-row">
+            <label htmlFor="add-price">
+              <strong>{t("Price for one copy")}</strong>
+            </label>
+            <MoneyInput id="add-price" currency={currency} value={price} onChange={setPrice} />
+          </div>
+          <label className="switch switch--end">
+            {t("Shown in the app")}
             <input type="checkbox" checked={online} onChange={(event) => setOnline(event.target.checked)} />
-            {t("Show in the customer app")}
           </label>
-          <div>
-            <button type="submit" className="btn btn--primary" disabled={!valid || create.isPending}>
-              {create.isPending ? t("Adding…") : t("Add to stock")}
-            </button>
-          </div>
+          <ErrorNote error={create.error} />
+          <button type="submit" className="btn btn--primary btn--large" disabled={!minor || create.isPending}>
+            {t("Add to stock")}
+          </button>
         </form>
       ) : (
         <>
           <div className="field">
-            <label htmlFor="add-card-search">{t("Find a card")}</label>
+            <label htmlFor="add-card-search">{t("Which card?")}</label>
             <input
               id="add-card-search"
               type="search"
               autoFocus
-              placeholder={t("Card name, set, or collector number")}
+              placeholder={t("Card name, set or number")}
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setNotice(null);
-              }}
+              onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {cards.error ? (
-            <p className="alert alert--error" role="alert">
-              {cards.error instanceof ApiError ? t(cards.error.message) : String(cards.error)}
-            </p>
-          ) : null}
-          {cards.isFetching ? <p className="muted small">{t("Searching…")}</p> : null}
-          {query.length >= 2 && cards.data?.length === 0 ? (
-            <p className="muted small" role="status">
-              {t("This card is not in the catalog yet. A CSV import adds new cards to it.")}
+          <ErrorNote error={cards.error} />
+          {query.length < 2 ? (
+            <p className="muted">{t("Find the exact printing, then set the copies and the price.")}</p>
+          ) : cards.isPending ? (
+            <p className="muted">{t("Searching…")}</p>
+          ) : cards.data?.length === 0 ? (
+            <p className="muted" role="status">
+              {t("We don’t know this card yet. Import it in a list, and it is added.")}
             </p>
           ) : null}
           {query.length >= 2 && cards.data?.length ? (
-            <ul className="add-card__results">
+            <ul className="results">
               {cards.data.map((result) => (
                 <li key={result.id}>
                   <button type="button" onClick={() => setCard(result)} data-testid="add-card-result">
-                    <strong>{result.name}</strong>
-                    <span className="muted small">{printing(result)}</span>
+                    <Thumb src={result.image_small} width={36} />
+                    <span>
+                      <strong>{result.name}</strong>
+                      <small className="muted">{printing(result)}</small>
+                    </span>
                   </button>
                 </li>
               ))}

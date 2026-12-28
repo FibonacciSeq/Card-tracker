@@ -65,12 +65,12 @@ def test_staff_inbox_lists_notifications_with_unread_counts_and_pagination(clien
     assert body["unread_count"] == 3
     assert [item["id"] for item in body["items"]] == [newest.id, middle.id]
     assert body["next_cursor"] == str(middle.id)
-    assert body["items"][0]["title"] == "Reservation R-2 cancelled"
+    assert body["items"][0]["title"] == "Hold R-2 cancelled"
     assert "Customer changed their mind" in body["items"][0]["body"]
-    assert body["items"][0]["link"] == "/reservations"
+    assert body["items"][0]["link"] == "/reservations?find=R-2"
     assert body["items"][0]["read_at"] is None
-    assert body["items"][1]["title"] == "New reservation R-ABC123"
-    assert body["items"][1]["link"] == "/reservations"
+    assert body["items"][1]["title"] == "New hold R-ABC123"
+    assert body["items"][1]["link"] == "/reservations?find=R-ABC123"
 
     second_page = client.get(
         f"/v1/staff/notifications?limit=2&cursor={body['next_cursor']}",
@@ -135,7 +135,7 @@ def test_new_reservations_notify_every_active_staff_member(client, auth, tenant,
 
     feed = client.get("/v1/staff/notifications", headers=auth).json()
     created_item = next(item for item in feed["items"] if item["kind"] == "RESERVATION_CREATED")
-    assert created_item["title"].startswith("New reservation R-")
+    assert created_item["title"].startswith("New hold R-")
     assert "Marko Petrovic" in created_item["body"]
     assert "Confirm it to start the hold time." in created_item["body"]
 
@@ -151,9 +151,9 @@ def test_new_reservations_notify_every_active_staff_member(client, auth, tenant,
 
     feed = client.get("/v1/staff/notifications", headers=auth).json()
     cancelled_item = next(item for item in feed["items"] if item["kind"] == "RESERVATION_CANCELLED")
-    assert cancelled_item["title"].startswith("Reservation R-")
+    assert cancelled_item["title"].startswith("Hold R-")
     assert "cancelled the hold" in cancelled_item["body"]
-    assert cancelled_item["link"] == "/reservations"
+    assert cancelled_item["link"].startswith("/reservations?find=R-")
 
 
 def test_expired_reservations_notify_staff(client, tenant, owner, stock, reservation_payload, db):
@@ -170,7 +170,7 @@ def test_expired_reservations_notify_staff(client, tenant, owner, stock, reserva
     row = db.query(models.Notification).filter_by(kind="RESERVATION_EXPIRED").one()
     assert row.user_id == owner.id
     title, body = notifications.render_staff(row, tenant)
-    assert title.startswith("Reservation R-")
+    assert title.startswith("Hold R-")
     assert "expired and the cards are back in stock" in body
 
 
@@ -209,7 +209,7 @@ def test_special_order_events_notify_staff(client, auth, tenant, card, owner, db
     feed = client.get("/v1/staff/notifications", headers=auth).json()
     accepted_item = next(item for item in feed["items"] if item["kind"] == "CARD_REQUEST_ACCEPTED")
     assert accepted_item["title"] == f"Quote {data['public_ref']} accepted"
-    assert "Source the card" in accepted_item["body"]
+    assert "put it on hold" in accepted_item["body"]
     assert accepted_item["link"] == "/requests"
 
     second = client.post(

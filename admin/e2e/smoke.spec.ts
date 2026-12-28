@@ -2,7 +2,20 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { E2E } from "./constants";
 
 function nav(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+  // "Today" also says how many people wait: "Today, 2 people to help".
+  return page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`^${name}(,|$)`) });
+}
+
+function topic(page: Page, name: string) {
+  return page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: new RegExp(`^${name}`) });
+}
+
+function onToday(page: Page) {
+  return expect(page.getByRole("heading", { name: "Your shop today" })).toBeVisible();
+}
+
+function toast(page: Page) {
+  return page.getByTestId("toast");
 }
 
 async function signIn(page: Page) {
@@ -11,15 +24,53 @@ async function signIn(page: Page) {
   await page.getByTestId("login-email").fill(E2E.email);
   await page.getByTestId("login-password").fill(E2E.password);
   await page.getByTestId("login-submit").click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await onToday(page);
 }
 
-type PublicStock = { items: Array<{ stock_id: string; available: number; card: { id: string; name: string } }> };
+async function signOut(page: Page) {
+  await nav(page, "Settings").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+}
 
-async function publicStock(request: APIRequestContext): Promise<PublicStock> {
+/** Opens Stock and waits until the search shows only cards with this name. */
+async function findInStock(page: Page, name: string) {
+  await nav(page, "Stock").click();
+  await page.getByTestId("stock-search").fill(name);
+  const rows = page.getByTestId("stock-row");
+  await expect(rows.filter({ hasNotText: name })).toHaveCount(0);
+  await expect(rows.first()).toBeVisible();
+  return rows;
+}
+
+type PublicItem = { stock_id: string; available: number; card: { id: string; name: string } };
+
+async function publicStock(request: APIRequestContext): Promise<PublicItem[]> {
   const response = await request.get(`${E2E.apiUrl}/v1/shops/${E2E.slug}/stock?limit=50`);
   expect(response.ok()).toBeTruthy();
-  return (await response.json()) as PublicStock;
+  return ((await response.json()) as { items: PublicItem[] }).items;
+}
+
+async function available(request: APIRequestContext, stockId: string) {
+  return (await publicStock(request)).find((item) => item.stock_id === stockId)?.available ?? 0;
+}
+
+async function apiHeaders(request: APIRequestContext) {
+  const login = await request.post(`${E2E.apiUrl}/v1/staff/auth/login`, {
+    data: { tenant_slug: E2E.slug, email: E2E.email, password: E2E.password },
+  });
+  return { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` };
+}
+
+async function reserve(request: APIRequestContext, name: string, items: { stock_id: string; quantity: number }[]) {
+  const created = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/reservations`, {
+    data: {
+      customer: { name, email: "e2e@example.com", phone: "+381600000000" },
+      note: "Pickup on Saturday",
+      items,
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  return (await created.json()) as { id: string; public_ref: string };
 }
 
 test("rejects a wrong password and then signs in", async ({ page }) => {
@@ -33,8 +84,8 @@ test("rejects a wrong password and then signs in", async ({ page }) => {
 
   await page.getByTestId("login-password").fill(E2E.password);
   await page.getByTestId("login-submit").click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("Waiting for you")).toBeVisible();
+  await onToday(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/to help|caught up/);
 });
 
 function debugCode(text: string | null): string {
@@ -60,11 +111,15 @@ test("creates a new shop account with email verification and resets its password
   await page.getByTestId("signup-confirm-password").fill("new-shop-password-123");
   await page.getByTestId("signup-submit").click();
 
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await nav(page, "Team").click();
-  await expect(page.getByText("owner@example.com")).toBeVisible();
+  await onToday(page);
+  await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
+  await nav(page, "Stock").click();
+  await expect(page.getByText("Add a card or import a list to start selling.")).toBeVisible();
+  // The old address of the team page still works.
+  await page.goto("/team");
+  await expect(page.getByTestId("team-member")).toContainText("owner@example.com");
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByTestId("login-forgot").click();
   await page.getByTestId("reset-slug").fill(slug);
   await page.getByTestId("reset-email").fill("owner@example.com");
@@ -74,178 +129,228 @@ test("creates a new shop account with email verification and resets its password
   await page.getByTestId("reset-new-password").fill("reset-shop-password-456");
   await page.getByTestId("reset-confirm-password").fill("reset-shop-password-456");
   await page.getByTestId("reset-submit").click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await onToday(page);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByTestId("login-slug").fill(slug);
   await page.getByTestId("login-email").fill("owner@example.com");
   await page.getByTestId("login-password").fill("reset-shop-password-456");
   await page.getByTestId("login-submit").click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await onToday(page);
 });
 
-test("adjusts stock and records a sale", async ({ page, request }) => {
-  const before = await publicStock(request);
-  const target = before.items.find((item) => item.card.name === "Lightning Bolt");
-  expect(target).toBeTruthy();
-  const availableBefore = target!.available;
-
+test("changes a count, a price and what the app shows, and records a sale", async ({ page, request }) => {
+  const target = (await publicStock(request)).find((item) => item.card.name === "Lightning Bolt")!;
   await signIn(page);
-  await nav(page, "Stock").click();
-  await page.getByTestId("stock-search").fill("Lightning Bolt");
+  const rows = await findInStock(page, "Lightning Bolt");
 
-  const table = page.getByTestId("stock-table");
-  // Wait for the debounced search so the row we act on is the card we checked.
-  await expect(table.getByRole("row")).toHaveCount(2); // header + one card
-  const row = table.getByRole("row", { name: /Lightning Bolt/ });
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Manage" }).click();
-  const editor = page.locator(".row-editor");
-  await expect(editor).toBeVisible();
+  // A burst of presses is saved once.
+  const more = rows.first().getByRole("button", { name: "One more, Copies of Lightning Bolt" });
+  await more.click();
+  await more.click();
+  await expect(toast(page)).toContainText("Lightning Bolt:");
+  expect(await available(request, target.stock_id)).toBe(target.available + 2);
 
-  await editor.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(editor.getByText("Added 1 to stock.")).toBeVisible();
+  const panel = page.getByTestId("stock-panel");
+  await panel.getByRole("button", { name: "Record a sale" }).click();
+  await panel.getByRole("button", { name: "One more, Copies sold" }).click();
+  await panel.getByRole("button", { name: "Sold 2" }).click();
+  await expect(toast(page)).toHaveText("Sale saved.");
+  expect(await available(request, target.stock_id)).toBe(target.available);
 
-  await page.getByRole("button", { name: "Refresh" }).click();
+  const price = panel.getByLabel("Price");
+  const before = await price.inputValue();
+  await price.fill("777.50");
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(toast(page)).toHaveText("Price saved.");
+  await expect(rows.first()).toContainText("777.50");
+  await price.fill(before);
+  await panel.getByRole("button", { name: "Save" }).click();
+  await expect(rows.first()).not.toContainText("777.50");
 
-  const after = await publicStock(request);
-  const updated = after.items.find((item) => item.stock_id === target!.stock_id);
-  expect(updated?.available).toBe(availableBefore + 1);
+  const shown = panel.getByLabel("Shown in the app");
+  await shown.click();
+  await expect(rows.first()).toContainText("Not in the app");
+  expect(await available(request, target.stock_id)).toBe(0);
+  await shown.click();
+  await expect(rows.first()).not.toContainText("Not in the app");
+
+  await page.getByTestId("stock-confirm").click();
+  await expect(toast(page)).toHaveText("Lightning Bolt is counted.");
+
+  await nav(page, "Today").click();
+  await expect(page.getByTestId("sold-today")).not.toHaveText("Nothing yet");
 });
 
-test("confirms and completes a reservation, releasing the hold", async ({ page, request }) => {
-  const stock = await publicStock(request);
-  const item = stock.items.find((entry) => entry.available > 0);
-  expect(item).toBeTruthy();
-
-  const created = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/reservations`, {
-    data: {
-      customer: { name: "E2E Customer", email: "e2e@example.com", phone: "+381600000000" },
-      note: "Pickup on Saturday",
-      items: [{ stock_id: item!.stock_id, quantity: 1 }],
-    },
-  });
-  expect(created.ok()).toBeTruthy();
-  const reservation = (await created.json()) as { public_ref: string };
+test("takes a hold from the request to the counter", async ({ page, request }) => {
+  const [first, second] = (await publicStock(request)).filter((entry) => entry.available > 0);
+  const hold = await reserve(request, "Ena Customer", [
+    { stock_id: first!.stock_id, quantity: 1 },
+    { stock_id: second!.stock_id, quantity: 1 },
+  ]);
 
   await signIn(page);
-  const notificationsLink = page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: /^Notifications/ });
-  await expect(notificationsLink.locator(".nav__badge")).toBeVisible();
-  await notificationsLink.click();
-  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
-  const notifications = page.getByTestId("notification-list");
-  await expect(notifications).toContainText(`New reservation ${reservation.public_ref}`);
-  await page.getByRole("button", { name: "Mark all read" }).click();
-  await expect(page.getByRole("button", { name: "Mark all read" })).toBeDisabled();
+  await expect(page.getByTestId("unread-dot")).toBeVisible();
+  await page.getByRole("link", { name: /^Notifications, \d+ unread$/ }).click();
+  await expect(page.getByTestId("notification-list")).toContainText(`New hold ${hold.public_ref}`);
+  await page.getByRole("button", { name: "Mark all as read" }).click();
+  await expect(page.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+  await page.getByTestId("notification-list").getByRole("link", { name: `New hold ${hold.public_ref}` }).click();
+  await expect(page.getByTestId("hold-ref")).toHaveText(hold.public_ref);
 
-  await nav(page, "Reservations").click();
-  await page.getByRole("tab", { name: "Requested" }).click();
+  await nav(page, "Today").click();
+  await page.getByRole("list", { name: "People to help" }).getByRole("button", { name: /Ena Customer/ }).click();
+  const panel = page.getByTestId("hold-panel");
+  await expect(panel).toContainText("Wants 2 cards. Which ones do you have?");
+  await expect(panel).toContainText("Pickup on Saturday");
+  await expect(panel.getByRole("link", { name: "Email" })).toHaveAttribute("href", /e2e@example\.com/);
 
-  const row = page.getByRole("row", { name: new RegExp(reservation.public_ref) });
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Open" }).click();
+  // The answer needs a look at every card; one of the two is not there.
+  const confirm = page.getByTestId("hold-confirm");
+  await expect(confirm).toBeDisabled();
+  await panel.getByRole("group", { name: first!.card.name }).getByRole("button", { name: "Found" }).click();
+  await expect(panel).toContainText("1 left to check");
+  await expect(confirm).toBeDisabled();
+  await panel.getByRole("group", { name: second!.card.name }).getByRole("button", { name: "Missing" }).click();
+  await expect(page.getByTestId("missing-hint")).toBeVisible();
+  await expect(confirm).toHaveText("Confirm 1 card");
+  await confirm.click();
 
-  const detail = page.getByTestId("reservation-detail");
-  await expect(detail).toBeVisible();
-  await expect(detail.getByText("e2e@example.com")).toBeVisible();
-  await expect(detail.getByText("Pickup on Saturday")).toBeVisible();
+  await expect(panel).toContainText("Put 1 card aside.");
+  await expect(panel).toContainText("Held until");
+  expect(await available(request, second!.stock_id)).toBe(second!.available);
+  await panel.getByRole("button", { name: "Ready to collect" }).click();
+  await expect(panel).toContainText("1 card is ready to collect.");
+  await expect(
+    page.getByRole("list", { name: "Ready to collect" }).getByRole("button", { name: /Ena Customer/ }),
+  ).toBeVisible();
 
-  await expect(detail.getByText(/^7[12]h \d+m left to confirm$/)).toBeVisible();
-  await detail.getByRole("button", { name: "Confirm request" }).click();
-  await expect(detail.getByText("Confirmed")).toBeVisible();
-  await expect(detail.getByText(/^\d+h \d+m left$/)).toBeVisible();
+  // At the counter the customer shows the code.
+  await page.getByTestId("pickup-code").fill(hold.public_ref.toLowerCase());
+  await page.getByTestId("pickup-code").press("Enter");
+  await expect(page.getByTestId("hold-ref")).toHaveText(hold.public_ref);
+  await panel.getByRole("button", { name: "Paid and collected" }).click();
+  await expect(panel).toContainText("Paid and collected.");
+  await expect(panel).toContainText("1 taken off");
+  expect(await available(request, first!.stock_id)).toBe(first!.available - 1);
+});
 
-  await detail.getByRole("button", { name: "Mark ready for pickup" }).click();
-  await expect(detail.getByText("Ready", { exact: true })).toBeVisible();
+test("hands over some cards, keeps the rest, and cancels with a reason", async ({ page, request }) => {
+  const item = (await publicStock(request)).find((entry) => entry.available >= 3)!;
+  const hold = await reserve(request, "Iva Customer", [{ stock_id: item.stock_id, quantity: 3 }]);
 
-  const notFound = detail.getByLabel(`Mark ${item!.card.name} as not found`);
-  const completeQty = detail.getByLabel(`Copies of ${item!.card.name} to complete`);
-  const cancelQty = detail.getByLabel(`Copies of ${item!.card.name} to cancel`);
-  await notFound.check();
-  await expect(completeQty).toHaveValue("0");
-  await expect(cancelQty).toHaveValue("1");
-  await notFound.uncheck();
-  await expect(completeQty).toHaveValue("1");
-  await expect(cancelQty).toHaveValue("0");
+  await signIn(page);
+  await nav(page, "Holds").click();
+  await page.getByRole("button", { name: "Waiting for you", exact: true }).click();
+  await page.getByTestId("holds-list").getByRole("button", { name: /Iva Customer/ }).click();
+  const panel = page.getByTestId("hold-panel");
+  await panel.getByRole("button", { name: "Found" }).click();
+  await page.getByTestId("hold-confirm").click();
+  await expect(panel).toContainText("Put 3 cards aside.");
 
-  await detail.getByRole("button", { name: "Complete reservation" }).click();
-  await expect(detail.getByText("This reservation is closed.")).toBeVisible();
+  await panel.getByRole("button", { name: "Change the cards" }).click();
+  await panel.getByRole("button", { name: `One less, Copies of ${item.card.name}` }).click();
+  await panel.getByLabel("Keep the rest on hold for another day").check();
+  await panel.getByRole("button", { name: "Paid and collected" }).click();
+  await expect(panel).toContainText("Put 1 card aside.");
+  await expect(panel).toContainText("2 collected");
 
-  const after = await publicStock(request);
-  const updated = after.items.find((entry) => entry.stock_id === item!.stock_id);
-  expect(updated?.available).toBe(item!.available - 1);
+  await panel.getByRole("button", { name: "Cancel hold" }).click();
+  await expect(panel.getByRole("button", { name: "Cancel hold" })).toBeDisabled();
+  await panel.getByLabel("Reason").selectOption({ label: "They cannot pick it up" });
+  await panel.getByRole("button", { name: "Cancel hold" }).click();
+  await expect(panel).toContainText("They cannot pick it up");
+  await expect(page.getByTestId("hold-ref")).toHaveText(hold.public_ref);
+  expect(await available(request, item.stock_id)).toBe(item.available - 2);
 });
 
 test("saves shop settings", async ({ page }) => {
+  const saved = page.getByTestId("settings-saved");
   await signIn(page);
   await nav(page, "Settings").click();
 
-  const qr = page.getByTestId("shop-qr-panel");
-  await expect(qr).toBeVisible();
-  await expect(qr).toContainText("cardtracker://shop/bolt-shop");
-  await expect(qr.locator("canvas")).toBeVisible();
+  await topic(page, "Shop page").click();
+  await page.getByLabel("Shop name").fill("Bolt Shop Deluxe");
+  await page.getByTestId("settings-shop").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
+  await expect(page.getByRole("banner")).toContainText("Bolt Shop Deluxe");
 
-  const [printable] = await Promise.all([
-    page.waitForEvent("download"),
-    qr.getByRole("button", { name: "Download PNG" }).click(),
-  ]);
-  expect(printable.suggestedFilename()).toBe("bolt-shop-cardtracker-qr.png");
+  await topic(page, "Holds and orders").click();
+  await page.getByLabel("Hours to collect").fill("48");
+  await page.getByLabel("Take special orders").uncheck();
+  await page.getByTestId("settings-holds").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
 
-  const name = page.getByLabel("Display name");
-  await expect(name).toBeVisible();
-  await name.fill("Bolt Shop Deluxe");
-  await page.getByLabel("Hold duration (hours)").fill("48");
-  await page.getByLabel("Delete archived cards after (days)").fill("0");
-  await page.getByLabel("Delete activity entries after (days)").fill("45");
-  const specialOrders = page.getByLabel("Accept special orders for cards that are out of stock");
-  await expect(specialOrders).toBeChecked();
-  await specialOrders.uncheck();
-  await page.getByRole("button", { name: "Save settings" }).click();
+  await topic(page, "Prices and archive").click();
+  await page.getByLabel("Delete archived cards after, in days").fill("30");
+  await page.getByTestId("settings-prices").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
 
-  await expect(page.getByText("Settings saved.")).toBeVisible();
-
-  await page.reload();
-  await expect(page.getByLabel("Display name")).toHaveValue("Bolt Shop Deluxe");
-  await expect(page.getByLabel("Hold duration (hours)")).toHaveValue("48");
-  await expect(page.getByLabel("Delete archived cards after (days)")).toHaveValue("0");
-  await expect(page.getByLabel("Delete activity entries after (days)")).toHaveValue("45");
-  await expect(page.getByLabel("Accept special orders for cards that are out of stock")).not.toBeChecked();
-
+  await topic(page, "Activity").click();
+  await page.getByLabel("Keep activity for, in days").fill("45");
+  await page.getByTestId("settings-activity").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
   await page.getByTestId("audit-cleanup").click();
-  await expect(page.getByTestId("audit-cleanup-result")).toHaveText(/^Removed \d+ old activity entries\.$/);
+  await expect(page.getByTestId("audit-cleanup-result")).toHaveText(/\S/);
 
-  // Restore the seeded setting for the special-order test that follows.
-  await page.getByLabel("Accept special orders for cards that are out of stock").check();
-  await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByText("Settings saved.")).toBeVisible();
+  // Each page saves only its own part, so nothing above was overwritten.
+  await page.reload();
+  await expect(page.getByLabel("Keep activity for, in days")).toHaveValue("45");
+  await topic(page, "Prices and archive").click();
+  await expect(page.getByLabel("Delete archived cards after, in days")).toHaveValue("30");
+  await page.getByLabel("Delete archived cards after, in days").fill("0");
+  await page.getByTestId("settings-prices").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
+  await topic(page, "Shop page").click();
+  await expect(page.getByLabel("Shop name")).toHaveValue("Bolt Shop Deluxe");
+  await topic(page, "Holds and orders").click();
+  await expect(page.getByLabel("Hours to collect")).toHaveValue("48");
+  await expect(page.getByLabel("Take special orders")).not.toBeChecked();
+  // The special-order test that follows needs them.
+  await page.getByLabel("Take special orders").check();
+  await page.getByTestId("settings-holds").getByRole("button", { name: "Save" }).click();
+  await expect(saved).toHaveText(/\S/);
+});
+
+test("prints the shop code", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings?topic=code");
+  const qr = page.getByTestId("shop-qr-panel");
+  await expect(qr).toContainText("/shop/bolt-shop");
+  await expect(qr.locator("canvas")).toBeVisible();
+  const [picture] = await Promise.all([
+    page.waitForEvent("download"),
+    qr.getByRole("button", { name: "Download picture" }).click(),
+  ]);
+  expect(picture.suggestedFilename()).toBe("bolt-shop-cardtracker-qr.png");
 });
 
 test("sets opening hours that customers can see", async ({ page, request }) => {
   const publicHours = async () => (await (await request.get(`${E2E.apiUrl}/v1/shops/${E2E.slug}`)).json()).hours;
+  const saved = page.getByTestId("settings-saved");
   await signIn(page);
   await nav(page, "Settings").click();
+  await topic(page, "Opening hours").click();
   const hours = page.getByTestId("opening-hours");
-  const save = page.getByRole("button", { name: "Save settings" });
+  const preview = page.getByTestId("hours-preview");
+  const save = hours.getByRole("button", { name: "Save hours" });
   const shown = hours.getByLabel("Show opening hours to customers");
 
   await expect(shown).not.toBeChecked();
-  const holdNote = page.getByText("A hold that would end while you are closed");
-  await expect(holdNote).toBeHidden();
+  await expect(preview).toContainText("Nothing about opening hours.");
   await shown.check();
-  await expect(holdNote).toBeVisible();
   // Nothing is filled in for the owner, and half a day cannot be saved.
   await expect(save).toBeDisabled();
   await hours.getByLabel("Monday opens at").fill("10:00");
   await hours.getByLabel("Monday closes at").fill("20:00");
   await expect(save).toBeDisabled();
-  await hours.getByRole("button", { name: "Use Monday's times for every open day" }).click();
+  await hours.getByRole("button", { name: "Copy Monday to all open days" }).click();
   await hours.getByLabel("Friday closes at").fill("01:00");
-  await expect(hours.getByText("Closes after midnight.")).toBeVisible();
   await hours.getByLabel("Saturday", { exact: true }).uncheck();
+  await hours.getByLabel("Sunday", { exact: true }).uncheck();
+  await expect(preview).toContainText("Closed");
   await save.click();
-  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(saved).toHaveText(/\S/);
 
   const day = { open: "10:00", close: "20:00" };
   const week = { mon: day, tue: day, wed: day, thu: day, fri: { open: "10:00", close: "01:00" }, sat: null, sun: null };
@@ -256,19 +361,20 @@ test("sets opening hours that customers can see", async ({ page, request }) => {
 
   await shown.uncheck();
   await save.click();
-  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(saved).toHaveText(/\S/);
   expect(await publicHours()).toBeNull();
 });
 
-test("exports the stock template and imports a checked change", async ({ page }) => {
+test("exports the stock list and imports a checked change", async ({ page }) => {
   await signIn(page);
   await nav(page, "Stock").click();
 
+  await page.getByTestId("stock-more").click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export CSV" }).click(),
+    page.getByRole("button", { name: "Export a list" }).click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/stock.*\.csv/);
+  expect(download.suggestedFilename()).toBe("stock.csv");
 
   const csv =
     "card_name,set_code,collector_number,finish,condition,language,quantity,price,currency,is_online\n" +
@@ -283,114 +389,98 @@ test("exports the stock template and imports a checked change", async ({ page })
   await page.getByTestId("import-check").click();
 
   const report = page.getByTestId("import-report");
-  await expect(report).toContainText("Check only");
-  await expect(report).toContainText("1 row: 0 new, 1 updated, 0 unchanged, 0 problems.");
-  await expect(page.getByTestId("import-apply")).toBeEnabled();
-
+  await expect(report).toContainText("Checked, nothing is saved yet");
+  await expect(report.getByRole("listitem").filter({ hasText: "Changed" })).toContainText("1");
   await page.getByTestId("import-apply").click();
-  await expect(report).toContainText("Import applied.");
+  await expect(report).toContainText("The list is imported");
+  // The file is used up, so the same list cannot be imported twice by accident.
+  await expect(page.getByTestId("import-check")).toBeDisabled();
 
-  await page.getByTestId("stock-search").fill("Lightning Bolt");
-  const table = page.getByTestId("stock-table");
-  const row = table.getByRole("row", { name: /Lightning Bolt/ });
-  await expect(row).toBeVisible();
-  await expect(row.locator("dd").first()).toHaveText("7");
+  const rows = await findInStock(page, "Lightning Bolt");
+  await expect(rows.first().getByRole("textbox", { name: "Copies of Lightning Bolt" })).toHaveValue("7");
 });
 
-test("adds a team member and records it in activity", async ({ page }) => {
-  await signIn(page);
-  await nav(page, "Team").click();
+test("adds a team member and records it in activity", async ({ page, request }) => {
+  const [item] = await publicStock(request);
+  const headers = await apiHeaders(request);
+  const counted = await request.post(`${E2E.apiUrl}/v1/staff/stock/${item!.stock_id}/confirm`, { headers });
+  expect(counted.ok()).toBeTruthy();
 
-  await page.getByTestId("member-email").fill("new-staff@example.com");
+  await signIn(page);
+  await nav(page, "Settings").click();
+  await topic(page, "Team").click();
+  await page.getByTestId("member-add").click();
   await page.getByTestId("member-name").fill("New Staff");
+  await page.getByTestId("member-email").fill("new-staff@example.com");
   await page.getByTestId("member-password").fill("long-enough-password");
   await page.getByTestId("member-submit").click();
+  await expect(page.getByTestId("team-member").filter({ hasText: "New Staff" })).toContainText("new-staff@example.com");
 
-  await expect(page.getByRole("status")).toContainText("new-staff@example.com");
-  await expect(page.getByRole("cell", { name: /New Staff/ })).toBeVisible();
+  await page.goto("/activity");
+  const list = page.getByTestId("activity-list");
+  await expect(list).toContainText("Person added");
+  await expect(list).toContainText("new-staff@example.com");
+  await expect(list).toContainText("Card counted");
 
-  await nav(page, "Activity").click();
-  await expect(page.getByTestId("activity-table")).toContainText("Team member added");
-  await expect(page.getByTestId("activity-table")).toContainText("new-staff@example.com");
-
-  await page.getByTestId("activity-filter").selectOption("staff");
-  await expect(page.getByTestId("activity-table")).toContainText("Team member added");
-  await expect(page.getByTestId("activity-table")).not.toContainText("Stock adjusted");
+  await page.getByRole("group", { name: "Which activity" }).getByRole("button", { name: "Team" }).click();
+  await expect(list).not.toContainText("Card counted");
+  await expect(list).toContainText("Person added");
 });
 
-test("quotes a special order and converts it into a reservation", async ({ page, request }) => {
-  const before = await publicStock(request);
-  const item = before.items.find((entry) => entry.available > 0);
-  expect(item).toBeTruthy();
-
+test("prices a special order and puts it on hold", async ({ page, request }) => {
+  const item = (await publicStock(request)).find((entry) => entry.available > 0)!;
   const created = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/card-requests`, {
     data: {
-      customer: { name: "E2E Requester", email: "requester@example.com", phone: "+381600000001" },
-      card_id: item!.card.id,
+      customer: { name: "Rada Requester", email: "requester@example.com", phone: "+381600000001" },
+      card_id: item.card.id,
       quantity: 1,
       target_price_minor: 100000,
       note: "Looking for a clean copy.",
     },
   });
   expect(created.ok()).toBeTruthy();
-  const special = (await created.json()) as {
-    id: string;
-    public_ref: string;
-    access_token: string;
-  };
+  const special = (await created.json()) as { id: string; public_ref: string; access_token: string };
 
   await signIn(page);
   await nav(page, "Special orders").click();
-
-  const row = page.getByTestId(`request-row-${special.public_ref}`);
-  await expect(row).toBeVisible();
-  await expect(row).toContainText("E2E Requester");
-
-  // On a tablet the table is wider than the screen; its buttons stay in view.
-  await page.setViewportSize({ width: 1097, height: 900 });
-  await expect(page.getByTestId(`quote-btn-${special.public_ref}`)).toBeInViewport({ ratio: 1 });
-  await page.getByTestId(`quote-btn-${special.public_ref}`).click();
+  const row = page.getByTestId(`order-${special.public_ref}`);
+  await expect(row).toContainText("Rada Requester");
+  await expect(row).toContainText("Needs a price");
+  await row.click();
+  const panel = page.getByTestId("order-panel");
+  await expect(panel).toContainText("Looking for a clean copy.");
+  // The customer's own limit is a starting point.
+  await expect(page.getByTestId("quote-price")).toHaveValue("1000");
   await page.getByTestId("quote-price").fill("1250.00");
   await page.getByTestId("quote-submit").click();
+  await expect(row).toContainText("Price sent");
+  await expect(panel).toContainText("1,250 for each");
 
-  await expect(row.getByText("Quoted", { exact: true })).toBeVisible();
-
-  const headers = {
-    "X-Shop-Slug": E2E.slug,
-    "X-Card-Request-Token": special.access_token,
-  };
+  const headers = { "X-Shop-Slug": E2E.slug, "X-Card-Request-Token": special.access_token };
   const quoted = await request.get(`${E2E.apiUrl}/v1/card-requests/${special.id}`, { headers });
-  expect(quoted.ok()).toBeTruthy();
   expect((await quoted.json()) as { status: string }).toMatchObject({ status: "QUOTED" });
-
   const accepted = await request.post(`${E2E.apiUrl}/v1/card-requests/${special.id}/accept`, { headers });
-  const failure = accepted.ok() ? "" : `${accepted.status()} ${await accepted.text()}`;
-  expect(accepted.ok(), `accept failed: ${failure}`).toBeTruthy();
+  expect(accepted.ok(), await accepted.text()).toBeTruthy();
 
-  await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(row.getByText("Accepted", { exact: true })).toBeVisible();
-
-  await page.getByTestId(`convert-btn-${special.public_ref}`).click();
+  await page.reload();
+  await nav(page, "Today").click();
+  await page.getByRole("button", { name: /Rada Requester.*Accepted your price/ }).click();
   await page.getByTestId("convert-submit").click();
+  await expect(page.getByTestId("hold-panel")).toContainText("Rada Requester");
+  expect(await available(request, item.stock_id)).toBe(item.available - 1);
 
-  await expect(row.getByText("Converted", { exact: true })).toBeVisible();
-  await expect(row).toContainText(/Reservation R-/);
-
-  const after = await publicStock(request);
-  const updated = after.items.find((entry) => entry.stock_id === item!.stock_id);
-  expect(updated?.available).toBe(item!.available - 1);
+  await nav(page, "Special orders").click();
+  await page.getByRole("button", { name: "Finished", exact: true }).click();
+  await expect(row).toContainText("Put on hold");
 });
 
 test("shows how many customers are waiting for a sold-out variant", async ({ page, request }) => {
-  const stock = await publicStock(request);
-  const item = stock.items.find((entry) => entry.card.name === "Black Lotus");
-  expect(item).toBeTruthy();
-
+  const item = (await publicStock(request)).find((entry) => entry.card.name === "Black Lotus")!;
   const subscribed = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/restock-alerts`, {
     data: {
       email: "waiting@example.com",
       name: "Waiting Customer",
-      card_id: item!.card.id,
+      card_id: item.card.id,
       finish: "nonfoil",
       condition: "NM",
       language: "en",
@@ -399,91 +489,97 @@ test("shows how many customers are waiting for a sold-out variant", async ({ pag
   expect(subscribed.ok()).toBeTruthy();
 
   await signIn(page);
-  await nav(page, "Stock").click();
-  await page.getByTestId("stock-search").fill("Black Lotus");
-
-  const table = page.getByTestId("stock-table");
-  const row = table.getByRole("row", { name: /Black Lotus/ });
-  await expect(row).toBeVisible();
-  await expect(row.getByTestId("restock-waiting")).toContainText("1 waiting");
+  await findInStock(page, "Black Lotus");
+  await expect(page.getByTestId("restock-waiting")).toHaveText("1 person is waiting for more");
 });
 
-test("opens the archive confirmation and the archived stock view", async ({ page }) => {
-  await signIn(page);
-  await nav(page, "Stock").click();
-
-  await page.getByTestId("archive-all").click();
-  const panel = page.getByTestId("archive-panel");
-  await expect(panel).toContainText("Archive all stock?");
-  await expect(page.getByTestId("archive-confirm")).toBeVisible();
-  await page.getByTestId("archive-cancel").click();
-  await expect(panel).toHaveCount(0);
-
-  await page.getByTestId("stock-tab-archived").click();
-  await expect(page.getByTestId("stock-tab-archived")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("archive-all")).toHaveCount(0);
-  await expect(page.getByTestId("stock-table")).toBeVisible();
-
-  await page.getByTestId("archive-delete-all").click();
-  const deletePanel = page.getByTestId("archive-delete-panel");
-  await expect(deletePanel).toContainText("Delete the whole archive?");
-  await page.getByTestId("archive-delete-cancel").click();
-  await expect(deletePanel).toHaveCount(0);
-});
-
-test("saved default filters can be cleared and always match something", async ({ page }) => {
-  await signIn(page);
-  await nav(page, "Settings").click();
-  await page.locator("#pref-res-status").selectOption("REQUESTED");
-  await page.locator("#pref-req-status").selectOption("REQUESTED");
-  await page.locator("#pref-activity").selectOption("stock");
-
-  for (const name of ["Reservations", "Special orders"]) {
-    await nav(page, name).click();
-    await expect(page.getByRole("tab", { name: "Requested" })).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("tab", { name: "All" }).click();
-    await expect(page.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
-  }
-  await nav(page, "Activity").click();
-  await expect(page.getByTestId("activity-filter")).toHaveValue("stock");
-});
-
-test("adds one card from the catalog", async ({ page }) => {
+test("adds a card from the catalog, archives it, brings it back and deletes it", async ({ page }) => {
   await signIn(page);
   await nav(page, "Stock").click();
   await page.getByTestId("add-card-toggle").click();
   const panel = page.getByTestId("add-card-panel");
-  await panel.getByLabel("Find a card").fill("Lightning Bolt");
+  await panel.getByLabel("Which card?").fill("Lightning Bolt");
   await panel.getByTestId("add-card-result").first().click();
   await panel.getByLabel("Finish").selectOption("etched");
-  await panel.getByLabel("Quantity").fill("3");
+  await panel.getByRole("textbox", { name: "Copies" }).fill("3");
   await expect(panel.getByRole("button", { name: "Add to stock" })).toBeDisabled();
-  await panel.getByLabel(/^Price/).fill("12.50");
+  await panel.getByLabel("Price for one copy").fill("12.50");
   await panel.getByRole("button", { name: "Add to stock" }).click();
-  await expect(page.getByTestId("add-card-notice")).toHaveText("Added 3 × Lightning Bolt.");
+  await expect(toast(page)).toHaveText("Added 3 copies of Lightning Bolt.");
 
-  const row = page.getByTestId("stock-table").getByRole("row", { name: /Lightning Bolt.*etched/ });
-  await expect(row).toContainText("12.50");
+  const rows = await findInStock(page, "Lightning Bolt");
+  const etched = rows.filter({ hasText: "etched" });
+  await expect(etched).toContainText("12.50");
+  await etched.getByRole("button", { name: /etched/ }).click();
+  await expect(page.getByTestId("stock-copies")).toHaveValue("3");
+  await page.getByTestId("stock-archive").click();
+  await expect(toast(page)).toHaveText("Lightning Bolt is in the archive.");
+  await expect(etched).toHaveCount(0);
+
+  const views = page.getByRole("group", { name: "Which cards" });
+  await views.getByRole("button", { name: "Archive" }).click();
+  await etched.getByRole("button").click();
+  await page.getByTestId("stock-restore").click();
+  await expect(toast(page)).toHaveText("Lightning Bolt is back in stock.");
+  await expect(etched).toHaveCount(0);
+  await views.getByRole("button", { name: "All cards" }).click();
+  await etched.getByRole("button", { name: /etched/ }).click();
+  await expect(page.getByTestId("stock-copies")).toHaveValue("3");
+
+  await page.getByTestId("stock-archive").click();
+  await expect(etched).toHaveCount(0);
+  await views.getByRole("button", { name: "Archive" }).click();
+  await etched.getByRole("button").click();
+  await page.getByTestId("stock-delete").click();
+  await expect(page.getByTestId("archived-panel")).toContainText("It can’t be undone.");
+  await page.getByTestId("stock-delete-yes").click();
+  await expect(toast(page)).toHaveText("Lightning Bolt is deleted.");
+  await expect(etched).toHaveCount(0);
 });
 
-async function apiHeaders(request: APIRequestContext) {
-  const login = await request.post(`${E2E.apiUrl}/v1/staff/auth/login`, {
-    data: { tenant_slug: E2E.slug, email: E2E.email, password: E2E.password },
-  });
-  return { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` };
-}
+test("asks before archiving everything or emptying the archive", async ({ page }) => {
+  await signIn(page);
+  await nav(page, "Stock").click();
+  await page.getByTestId("stock-more").click();
+  await page.getByTestId("archive-all").click();
+  const panel = page.getByTestId("archive-panel");
+  await expect(panel).toContainText("Archive all cards?");
+  await expect(page.getByTestId("archive-panel-yes")).toBeVisible();
+  await panel.getByRole("button", { name: "Keep them" }).click();
+  await expect(panel).toHaveCount(0);
+
+  const archive = page.getByRole("group", { name: "Which cards" }).getByRole("button", { name: "Archive" });
+  await archive.click();
+  await expect(archive).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("stock-more").click();
+  await expect(page.getByTestId("archive-all")).toHaveCount(0);
+  await page.getByTestId("archive-delete-all").click();
+  const deletePanel = page.getByTestId("archive-delete-panel");
+  await expect(deletePanel).toContainText("Delete everything in the archive?");
+  await deletePanel.getByRole("button", { name: "Keep the archive" }).click();
+  await expect(deletePanel).toHaveCount(0);
+});
+
+test("remembers the choices for this device", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings?topic=device");
+  await page.getByLabel("Colours").selectOption("dark");
+  await page.getByLabel("Open Stock with only the cards shown in the app").check();
+  await page.reload();
+  await expect(page.getByLabel("Colours")).toHaveValue("dark");
+  await nav(page, "Stock").click();
+  await expect(page.getByRole("button", { name: "Shown in the app", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
 
 test("a recount is refused when a sale happened meanwhile", async ({ page, request }) => {
   const headers = await apiHeaders(request);
   await signIn(page);
-  await nav(page, "Stock").click();
-  await page.getByTestId("stock-search").fill("Black Lotus");
-  const table = page.getByTestId("stock-table");
-  await expect(table.getByRole("row")).toHaveCount(2);
-  await table.getByRole("button", { name: "Manage" }).click();
-  const count = page.locator(".row-editor").getByLabel("On hand");
+  await findInStock(page, "Black Lotus");
+  const count = page.getByTestId("stock-copies");
   const before = Number(await count.inputValue());
-  await count.fill(String(before + 5));
 
   const list = await request.get(`${E2E.apiUrl}/v1/staff/stock?query=Black%20Lotus`, { headers });
   const { items } = (await list.json()) as { items: Array<{ stock_id: string }> };
@@ -493,16 +589,16 @@ test("a recount is refused when a sale happened meanwhile", async ({ page, reque
   });
   expect(sold.ok()).toBeTruthy();
 
-  const save = page.locator(".row-editor").getByRole("button", { name: "Save" }).first();
-  await save.click();
-  await expect(page.locator(".row-editor").getByText(/The count changed/)).toBeVisible();
+  await count.fill(String(before + 5));
+  await count.press("Enter");
+  await expect(toast(page)).toContainText("The count changed");
   await expect(count).toHaveValue(String(before - 1));
   await count.fill(String(before));
-  await save.click();
-  await expect(page.locator(".row-editor").getByText("On-hand count saved.")).toBeVisible();
+  await count.press("Enter");
+  await expect(toast(page)).toContainText(`Black Lotus: ${before}`);
 });
 
-// Keep this one last: it fills the shop with rows.
+// Keep this one near the end: it fills the shop with rows.
 test("a long stock list loads page by page", async ({ page, request }) => {
   const headers = await apiHeaders(request);
   const cards = await request.get(`${E2E.apiUrl}/v1/staff/cards?query=Lightning`, { headers });
@@ -517,24 +613,53 @@ test("a long stock list loads page by page", async ({ page, request }) => {
   }
   await signIn(page);
   await nav(page, "Stock").click();
-  await expect(page.getByText("100+ cards")).toBeVisible();
   await page.getByTestId("load-more").click();
   await expect(page.getByTestId("load-more")).toHaveCount(0);
-  expect(await page.getByTestId("stock-table").getByRole("button", { name: "Manage" }).count()).toBeGreaterThan(104);
+  expect(await page.getByTestId("stock-row").count()).toBeGreaterThan(104);
 });
 
-test("every page fits a phone screen and shows where you are", async ({ page }) => {
+test("every page fits a phone, and an opened item leads back to its list", async ({ page, request }) => {
+  const item = (await publicStock(request)).find((entry) => entry.available > 0)!;
+  await reserve(request, "Pavle Phone", [{ stock_id: item.stock_id, quantity: 1 }]);
   await signIn(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const name of ["Dashboard", "Stock", "Reservations", "Special orders", "Team", "Activity", "Settings"]) {
+  const fits = async (name: string) => {
+    await page.waitForLoadState("networkidle");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBe(360);
+  };
+
+  for (const [name, title] of [
+    ["Today", /to help|caught up/],
+    ["Holds", "Holds"],
+    ["Special orders", "Special orders"],
+    ["Stock", "Stock"],
+    ["Settings", "Settings"],
+  ] as const) {
     const link = nav(page, name);
     await link.click();
-    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expect(link).toBeInViewport({ ratio: 1 });
-    await page.waitForLoadState("networkidle");
-    const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width, name).toBe(360);
-    const menu = await page.locator(".sidebar").boundingBox();
-    expect(menu!.height, name).toBeLessThan(110);
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await fits(name);
   }
+
+  for (const name of ["shop", "hours", "holds", "prices", "code", "team", "activity", "device"]) {
+    await page.goto(`/settings?topic=${name}`);
+    await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+    await fits(name);
+  }
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(topic(page, "Shop page")).toBeVisible();
+
+  await nav(page, "Today").click();
+  await page.getByRole("button", { name: /Pavle Phone/ }).click();
+  await expect(page.getByTestId("hold-confirm")).toBeInViewport({ ratio: 1 });
+  await fits("a hold");
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await expect(page.getByRole("button", { name: /Pavle Phone/ })).toBeVisible();
+
+  await nav(page, "Stock").click();
+  await page.getByTestId("stock-row").first().locator("button").first().click();
+  await expect(page.getByTestId("stock-panel")).toBeVisible();
+  await fits("a card");
 });

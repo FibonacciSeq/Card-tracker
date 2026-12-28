@@ -1,0 +1,78 @@
+import type { CompleteLine, CustomerReliability, ReservationLine } from "../api/types";
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** How many copies of each line were found or handed over. A line without a number is still to be checked. */
+export type Picks = Record<string, number | undefined>;
+
+export function copiesLeft(line: ReservationLine): number {
+  return Math.max(line.quantity - line.completed_quantity - line.cancelled_quantity, 0);
+}
+
+export function summarize(lines: ReservationLine[], picks: Picks) {
+  let copies = 0;
+  let picked = 0;
+  let unchecked = 0;
+  let totalMinor = 0;
+  for (const line of lines) {
+    const left = copiesLeft(line);
+    if (left === 0) continue;
+    const pick = picks[line.line_id];
+    copies += left;
+    if (pick === undefined) unchecked += 1;
+    else picked += pick;
+    totalMinor += (pick ?? left) * line.unit_price.amount_minor;
+  }
+  return { copies, picked, unchecked, totalMinor };
+}
+
+/**
+ * What to release when some cards could not be found, or nothing when all were.
+ * Every open line is named: the server takes a line left out as handed over.
+ */
+export function missingLines(lines: ReservationLine[], picks: Picks): CompleteLine[] {
+  const open = openLines(lines, picks, (left, found) => ({
+    complete_quantity: 0,
+    cancel_quantity: left - found,
+  }));
+  return open.some((line) => line.cancel_quantity > 0) ? open : [];
+}
+
+/** What was paid for; the rest goes back to stock, or stays on hold for another day. */
+export function collectedLines(lines: ReservationLine[], picks: Picks, keepRest: boolean): CompleteLine[] {
+  return openLines(lines, picks, (left, taken) => ({
+    complete_quantity: taken,
+    cancel_quantity: keepRest ? 0 : left - taken,
+  }));
+}
+
+function openLines(
+  lines: ReservationLine[],
+  picks: Picks,
+  split: (left: number, picked: number) => Omit<CompleteLine, "line_id">,
+) {
+  return lines
+    .filter((line) => copiesLeft(line) > 0)
+    .map((line) => {
+      const left = copiesLeft(line);
+      return { line_id: line.line_id, ...split(left, picks[line.line_id] ?? left) };
+    });
+}
+
+/** One plain sentence or two about earlier holds here. Only ever shown to the team. */
+export function describeReliability(summary: CustomerReliability, name: string, t: Translate): string {
+  const past = summary.completed + summary.customer_cancelled + summary.confirmed_then_expired;
+  if (past === 0) return t("{name} has no finished holds here in the last 30 days.", { name });
+  const parts = [
+    t("In the last 30 days {name} collected {completed} of {past} finished {past|hold|holds}.", {
+      name,
+      completed: summary.completed,
+      past,
+    }),
+  ];
+  if (summary.customer_cancelled > 0) parts.push(t("Cancelled: {count}.", { count: summary.customer_cancelled }));
+  if (summary.confirmed_then_expired > 0) {
+    parts.push(t("Not collected in time: {count}.", { count: summary.confirmed_then_expired }));
+  }
+  return parts.join(" ");
+}

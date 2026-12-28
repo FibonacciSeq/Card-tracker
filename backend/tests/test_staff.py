@@ -399,3 +399,38 @@ def test_new_stock_rejects_an_invalid_language(client, tenant, card, auth):
     )
     assert response.status_code == 422
     assert "language" in response.json()["detail"]
+
+
+def test_reservations_can_be_listed_as_open_or_finished(client, tenant, stock, reservation_payload, auth):
+    first = _create(client, tenant, reservation_payload).json()["id"]
+    client.post(f"/v1/staff/reservations/{first}/complete", json={}, headers=auth)
+    second = _create(client, tenant, {**reservation_payload, "items": [{"stock_id": str(stock.id), "quantity": 1}]})
+    assert second.status_code == 201, second.text
+
+    def listed(status):
+        response = client.get(f"/v1/staff/reservations?status={status}", headers=auth)
+        return [row["id"] for row in response.json()]
+
+    assert listed("OPEN") == [second.json()["id"]]
+    [row] = client.get("/v1/staff/reservations?status=OPEN", headers=auth).json()
+    assert (row["line_count"], row["copy_count"]) == (1, 1)
+    assert listed("finished") == [first]
+    assert listed("COMPLETED") == [first]
+
+
+def test_marking_cards_missing_is_not_logged_as_a_completed_reservation(
+    client, tenant, stock, reservation_payload, auth
+):
+    created = _create(client, tenant, reservation_payload).json()
+    line_id = created["lines"][0]["line_id"]
+    response = client.post(
+        f"/v1/staff/reservations/{created['id']}/complete",
+        json={"lines": [{"line_id": line_id, "cancel_quantity": 1}]},
+        headers=auth,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "REQUESTED"
+
+    [event] = client.get("/v1/staff/audit?action=reservation.missing", headers=auth).json()
+    assert event["summary"] == f"Marked cards in hold {created['public_ref']} as missing"
+    assert client.get("/v1/staff/audit?action=reservation.complete", headers=auth).json() == []

@@ -1,91 +1,100 @@
-import { useEffect, useRef } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useStaffUnreadCount } from "../api/queries";
-import { useAuth } from "../auth/context";
+import { useState, type FormEvent } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useOpenWork, useSettings, useStaffUnreadCount } from "../api/queries";
+import { todayJobs } from "../lib/today";
 import { useLocale } from "../state/localeContext";
+import { Icon, type IconName } from "./Icon";
 
-const NAV = [
-  { to: "/", label: "Dashboard", end: true },
-  { to: "/notifications", label: "Notifications", end: false },
-  { to: "/stock", label: "Stock", end: false },
-  { to: "/reservations", label: "Reservations", end: false },
-  { to: "/requests", label: "Special orders", end: false },
-  { to: "/team", label: "Team", end: false, ownerOnly: true },
-  { to: "/activity", label: "Activity", end: false, ownerOnly: true },
-  { to: "/settings", label: "Settings", end: false },
+const NAV: { to: string; label: string; short?: string; icon: IconName }[] = [
+  { to: "/", label: "Today", icon: "today" },
+  { to: "/reservations", label: "Holds", icon: "hold" },
+  { to: "/requests", label: "Special orders", short: "Orders", icon: "order" },
+  { to: "/stock", label: "Stock", icon: "stock" },
+  { to: "/settings", label: "Settings", icon: "settings" },
 ];
 
 export function Layout() {
-  const { session, signOut } = useAuth();
   const { t } = useLocale();
-  const { data: unreadCount = 0 } = useStaffUnreadCount();
-  const shopName = session?.me.display_name ?? session?.me.email ?? "";
-  const isOwner = session?.me.role === "owner";
-  const { pathname } = useLocation();
-  const navRef = useRef<HTMLUListElement>(null);
+  const { data: unread = 0 } = useStaffUnreadCount();
+  const { data: shop } = useSettings();
+  const { holds, orders } = useOpenWork();
+  const waiting = todayJobs(holds.data ?? [], orders.data ?? [], t).now.length;
+  const unreadLabel =
+    unread === 0
+      ? t("Notifications")
+      : t("Notifications, {count} unread", { count: unread });
 
-  // On a phone the menu is one scrolling row; bring the current page into view.
-  useEffect(() => {
-    navRef.current
-      ?.querySelector("[aria-current='page']")
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [pathname, isOwner]);
-
-  const navItems = NAV.filter((item) => !item.ownerOnly || isOwner);
+  const linkLabel = (item: (typeof NAV)[number]) =>
+    item.to === "/" && waiting > 0
+      ? t("Today, {count} {count|person|people} to help", { count: waiting })
+      : t(item.label);
 
   return (
     <div className="shell">
       <a className="skip-link" href="#main">
         {t("Skip to content")}
       </a>
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand__mark" aria-hidden="true">
-            CT
-          </span>
-          <span className="brand__text">
-            <strong>Card Tracker</strong>
-            <small>{t("Shop admin")}</small>
-          </span>
-        </div>
-
-        <nav aria-label={t("Main")}>
-          <ul className="nav" ref={navRef}>
-            {navItems.map((item) => (
-              <li key={item.to}>
-                <NavLink to={item.to} end={item.end} className="nav__link">
-                  <span>{t(item.label)}</span>
-                  {item.to === "/notifications" && unreadCount > 0 ? (
-                    <span
-                      className="nav__badge"
-                      aria-label={
-                        unreadCount === 1
-                          ? t("One unread notification")
-                          : t("{count} unread notifications", { count: unreadCount })
-                      }
-                    >
-                      {unreadCount > 99 ? "99+" : unreadCount}
-                    </span>
-                  ) : null}
-                </NavLink>
-              </li>
+      <header className="top">
+        <div className="top__row">
+          <Link to="/" className="top__shop">
+            {shop?.brand_name ?? shop?.name ?? "Card Tracker"}
+          </Link>
+          <nav className="menu" aria-label={t("Main")}>
+            {NAV.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.to === "/"} className="menu__link" aria-label={linkLabel(item)}>
+                <span className="menu__icon">
+                  <Icon name={item.icon} />
+                </span>
+                <span className="menu__label">{t(item.label)}</span>
+                <span className="menu__short">{t(item.short ?? item.label)}</span>
+                {item.to === "/" && waiting > 0 ? (
+                  <span className="count">{waiting > 99 ? "99+" : waiting}</span>
+                ) : null}
+              </NavLink>
             ))}
-          </ul>
-        </nav>
-
-        <div className="sidebar__footer">
-          <p className="sidebar__user" title={session?.me.email}>
-            {shopName}
-          </p>
-          <button type="button" className="btn btn--ghost btn--small" onClick={signOut}>
-            {t("Sign out")}
-          </button>
+          </nav>
+          <PickupCode />
+          <Link to="/reservations?find=" className="round top__find" aria-label={t("Enter a pickup code")}>
+            <Icon name="search" />
+          </Link>
+          <NavLink to="/notifications" className="round" aria-label={unreadLabel}>
+            <Icon name="bell" />
+            {unread > 0 ? <span className="round__dot" data-testid="unread-dot" /> : null}
+          </NavLink>
         </div>
-      </aside>
+      </header>
 
       <main id="main" className="main">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Opens a hold from the code the customer shows at the counter. */
+function PickupCode() {
+  const { t } = useLocale();
+  const navigate = useNavigate();
+  const [code, setCode] = useState("");
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!code.trim()) return;
+    void navigate(`/reservations?find=${encodeURIComponent(code.trim())}`);
+    setCode("");
+  }
+
+  return (
+    <form className="search top__code" role="search" onSubmit={submit}>
+      <Icon name="search" size={20} />
+      <input
+        type="search"
+        aria-label={t("Pickup code or name")}
+        placeholder={t("Pickup code or name")}
+        value={code}
+        onChange={(event) => setCode(event.target.value)}
+        data-testid="pickup-code"
+      />
+    </form>
   );
 }

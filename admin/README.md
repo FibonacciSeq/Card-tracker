@@ -11,74 +11,56 @@ staff-only.
 
 ## Screens
 
+The design follows the customer app: the same colours, type sizes, and light and
+dark themes. From 1,000 px wide a page shows its list with the chosen item
+beside it. On a phone it shows one of the two, with a way back, and the menu
+moves to the bottom.
+
 | Route | Purpose |
 | --- | --- |
-| `/login` | Shop address + email + password (staff JWT) |
-| `/` | Dashboard: pending requests, active holds, sold today (copies and money), low/stale stock |
-| `/stock` | Search, on-hand/price/visibility edits, adjustments, in-store sales, stale-stock filter and confirmation, CSV import/export, archive-all, archived-view restore/delete, retention-aware archived view |
-| `/reservations` | Queue by status, accept/ready/cancel with a required reason, complete with per-line quantities and a not-found option, and see the internal customer reliability summary |
-| `/requests` | Special orders: quote, decline, and convert an accepted request into a reservation |
-| `/team` | Owner-only: add staff, change roles, deactivate accounts |
-| `/activity` | Owner-only: audit trail with action filters |
-| `/settings` | Branding, hold duration, payment instructions, contact address with a customer visibility toggle, directory opt-in, out-of-stock special orders, optional late customer cancellation, printable shop QR code |
+| `/login` | Shop address + email + password (staff JWT), new shop, forgotten password |
+| `/` | Today: the people to help, longest wait first, then ready holds, opening status, sales today, and cards to count |
+| `/reservations` | Holds by status, search by name, email, or code, and every step from the request to the counter |
+| `/requests` | Special orders: send a price, decline, and put an accepted order on hold |
+| `/stock` | Search, counts, prices, visibility, counter sales, counting again, add a card, CSV import and export, archive |
+| `/notifications` | The signed-in person's inbox |
+| `/settings?topic=…` | `shop`, `hours`, `holds`, `prices`, `code`, `team`, `activity`, `device`, and signing out |
 
-Stock numbers always pair colour with a text label (available / reserved / out)
-so they remain readable without colour vision. A "N waiting" badge on a stock
-row shows how many customers asked for a restock alert on that exact variant.
+`/team` and `/activity` lead to their settings topics. The open item is in the
+address (`?open=`), so a reload or the back button keeps the place. Holds and
+special orders are fetched again every 20 seconds.
 
-The stock page has **Active stock** and **Archived** tabs. **Archive all stock**
-moves every active row for the current shop into the archived tab after a
-confirmation step. Archived rows are hidden from the customer app and from new
-holds, keep existing reservation history, and can be restored one row at a time.
+**Holds.** The API accepts `REQUESTED → CONFIRMED → READY → COMPLETED`, with
+cancellation from any active state. A request needs an answer for every card:
+found or missing. Missing copies are released first with
+`POST …/complete`, then the hold is confirmed. That call takes a line that is
+left out as handed over in full, so the admin always sends every open line
+(`src/lib/holds.ts`). Cancelling needs a reason, which the customer sees. The
+30-day collection summary is only for the team.
 
-The dashboard's stale-stock tile links to `/stock?stale=1`. Use the **Stale
-only** filter to isolate online rows that have not changed recently, then
-**Confirm available** on a row (or **Confirm still available** in its editor)
-after checking the shelf. Confirming refreshes the row's timestamp without
-changing its quantity, so it leaves the stale list and the dashboard count.
-Importing or creating the same card and variant again restores the matching
-archived row automatically. The archived tab has its own CSV export
-(`?archived=true`); the normal export excludes archived rows. It also offers
-per-row **Delete** and **Delete all archived** actions with confirmation.
-Permanent deletion keeps rows that still have active customer holds. Settings has
-an **Archived stock** retention field (0 = keep forever) for automatic cleanup;
-the expiry worker and the archived view both enforce it.
+**Counts.** Presses on − and + are saved together shortly after the last one,
+with the count the server last had (`expected_quantity`). If a sale changed it
+meanwhile, the save is refused and the new count is shown. A card that is
+visible in the app and unchanged for a week appears under **To count**
+(`/stock?stale=1`).
 
-Stock CSV import accepts both the app's exported stock template and ManaBox
-collection exports. ManaBox purchase prices are converted from their source
-currency using the latest published daily reference rate, then shop-wide rules
-set the selling price: costs below a threshold use a fixed amount, while costs
-at or above it receive a percentage markup and round strictly upward to the
-next amount ending in 0. Workers can edit and save these rules in the import
-panel. The app's own exported stock prices remain unchanged by these rules.
-The daily exchange rate is provided by
-[Exchange Rate API](https://www.exchangerate-api.com). Use **Check file** to
-preview catalog issues and see the rate used before changing stock.
+**Archive.** Archived cards are hidden from customers and from new holds, and
+keep their history. One card can be archived, restored, or deleted; the menu
+under **More** archives everything or empties the archive after a question.
+Cards that are on hold for a customer are never deleted. Importing or adding the
+same card again brings it back. Archived cards can be deleted by themselves
+after a number of days (**Settings → Prices and archive**, 0 = keep forever).
 
-Owner-only actions: saving settings uses `PATCH /v1/staff/settings`, which the
-API restricts to the `owner` role. Staff get a clear message instead of a crash.
+**Import.** The page accepts the exported stock list and ManaBox collection
+exports. ManaBox purchase prices are converted with the latest daily rate from
+[Exchange Rate API](https://www.exchangerate-api.com), which the report shows.
+The first press only checks the list; nothing is saved until the second.
 
-The address under **Settings → Contact** doubles as the shop location. The
-checkbox beside it controls whether customers see that address in the shop
-directory and on the shop profile. When it is off, staff still see and can edit
-the address, but public responses omit it.
-
-Settings also renders the shop QR code for the canonical public app URL
-`https://app.cardtracker.local/shop/<slug>` (with a `cardtracker://shop/<slug>`
-app fallback shown underneath), entirely in the browser with copy and
-download-PNG actions. The customer app scans that code from its home screen,
-and the public HTTPS URL keeps a browser-only customer flow working even before
-an in-app install.
-
-The reservation queue only offers transitions the API accepts:
-`REQUESTED → CONFIRMED → READY → COMPLETED`, with cancellation from any active
-state. It does not offer the invalid `REQUESTED → READY` jump. Staff
-cancellation now requires a reason (and a short note for "Other"); the reason,
-its source, and the internal 30-day reliability counts appear in the detail
-panel. Customers only see a cancel button while the API returns `can_cancel`,
-which is before confirmation unless the owner enables late cancellation in
-settings. The dashboard, reservation list, and reservation detail poll every 20
-seconds so new guest holds appear without a manual refresh.
+**Settings.** Only the owner can save shop settings (`PATCH /v1/staff/settings`);
+each topic sends only its own fields. Theme, clock style, and the starting view
+of Stock belong to the device. The address is public only while **Show the
+address to customers** is on. The shop code is made in the browser and opens
+`https://app.cardtracker.local/shop/<slug>` (`VITE_PUBLIC_APP_BASE_URL`).
 
 ## Security and error handling
 
@@ -131,13 +113,13 @@ find dist -name '*.map'   # must print nothing
 npm run test:e2e      # Playwright, starts its own API and dev server
 ```
 
-The Vitest gate currently covers **31 tests** across `src/api/client.ts`,
+The Vitest gate covers `src/api/client.ts`,
 `src/auth/session.ts`, and `src/lib/**` at **100% statements, branches,
 functions, and lines**. UI screens are intentionally outside the line-coverage
 set; the Playwright suite exercises them end to end.
 
 The Playwright suite starts a throwaway API (`e2e/api-server.sh`) with a seeded
-SQLite database and runs the real UI against it (9 tests). It uses ports 8011
+SQLite database and runs the real UI against it. It uses ports 8011
 and 5174 by default so an API or Vite development server on the usual ports
 does not block the tests. Override these with `CARDTRACKER_E2E_API_PORT` and
 `CARDTRACKER_E2E_ADMIN_PORT` if needed:
