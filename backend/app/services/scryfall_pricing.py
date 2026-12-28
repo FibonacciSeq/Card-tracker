@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.cli.import_scryfall import card_cmc
 from app.constants import (
     DEFAULT_ROUNDING_INCREMENT_MINOR,
     MAX_MARKUP_PERCENT,
@@ -180,8 +181,8 @@ def reprice_tenant_stock(
     return updated, skipped
 
 
-def _fetch_scryfall_prices(http_client: httpx.Client, provider_ids: list[str]) -> dict[str, Any]:
-    """Fetch current prices from the Scryfall collection endpoint, by card id."""
+def _fetch_scryfall_cards(http_client: httpx.Client, provider_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Fetch current cards from the Scryfall collection endpoint, by card id."""
     try:
         response = http_client.post(
             SCRYFALL_COLLECTION_URL,
@@ -193,12 +194,12 @@ def _fetch_scryfall_prices(http_client: httpx.Client, provider_ids: list[str]) -
         raise ScryfallUnavailableError("Scryfall market prices are unavailable right now. Try again later.") from exc
     if not isinstance(payload, dict) or payload.get("object") != "list":
         raise ScryfallUnavailableError("Scryfall market prices are unavailable right now. Try again later.")
-    prices: dict[str, Any] = {}
+    cards: dict[str, dict[str, Any]] = {}
     for obj in payload.get("data", []):
         if not isinstance(obj, dict) or obj.get("id") is None:
             continue
-        prices[str(obj["id"])] = obj.get("prices")
-    return prices
+        cards[str(obj["id"])] = obj
+    return cards
 
 
 def refresh_stock_market_prices(
@@ -208,7 +209,8 @@ def refresh_stock_market_prices(
 ) -> tuple[int, int]:
     """Fetch current Scryfall market prices for the cards this shop stocks.
 
-    Updates the stored catalog prices so a following reprice uses fresh data.
+    Updates the stored catalog prices so a following reprice uses fresh data,
+    and the mana values, which the same answer has and the shop filters use.
     Returns ``(cards_refreshed, cards_unavailable)``; cards that are not in the
     Scryfall catalog or no longer report prices count as unavailable.
     """
@@ -232,9 +234,12 @@ def refresh_stock_market_prices(
                 batch = refreshable[start : start + SCRYFALL_COLLECTION_BATCH_SIZE]
                 if start:
                     time.sleep(SCRYFALL_COLLECTION_PAUSE_SECONDS)
-                fresh = _fetch_scryfall_prices(http_client, [row.provider_card_id for row in batch])
+                fresh = _fetch_scryfall_cards(http_client, [row.provider_card_id for row in batch])
                 for row in batch:
-                    prices = fresh.get(row.provider_card_id)
+                    found = fresh.get(row.provider_card_id, {})
+                    if "cmc" in found:
+                        row.cmc = card_cmc(found)
+                    prices = found.get("prices")
                     if not isinstance(prices, dict):
                         unavailable += 1
                         continue
