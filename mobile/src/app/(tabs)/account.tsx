@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import * as Linking from "expo-linking";
 import { Redirect, Tabs, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -306,7 +307,13 @@ export default function AccountScreen() {
                       onPress={() => void push.disable()}
                       variant="secondary"
                     />
-                  ) : push.status === "denied" || push.status === "unsupported" ? null : (
+                  ) : push.status === "denied" ? (
+                    <PrimaryButton
+                      label={t("Open settings")}
+                      onPress={() => void Linking.openSettings()}
+                      variant="secondary"
+                    />
+                  ) : push.status === "unsupported" ? null : (
                     <PrimaryButton
                       disabled={push.status === "enabling"}
                       label={t("Enable push notifications")}

@@ -14,11 +14,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { registerPushToken, unregisterPushToken } from "../api/client";
 import { accountKeys } from "../api/queries";
-import { canUseNativePush, notificationTargetPath, pushPlatform } from "../lib/push";
+import { canUseNativePush, notificationsBlocked, notificationTargetPath, pushPlatform } from "../lib/push";
 import { useAuth } from "./auth";
 
 export type PushStatus =
@@ -92,14 +92,28 @@ export function PushProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         rememberDevice(native.data);
         setStatus("enabled");
-      } else if (permission.status === "denied") {
-        setStatus("denied");
+      } else {
+        setStatus(notificationsBlocked(permission) ? "denied" : "idle");
       }
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [authToken, customerId, isAuthenticated, rememberDevice]);
+
+  // Back from the device settings: offer the button again if they allow it now.
+  useEffect(() => {
+    if (status !== "denied") return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void Notifications.getPermissionsAsync()
+        .then((permission) => {
+          if (!notificationsBlocked(permission)) setStatus("idle");
+        })
+        .catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [status]);
 
   // Must run before the session is revoked: afterwards the server refuses it.
   useEffect(
@@ -183,7 +197,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         permission = await Notifications.requestPermissionsAsync();
       }
       if (!permission.granted) {
-        setStatus("denied");
+        setStatus(notificationsBlocked(permission) ? "denied" : "idle");
         return;
       }
       const token = await Notifications.getDevicePushTokenAsync();

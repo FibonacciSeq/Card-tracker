@@ -1,4 +1,5 @@
 import { DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
@@ -64,7 +65,7 @@ export default function RootLayout() {
                       <ReservationsProvider>
                         <RestockAlertsProvider>
                           <SpecialOrdersProvider>
-                            <ThemedStatusBar />
+                            <ThemedSystemBars />
                             <NavigationTheme>
                               <MenuSearchProvider>
                                 <Frame />
@@ -98,7 +99,7 @@ function Frame() {
   );
 }
 
-function ThemedStatusBar() {
+function ThemedSystemBars() {
   const { scheme, colors } = useTheme();
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -107,7 +108,14 @@ function ThemedStatusBar() {
     document.documentElement.style.backgroundColor = colors.background;
     document.body.style.backgroundColor = colors.background;
   }, [scheme, colors]);
-  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+  const style = scheme === "dark" ? "light" : "dark";
+  return (
+    <>
+      <StatusBar style={style} />
+      {/* Android's own buttons at the bottom, on phones that show them. */}
+      {Platform.OS === "android" ? <NavigationBar style={style} /> : null}
+    </>
+  );
 }
 
 /** In browsers the navigator picks its own font; the pages use the system one. */

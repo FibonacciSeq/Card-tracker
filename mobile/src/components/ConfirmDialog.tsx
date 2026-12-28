@@ -3,6 +3,7 @@ import { Modal, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "../state/theme";
 import { look, radii, spacing, type Colors } from "../theme";
+import { KeyboardSpace } from "./KeyboardSpace";
 import { Notice } from "./Notice";
 import { PrimaryButton } from "./PrimaryButton";
 
@@ -35,26 +36,28 @@ export function ConfirmDialog({
   const { styles } = useTheme(createStyles);
   return (
     <Modal animationType="fade" onRequestClose={onKeep} transparent visible={visible}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          <Text style={styles.body}>{body}</Text>
-          {children}
-          {error ? <Notice tone="danger">{error}</Notice> : null}
-          <View style={styles.actions}>
-            <PrimaryButton label={keepLabel} onPress={onKeep} variant="secondary" />
-            <PrimaryButton
-              disabled={disabled}
-              label={confirmLabel}
-              loading={busy}
-              onPress={onConfirm}
-              variant="danger"
-            />
+      <KeyboardSpace inWindow style={styles.window}>
+        <View style={styles.overlay}>
+          <View style={styles.card}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+            <Text style={styles.body}>{body}</Text>
+            {children}
+            {error ? <Notice tone="danger">{error}</Notice> : null}
+            <View style={styles.actions}>
+              <PrimaryButton label={keepLabel} onPress={onKeep} variant="secondary" />
+              <PrimaryButton
+                disabled={disabled}
+                label={confirmLabel}
+                loading={busy}
+                onPress={onConfirm}
+                variant="danger"
+              />
+            </View>
           </View>
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }
@@ -62,9 +65,9 @@ export function ConfirmDialog({
 const createStyles = (colors: Colors) => {
   const ui = look(colors);
   return StyleSheet.create({
+    window: { flex: 1, backgroundColor: colors.overlay },
     overlay: {
       flex: 1,
-      backgroundColor: colors.overlay,
       alignItems: "center",
       justifyContent: "center",
       padding: spacing.lg,

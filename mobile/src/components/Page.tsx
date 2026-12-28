@@ -1,18 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type RefreshControlProps,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, View, type RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../state/theme";
 import { usePageWidth } from "../state/wide";
 import { look, pageWidth, spacing, type Colors } from "../theme";
+import { KeyboardSpace } from "./KeyboardSpace";
 
 /** The scrolling body of a page: same edges, width and rhythm everywhere. */
 export function Page({
@@ -32,7 +25,7 @@ export function Page({
   const insets = useSafeAreaInsets();
   const width = usePageWidth();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.screen}>
+    <KeyboardSpace style={styles.screen}>
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -44,7 +37,7 @@ export function Page({
       >
         {children}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSpace>
   );
 }
 

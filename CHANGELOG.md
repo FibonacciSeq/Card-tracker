@@ -781,6 +781,13 @@ public HTTPS domain are configured but not yet validated in production.
   for hosts without a disk. The project ID comes from the key.
 - An open hold page asks for news every 15 seconds instead of every minute, and
   at once when a notification arrives or the customer returns to it.
+- On Android the page makes room for the keyboard, so the field being filled in
+  stays in sight, also in the filter and cancel windows.
+- Notifications can be turned on after a fresh install on Android 13 and later:
+  they were shown as blocked before the app had asked. When they are blocked, a
+  button opens the device settings.
+- Following the phone's light or dark mode no longer crashes the Android app.
+- The strip with Android's own buttons follows the app's light or dark mode.
 - Enter in the password field signs in. The account page no longer talks about
   native tokens where notifications are not available.
 

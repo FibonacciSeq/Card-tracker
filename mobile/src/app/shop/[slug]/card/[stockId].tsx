@@ -9,6 +9,7 @@ import { HeaderBack, type HeaderTint } from "../../../../components/HeaderBack";
 import { CardArt } from "../../../../components/CardArt";
 import { CartBar } from "../../../../components/CartBar";
 import { EmptyState } from "../../../../components/EmptyState";
+import { KeyboardSpace } from "../../../../components/KeyboardSpace";
 import { LinkRow } from "../../../../components/LinkRow";
 import { LoadingState } from "../../../../components/LoadingState";
 import { Notice } from "../../../../components/Notice";
@@ -109,7 +110,7 @@ export default function CardDetailScreen() {
   const image = item.card.image_large ?? item.card.image_normal ?? item.card.image_small ?? null;
 
   return (
-    <View style={styles.screen}>
+    <KeyboardSpace style={styles.screen}>
       <Stack.Screen options={{ title: item.card.name, headerShown: !wide, headerTitle: "", headerLeft: backButton }} />
       <ScrollView
         contentContainerStyle={[styles.content, { maxWidth: pageWidth }, wide && styles.contentWide, { paddingBottom: insets.bottom + spacing.xxl }]}
@@ -268,7 +269,7 @@ export default function CardDetailScreen() {
           onPress={() => router.push(`/shop/${slug}/cart`)}
         />
       ) : null}
-    </View>
+    </KeyboardSpace>
   );
 }
 

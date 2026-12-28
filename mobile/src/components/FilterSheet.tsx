@@ -28,6 +28,7 @@ import { useTheme } from "../state/theme";
 import { look, radii, shadow, spacing, touch, type, type Colors } from "../theme";
 import { Chip, ChipRow } from "./Chip";
 import { Field } from "./Field";
+import { KeyboardSpace } from "./KeyboardSpace";
 import { PrimaryButton } from "./PrimaryButton";
 import { TextButton } from "./TextButton";
 
@@ -91,49 +92,51 @@ export function FilterSheet({
 
   return (
     <Modal visible animationType="fade" transparent onRequestClose={closeSheet}>
-      <View style={styles.overlay}>
-        <Pressable accessibilityLabel={t("Close filters")} onPress={closeSheet} style={styles.backdrop} />
-        <Animated.View
-          style={[
-            styles.drawer,
-            {
-              width: drawerWidth,
-              paddingTop: insets.top,
-              paddingBottom: insets.bottom,
-              transform: [{ translateX: slide }],
-            },
-          ]}
-        >
-          <View style={styles.header}>
-            <Text style={styles.title}>{t("Filters")}</Text>
-            <Pressable
-              accessibilityLabel={t("Close filters")}
-              accessibilityRole="button"
-              onPress={closeSheet}
-              style={styles.closeButton}
-            >
-              <Ionicons name="close" size={22} color={colors.inkMuted} />
-            </Pressable>
-          </View>
-          <ScrollView
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            style={styles.scroll}
+      <KeyboardSpace inWindow style={styles.overlay}>
+        <View style={styles.window}>
+          <Pressable accessibilityLabel={t("Close filters")} onPress={closeSheet} style={styles.backdrop} />
+          <Animated.View
+            style={[
+              styles.drawer,
+              {
+                width: drawerWidth,
+                paddingTop: insets.top,
+                paddingBottom: insets.bottom,
+                transform: [{ translateX: slide }],
+              },
+            ]}
           >
-            <FilterFields currency={currency} facets={facets} form={form} onChange={setForm} />
-          </ScrollView>
-          <View style={styles.footer}>
-            <PrimaryButton
-              label={t("Clear all")}
-              variant="secondary"
-              onPress={clearAll}
-              style={styles.footerButton}
-            />
-            <PrimaryButton label={t("Show results")} onPress={apply} style={styles.footerButton} />
-          </View>
-        </Animated.View>
-      </View>
+            <View style={styles.header}>
+              <Text style={styles.title}>{t("Filters")}</Text>
+              <Pressable
+                accessibilityLabel={t("Close filters")}
+                accessibilityRole="button"
+                onPress={closeSheet}
+                style={styles.closeButton}
+              >
+                <Ionicons name="close" size={22} color={colors.inkMuted} />
+              </Pressable>
+            </View>
+            <ScrollView
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              style={styles.scroll}
+            >
+              <FilterFields currency={currency} facets={facets} form={form} onChange={setForm} />
+            </ScrollView>
+            <View style={styles.footer}>
+              <PrimaryButton
+                label={t("Clear all")}
+                variant="secondary"
+                onPress={clearAll}
+                style={styles.footerButton}
+              />
+              <PrimaryButton label={t("Show results")} onPress={apply} style={styles.footerButton} />
+            </View>
+          </Animated.View>
+        </View>
+      </KeyboardSpace>
     </Modal>
   );
 }
@@ -512,6 +515,7 @@ const createStyles = (colors: Colors) => {
     panelTop: { ...row, minHeight: touch, marginVertical: -spacing.sm },
     panelTitle: ui.heading,
     overlay: { flex: 1, backgroundColor: colors.overlay },
+    window: { flex: 1 },
     backdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
     drawer: {
       position: "absolute",
