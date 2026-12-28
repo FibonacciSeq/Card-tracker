@@ -99,8 +99,6 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     turnOnPush: "Enable push notifications",
     pushInfo:
       "Get a notification when a hold is ready, a special order is quoted, a favorite shop adds new stock, or a wishlist card returns.",
-    deviceNeedsNativePush:
-      "Push notifications need a physical iOS or Android device. The web preview and simulators cannot register a native token.",
     languageHint: "Choose your preferred language for the app.",
     accountPasswordTitle: "Password",
     accountPasswordBody: "Your account uses a password to sign in.",

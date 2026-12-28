@@ -14,6 +14,7 @@ from app.services.card_requests import expire_due_quotes
 from app.services.ratelimit import purge_expired as purge_expired_rate_limits
 from app.services.reservations import expire_due_reservations, remind_about_waiting_requests
 from app.services.stock_archive import purge_expired_archived_stock
+from app.workers.notifications import send_queued_pushes
 
 logger = logging.getLogger(__name__)
 INTERVAL_SECONDS = 60
@@ -23,7 +24,9 @@ def _step(name: str, task: Callable[[Session], int]) -> int:
     """Run one clean-up job in its own session, so a failure cannot stop the others."""
     try:
         with SessionLocal() as db:
-            return task(db)
+            count = task(db)
+            send_queued_pushes(db)
+            return count
     except Exception:
         logger.exception("Expiry step failed: %s", name)
         return 0

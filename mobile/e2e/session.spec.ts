@@ -321,3 +321,48 @@ test("a hold says which cards the shop took off, and counts only the rest", asyn
   // The two copies left, and the total.
   await expect(page.getByText(/^RSD\s2,000/)).toHaveCount(2);
 });
+
+test("Enter in the password field signs in", async ({ page }) => {
+  const api = new FakeApi();
+  await api.install(page);
+  let sent: unknown = null;
+  await page.route("**/v1/auth/login", (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        access_token: api.access,
+        refresh_token: api.refresh,
+        expires_in: 900,
+        refresh_expires_in: 900,
+        is_new_account: false,
+        customer: api.user,
+        claimed: { reservations: 0, card_requests: 0, restock_alerts: 0 },
+      },
+    });
+  });
+  await page.goto("/login");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.press("Enter");
+  await page.getByLabel("Email", { exact: true }).fill(api.user.email);
+  await password.fill("a-long-password");
+  expect(sent).toBeNull();
+  await password.press("Enter");
+  await expect(page).not.toHaveURL(/login/);
+  expect(sent).toEqual({ email: api.user.email, password: "a-long-password" });
+});
+
+test("an open hold page shows the shop's answer within seconds", async ({ page }) => {
+  const api = new FakeApi();
+  await api.install(page);
+  let status = "REQUESTED";
+  await page.route(`**/v1/me/reservations/${hold.id}`, (route) => route.fulfill({ json: { ...hold, status } }));
+  await signedIn(page, api);
+  await page.clock.install();
+  await page.goto(`/reservation/${hold.id}`);
+  await expect(page.getByText("Cancel this hold", { exact: true })).toBeVisible();
+  await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);
+
+  status = "CONFIRMED";
+  await page.clock.runFor(16_000);
+  await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
+});

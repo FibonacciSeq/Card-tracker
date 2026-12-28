@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import Depends, HTTPException, status
+from fastapi import BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +16,20 @@ from app.security import decode_access_token, password_stamp
 from app.timeutils import as_utc
 
 bearer = HTTPBearer(auto_error=False)
+
+
+def push_after_response(background: BackgroundTasks, db: Session = Depends(get_db)) -> None:
+    """Send the pushes this request queues once its answer is out.
+
+    A slow push provider therefore never slows down the shop or the customer.
+    """
+    background.add_task(_send_queued_pushes, db)
+
+
+def _send_queued_pushes(db: Session) -> None:
+    from app.workers.notifications import send_queued_pushes
+
+    send_queued_pushes(db)
 
 
 def _resolve_customer(

@@ -161,7 +161,9 @@ iteration. The notification worker drains:
 
 - Account-security OTP email for signup verification, password reset, and email
   change.
-- Push delivery for signed-in customers who opt in.
+- Push delivery for signed-in customers who opt in. The request or job that
+  queues a push also sends it, right after its response or commit, so the worker
+  only picks up retries, pushes held for quiet hours, and anything missed.
 
 Business-event updates are in-app rows in the customer feed, plus push when
 allowed. Owners and staff get a per-user inbox in the admin app. Business

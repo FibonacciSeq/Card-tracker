@@ -10,7 +10,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app import models
 from app.config import settings
+from app.security import create_customer_access_token
 from app.services import notifications, push
+from app.workers import expiry
 from app.workers import notifications as worker
 
 
@@ -290,3 +292,65 @@ def test_run_once_can_deliver_push_without_an_email_sender(db, tenant, other_ten
     db.refresh(row)
     assert row.sent_at is not None
     assert [item["token"] for item in sender.sent] == ["device-token"]
+
+
+def _hold(client, customer, payload) -> str:
+    headers = {"Authorization": f"Bearer {create_customer_access_token(customer.id)}"}
+    payload["customer"]["email"] = customer.email
+    response = client.post("/v1/shops/bolt-shop/reservations", json=payload, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def _push_rows(db) -> list[models.Notification]:
+    db.expire_all()
+    return list(db.scalars(select(models.Notification).where(models.Notification.channel == "push")).all())
+
+
+def test_a_push_goes_out_with_the_request_that_queued_it(
+    client, db, tenant, customer, auth, reservation_payload, monkeypatch
+):
+    _token(db, customer)
+    sender = RecordingPushSender()
+    monkeypatch.setattr(push, "default_sender", lambda: sender)
+    hold_id = _hold(client, customer, reservation_payload)
+    assert sender.sent == []
+
+    response = client.post(f"/v1/staff/reservations/{hold_id}/status", headers=auth, json={"status": "CONFIRMED"})
+
+    assert response.status_code == 200
+    assert [item["url"] for item in sender.sent] == [f"https://app.cardtracker.local/reservation/{hold_id}"]
+    assert [row.sent_at is not None for row in _push_rows(db)] == [True]
+    # The worker finds nothing left to send.
+    assert worker.deliver_push(db, tenant, sender, now=datetime.now(UTC)) == 0
+
+
+@pytest.mark.parametrize("backend", ["none", "unknown"])
+def test_a_push_that_cannot_go_out_waits_for_the_worker(
+    client, db, tenant, customer, auth, reservation_payload, monkeypatch, backend
+):
+    _token(db, customer)
+    monkeypatch.setattr(settings, "push_backend", backend)
+    hold_id = _hold(client, customer, reservation_payload)
+
+    response = client.post(f"/v1/staff/reservations/{hold_id}/status", headers=auth, json={"status": "CONFIRMED"})
+
+    assert response.status_code == 200
+    assert [(row.sent_at, row.attempts) for row in _push_rows(db)] == [(None, 0)]
+    sender = RecordingPushSender()
+    assert worker.deliver_push(db, tenant, sender, now=datetime.now(UTC)) == 1
+
+
+def test_the_expiry_job_sends_its_own_pushes(client, db, tenant, customer, reservation_payload, monkeypatch):
+    _token(db, customer)
+    sender = RecordingPushSender()
+    monkeypatch.setattr(push, "default_sender", lambda: sender)
+    monkeypatch.setattr(expiry, "SessionLocal", sessionmaker(bind=db.get_bind(), expire_on_commit=False))
+    hold_id = _hold(client, customer, reservation_payload)
+    hold = db.get(models.Reservation, uuid.UUID(hold_id))
+    hold.created_at = models.utcnow() - timedelta(days=4)
+    db.commit()
+
+    assert expiry.run_once() == 1
+
+    assert [item["title"] for item in sender.sent] == [f"Reservation {hold.public_ref} was not confirmed"]

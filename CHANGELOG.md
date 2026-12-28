@@ -772,6 +772,27 @@ public HTTPS domain are configured but not yet validated in production.
 - A new password, by reset or from the Team page, ends every staff sign-in made
   with the old one. Everyone signs in once more after this version is published.
 
+### Android app — 2026-12-28
+
+- GitHub builds an installable Android test app. It has its own icon,
+  notification icon and start screen, follows the phone's dark mode, and asks
+  for no storage or overlay permission.
+- The server can read the Firebase key from `CARDTRACKER_FCM_CREDENTIALS_JSON`,
+  for hosts without a disk. The project ID comes from the key.
+- An open hold page asks for news every 15 seconds instead of every minute, and
+  at once when a notification arrives or the customer returns to it.
+- Enter in the password field signs in. The account page no longer talks about
+  native tokens where notifications are not available.
+
+### Push notifications without the wait — 2026-12-28
+
+- A push goes out right after the request or job that queued it. It used to wait
+  for the notification job, which runs every 15 minutes on Vercel. The shop's
+  request does not wait for the push provider.
+- The job still sends retries, pushes held for quiet hours, and anything missed.
+- Phones receive pushes only once the Firebase or APNs settings exist, see
+  "Push notifications" in [`mobile/README.md`](mobile/README.md).
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

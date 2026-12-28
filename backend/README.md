@@ -240,12 +240,14 @@ recipient or full error text) in the outbox row and worker log.
 
 Native push uses the industry-standard direct providers: FCM HTTP v1 for
 Android and APNs HTTP/2 token authentication for iOS. It does not use the Expo
-Push Service. Set `CARDTRACKER_PUSH_BACKEND=native` and provide either
-`CARDTRACKER_FCM_PROJECT_ID` plus `CARDTRACKER_FCM_CREDENTIALS_FILE`, or the
-`CARDTRACKER_APNS_*` team/key/bundle settings. The `console` default logs only
-the platform and never a device token or message body. Invalid provider tokens
-are revoked automatically; transient provider errors share the same exponential
-backoff as email. `push_tokens` stores only delivery diagnostics (`failure_count`,
+Push Service. Set `CARDTRACKER_PUSH_BACKEND=native` and provide either the
+Firebase service-account key (`CARDTRACKER_FCM_CREDENTIALS_JSON` for its text,
+or `CARDTRACKER_FCM_CREDENTIALS_FILE` for its path), or the
+`CARDTRACKER_APNS_*` team/key/bundle settings. A push goes out right after the
+request or job that queued it; the notification worker sends what is left. The
+`console` default logs only the platform and never a device token or message
+body. Invalid provider tokens are revoked automatically; transient provider
+errors share the same exponential backoff as email. `push_tokens` stores only delivery diagnostics (`failure_count`,
 `last_failure_at`, and a sanitized `last_error`), never the raw device token in
 an account response. Signed-in customers can enable or disable push from the
 account screen, see active/revoked devices and recent delivery status, and the

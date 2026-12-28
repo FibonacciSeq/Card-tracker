@@ -105,8 +105,12 @@ class Settings(BaseSettings):
     # and "none" leaves push rows queued for a later worker run.
     push_backend: str = "console"
     push_timeout_seconds: float = 10.0
-    fcm_project_id: str = ""
+    # Service-account key for FCM: its JSON text, or a file that holds it. The
+    # text suits hosts without a disk, such as Vercel. The project comes from
+    # the key unless it is set here.
+    fcm_credentials_json: str = ""
     fcm_credentials_file: str = ""
+    fcm_project_id: str = ""
     apns_team_id: str = ""
     apns_key_id: str = ""
     apns_private_key_file: str = ""

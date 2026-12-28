@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -14,6 +14,7 @@ from app import models  # noqa: F401  (registers models with Base)
 from app.api import account, internal, public, staff
 from app.config import settings
 from app.db import SessionLocal, engine
+from app.deps import push_after_response
 from app.models import Base
 from app.services.card_requests import CardRequestError
 from app.services.reservations import ReservationError
@@ -42,9 +43,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(public.router)
-app.include_router(account.router)
-app.include_router(staff.router)
+app.include_router(public.router, dependencies=[Depends(push_after_response)])
+app.include_router(account.router, dependencies=[Depends(push_after_response)])
+app.include_router(staff.router, dependencies=[Depends(push_after_response)])
 app.include_router(internal.router)
 
 

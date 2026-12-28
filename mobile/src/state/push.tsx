@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
+import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import {
   createContext,
@@ -16,6 +17,7 @@ import {
 import { Platform } from "react-native";
 
 import { registerPushToken, unregisterPushToken } from "../api/client";
+import { accountKeys } from "../api/queries";
 import { canUseNativePush, notificationTargetPath, pushPlatform } from "../lib/push";
 import { useAuth } from "./auth";
 
@@ -53,6 +55,7 @@ if (Platform.OS !== "web") {
 export function PushProvider({ children }: { children: ReactNode }) {
   const { token: authToken, customer, isAuthenticated, onSignOut } = useAuth();
   const customerId = customer?.id ?? null;
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<PushStatus>("idle");
   const [deviceToken, setDeviceToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +137,15 @@ export function PushProvider({ children }: { children: ReactNode }) {
     });
     return () => subscription.remove();
   }, [authToken, deviceToken, rememberDevice, status]);
+
+  // A notification means something changed, so the open page asks again.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = Notifications.addNotificationReceivedListener(() => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    });
+    return () => subscription.remove();
+  }, [queryClient]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;

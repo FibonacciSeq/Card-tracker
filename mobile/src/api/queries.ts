@@ -27,7 +27,10 @@ import type { SavedReservation, StockFilters, StockSort } from "./types";
 
 /** The hold time starts when the shop confirms, so an open hold is asked for again. */
 const OPEN_HOLD_REFRESH_MS = 60_000;
-const whileOpen = (status?: string) => (status && isOpenHold(status) ? OPEN_HOLD_REFRESH_MS : false);
+/** On the page of one hold, where the customer may be waiting for the shop. */
+const HOLD_PAGE_REFRESH_MS = 15_000;
+const whileOpen = (status?: string, every = OPEN_HOLD_REFRESH_MS) =>
+  status && isOpenHold(status) ? every : false;
 
 export const queryKeys = {
   shops: (search: string) => ["shops", search] as const,
@@ -143,7 +146,8 @@ export function useGuestReservation(
     queryKey: [...queryKeys.reservation(id), token],
     queryFn: ({ signal }) => getReservation(id, slug, token ?? "", signal),
     enabled: Boolean(id && slug && token),
-    refetchInterval: (query) => whileOpen(query.state.data?.status),
+    refetchInterval: (query) => whileOpen(query.state.data?.status, HOLD_PAGE_REFRESH_MS),
+    refetchOnWindowFocus: true,
     retry: (count, error) => {
       const status = (error as { status?: number }).status;
       return status !== 403 && count < 1;
@@ -210,7 +214,8 @@ export function useMyReservation(id: string, token: string | null) {
     queryKey: accountKeys.reservation(id),
     queryFn: () => getMyReservation(id, token ?? ""),
     enabled: Boolean(id && token),
-    refetchInterval: (query) => whileOpen(query.state.data?.status),
+    refetchInterval: (query) => whileOpen(query.state.data?.status, HOLD_PAGE_REFRESH_MS),
+    refetchOnWindowFocus: true,
     retry: false,
   });
 }

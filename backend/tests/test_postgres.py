@@ -43,7 +43,7 @@ from app.db import (
 )
 from app.main import app
 from app.security import create_access_token, create_customer_access_token, hash_password
-from app.services import accounts, audit, card_requests, reservations, scryfall_pricing
+from app.services import accounts, audit, card_requests, push, reservations, scryfall_pricing
 from app.services.ratelimit import DatabaseLimiter, limiter
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
@@ -860,6 +860,36 @@ def test_a_shared_phone_can_register_for_the_next_customer(api: TestClient, admi
     assert api.post("/v1/me/sessions/revoke-all", headers=_customer_headers(second)).status_code == 204
     admin.refresh(row)
     assert row.revoked_at is not None
+
+
+def test_a_hold_update_reaches_the_phone_right_away(
+    api: TestClient, admin: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    class Sender:
+        def send(self, *, token: str, platform: str, title: str, body: str, url: str | None = None) -> None:
+            sent.append((token, url or ""))
+
+    monkeypatch.setattr(push, "default_sender", Sender)
+    shop = _make_shop(admin, quantity=2)
+    _owner, headers = _make_owner(admin, shop)
+    customer = _make_customer(admin, f"push-{uuid.uuid4().hex}@example.com")
+    device = {"token": f"device-{uuid.uuid4().hex}", "platform": "android"}
+    assert api.post("/v1/me/push-tokens", json=device, headers=_customer_headers(customer)).status_code == 201
+    created = api.post(
+        f"/v1/shops/{_slug(admin, shop)}/reservations",
+        json=_payload(shop["stock_id"], 1).model_dump(mode="json"),
+        headers=_customer_headers(customer),
+    )
+    assert created.status_code == 201, created.text
+    hold_id = created.json()["id"]
+    assert sent == []
+
+    confirmed = api.post(f"/v1/staff/reservations/{hold_id}/status", json={"status": "CONFIRMED"}, headers=headers)
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert [(token, url.rsplit("/", 1)[-1]) for token, url in sent] == [(device["token"], hold_id)]
 
 
 def test_confirming_and_cancelling_at_once_stay_consistent(

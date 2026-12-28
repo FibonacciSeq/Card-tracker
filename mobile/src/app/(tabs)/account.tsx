@@ -544,7 +544,7 @@ function pushMessage(status: PushStatus, t: Translate): string {
     return t("Notifications are blocked for Card Tracker. Allow them in your device settings, then try again.");
   }
   if (status === "unsupported") {
-    return t("Push notifications need a physical iOS or Android device. The web preview and simulators cannot register a native token.");
+    return t("This device cannot show notifications from Card Tracker. Open the notification log to see your messages.");
   }
   if (status === "enabling") return t("Requesting notification permission…");
   if (status === "error") return t("Notifications could not be enabled. Check your connection and try again.");

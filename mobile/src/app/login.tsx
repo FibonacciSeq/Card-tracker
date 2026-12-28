@@ -77,6 +77,7 @@ export default function LoginScreen() {
   }
 
   async function submitSignIn() {
+    if (busy || email.trim().length === 0 || password.length === 0) return;
     setError(null);
     setNotice(null);
     setBusy(true);
@@ -229,7 +230,9 @@ export default function LoginScreen() {
               autoCorrect={false}
               label={t("passwordLabel")}
               onChangeText={setPassword}
+              onSubmitEditing={() => void submitSignIn()}
               placeholder={t("••••••••")}
+              returnKeyType="go"
               secureTextEntry
               textContentType="password"
               value={password}

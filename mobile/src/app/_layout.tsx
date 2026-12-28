@@ -1,8 +1,8 @@
 import { DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { AppState, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
@@ -43,8 +43,12 @@ queryClient.getQueryCache().subscribe(() => {
 
 export default function RootLayout() {
   useEffect(() => {
-    if (Platform.OS !== "web") return;
-    return syncViewportHeight();
+    if (Platform.OS === "web") return syncViewportHeight();
+    // Browsers report this by themselves: refresh on return, rest in between.
+    const subscription = AppState.addEventListener("change", (state) => {
+      focusManager.setFocused(state === "active");
+    });
+    return () => subscription.remove();
   }, []);
 
   return (
