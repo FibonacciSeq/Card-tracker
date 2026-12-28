@@ -23,6 +23,7 @@ import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,7 @@ from app.db import (
 )
 from app.main import app
 from app.security import create_access_token, create_customer_access_token, hash_password
-from app.services import accounts, audit, card_requests, reservations
+from app.services import accounts, audit, card_requests, reservations, scryfall_pricing
 from app.services.ratelimit import DatabaseLimiter, limiter
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
@@ -775,6 +776,42 @@ def test_card_matches_see_stock(api: TestClient, admin: Session) -> None:
     result = api.post("/v1/shops/card-matches", json={"card_ids": [str(shop["card_id"])]})
     assert result.status_code == 200, result.text
     assert _slug(admin, shop) in {row["slug"] for row in result.json()}
+
+
+def test_owner_can_refresh_prices(api: TestClient, admin: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Cards have JSON columns, which PostgreSQL cannot compare for a DISTINCT.
+    shop = _make_shop(admin)
+    first = admin.get(models.Stock, shop["stock_id"])
+    settings = admin.get(models.TenantSettings, shop["tenant_id"])
+    assert first is not None and settings is not None
+    settings.scryfall_pricing = {"enabled": True, "minimum_price_minor": 1_000, "markup_percent": 10}
+    foil = models.Stock(
+        id=uuid.uuid4(),
+        tenant_id=shop["tenant_id"],
+        card_id=shop["card_id"],
+        finish="foil",
+        quantity=1,
+        price_minor=100,
+        currency="RSD",
+        is_online=True,
+    )
+    admin.add(foil)
+    admin.commit()
+    monkeypatch.setattr(
+        scryfall_pricing,
+        "_fetch_scryfall_prices",
+        lambda _client, ids: {card_id: {"usd": "2.00", "usd_foil": "3.00"} for card_id in ids},
+    )
+    monkeypatch.setattr(scryfall_pricing, "_exchange_rate", lambda _source, _target: Decimal("100"))
+
+    _owner, headers = _make_owner(admin, shop)
+    response = api.post("/v1/staff/settings/scryfall-refresh", headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["cards_refreshed"] == 1
+    assert response.json()["repriced_stock"] == 2
+    admin.refresh(first)
+    admin.refresh(foil)
+    assert foil.price_minor > first.price_minor > 20_000
 
 
 def test_a_shared_phone_can_register_for_the_next_customer(api: TestClient, admin: Session) -> None:

@@ -671,6 +671,14 @@ public HTTPS domain are configured but not yet validated in production.
 - Sizes are in `mobile/src/theme.ts` (`widePageFrom`, `widePageWidth`), and
   `useWide` in `mobile/src/state/wide.ts` tells a page which layout to use.
 
+### The price refresh button works again — 2026-12-28
+
+- "Update prices from Scryfall now" in the shop settings failed on the live
+  site and showed a network error. PostgreSQL rejected its query, because it
+  cannot compare the JSON columns of a card to remove duplicates.
+- The button's tests only ran on SQLite, which allows such a query. It now also
+  has a test on PostgreSQL.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

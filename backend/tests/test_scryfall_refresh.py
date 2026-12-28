@@ -105,6 +105,28 @@ def test_refresh_updates_catalog_prices_for_stocked_cards(db, tenant, card, stoc
     assert client.closed is False
 
 
+def test_refresh_asks_once_for_a_card_with_several_stock_rows(db, tenant, card, stock):
+    db.add(
+        models.Stock(
+            id=uuid.uuid4(),
+            tenant_id=tenant.id,
+            card_id=card.id,
+            finish="foil",
+            condition="NM",
+            language="en",
+            quantity=1,
+            price_minor=100,
+            currency="RSD",
+            is_online=True,
+        )
+    )
+    db.commit()
+    client, calls = _collection_client()
+
+    assert scryfall_pricing.refresh_stock_market_prices(db, tenant, client) == (1, 0)
+    assert calls == [["scryfall-lightning-bolt"]]
+
+
 def test_refresh_counts_cards_scryfall_cannot_price(db, tenant, card, stock):
     gone = _extra_card(db, tenant, "scryfall-gone")
     unlinked = _extra_card(db, tenant, "")
