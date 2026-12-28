@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
+import { PictureZoomProvider } from "./components/PictureZoomProvider";
 import { HoldsPage } from "./pages/HoldsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
@@ -14,7 +15,13 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
-        <Route element={<Layout />}>
+        <Route
+          element={
+            <PictureZoomProvider>
+              <Layout />
+            </PictureZoomProvider>
+          }
+        >
           <Route index element={<TodayPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="stock" element={<StockPage />} />

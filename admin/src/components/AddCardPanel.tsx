@@ -74,7 +74,7 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
       {card ? (
         <form className="form" onSubmit={submit}>
           <div className="card-top">
-            <Thumb src={card.image_small} width={92} />
+            <Thumb name={card.name} src={card.image_small} large={card.image_normal} width={92} />
             <div>
               <h3 className="lead">{card.name}</h3>
               <p className="muted">{printing(card)}</p>
@@ -169,7 +169,7 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
               {cards.data.map((result) => (
                 <li key={result.id}>
                   <button type="button" onClick={() => setCard(result)} data-testid="add-card-result">
-                    <Thumb src={result.image_small} width={36} />
+                    <Thumb name={result.name} src={result.image_small} large={result.image_normal} width={36} inButton />
                     <span>
                       <strong>{result.name}</strong>
                       <small className="muted">{printing(result)}</small>

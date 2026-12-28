@@ -351,7 +351,7 @@ function StockRow({
       data-testid="stock-row"
     >
       <button type="button" className="stock-row__open" onClick={onOpen}>
-        <Thumb src={item.card.image_small} width={46} />
+        <Thumb name={name} src={item.card.image_small} large={item.card.image_normal} width={46} inButton />
         <span>
           <strong>{name}</strong>
           <span className="muted small">{cardDetails({ ...item.card, ...item })}</span>

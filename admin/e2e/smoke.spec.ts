@@ -302,6 +302,51 @@ test("says how likely a customer is to cancel", async ({ page, request }) => {
   await cancel(open);
 });
 
+test("enlarges a card picture under the mouse and on a click", async ({ page }) => {
+  // The seeded cards have no pictures.
+  const picture = (color: string) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="63" height="88"><rect width="63" height="88" fill="${color}"/></svg>`)}`;
+  await page.route(/\/v1\/staff\/stock\?/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: { card: object }[] };
+    for (const item of body.items) {
+      Object.assign(item.card, { image_small: picture("teal"), image_normal: picture("navy") });
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await signIn(page);
+  await page.goto("/stock");
+  const row = page.getByTestId("stock-row").nth(1);
+  const small = row.locator(".thumb");
+  const peek = page.getByTestId("picture-peek");
+  const zoom = page.getByTestId("picture-zoom");
+
+  await small.hover();
+  await expect(peek.locator("img")).toHaveAttribute("src", picture("navy"));
+  await expect(peek).toBeInViewport({ ratio: 1 });
+  await page.mouse.move(2, 2);
+  await expect(peek).toHaveCount(0);
+
+  // A click on the picture enlarges it and does not open the card.
+  const address = page.url();
+  await small.click();
+  await expect(zoom.locator("img")).toHaveAttribute("src", picture("navy"));
+  await expect(peek).toHaveCount(0);
+  expect(page.url()).toBe(address);
+  await zoom.getByRole("button", { name: "Close" }).click();
+  await expect(zoom).toHaveCount(0);
+
+  // The opened card's picture works from the keyboard too.
+  await row.getByRole("button").first().locator("strong").click();
+  const large = page.getByTestId("stock-panel").getByRole("button", { name: /^Enlarge the picture of / });
+  await large.focus();
+  await page.keyboard.press("Enter");
+  await expect(zoom).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(zoom).toHaveCount(0);
+  await expect(large).toBeFocused();
+});
+
 test("saves shop settings", async ({ page }) => {
   const saved = page.getByTestId("settings-saved");
   await signIn(page);

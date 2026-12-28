@@ -331,7 +331,7 @@ function HoldLine({
 
   return (
     <li data-testid="hold-line">
-      <Thumb src={line.image_small} width={62} />
+      <Thumb name={line.name} src={line.image_small} large={line.image_normal} width={62} />
       <div className="line__body">
         <div className="line__name">
           <strong>{line.name}</strong>

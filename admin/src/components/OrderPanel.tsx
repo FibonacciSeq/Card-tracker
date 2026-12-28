@@ -63,7 +63,7 @@ function OrderTop({ order, children }: { order: StaffCardRequest; children?: Rea
   const { when } = useDateText();
   return (
     <div className="order">
-      <Thumb src={order.image_normal ?? order.image_small} width={210} />
+      <Thumb name={order.requested_name} src={order.image_normal ?? order.image_small} width={210} />
       <div className="order__head stack">
         <header>
           <h2>{order.requested_name}</h2>

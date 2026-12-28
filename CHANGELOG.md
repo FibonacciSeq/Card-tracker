@@ -712,6 +712,12 @@ public HTTPS domain are configured but not yet validated in production.
 - Removed: saved default filters, the low-stock tile, and the note field for a
   stock adjustment. The adjustment endpoint is unchanged.
 
+### Card pictures can be enlarged on the shop pages — 2026-12-28
+
+- Resting the mouse on a card picture shows it large beside it. A click or tap
+  shows it over the whole page, as in the customer app; the next click, or Esc,
+  closes it. It works in holds, special orders, stock, and when adding a card.
+
 ### The risk of cancelling is easy to see again — 2026-12-28
 
 - An open hold shows "Risk of cancelling" (low, medium, high, or not known yet)
