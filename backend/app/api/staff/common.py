@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -20,16 +19,13 @@ from app.constants import (
 from app.services import (
     notifications,
 )
+from app.timeutils import shop_zone
 
 MAX_IMPORT_BYTES = MAX_STOCK_IMPORT_BYTES
 
 
 def _day_start(timezone_name: str) -> datetime:
-    try:
-        tz = ZoneInfo(timezone_name)
-    except Exception:
-        tz = ZoneInfo("UTC")
-    local_now = datetime.now(tz)
+    local_now = datetime.now(shop_zone(timezone_name))
     return local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 

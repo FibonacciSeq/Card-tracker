@@ -54,6 +54,7 @@ export type WishlistList = Schemas["WishlistListOut"];
 export type WantListMatch = Schemas["WantListMatchOut"];
 export type WantListMatchRow = Schemas["WantListMatchRowOut"];
 export type WantListCandidate = Schemas["WantListCandidateOut"];
+export type ShopCardMatches = Schemas["ShopCardMatchesOut"];
 export type WantListAvailability = Schemas["WantListAvailabilityOut"];
 export type WantListCardAvailability = Schemas["WantListCardAvailabilityOut"];
 export type WantListShopStock = Schemas["WantListShopStockOut"];

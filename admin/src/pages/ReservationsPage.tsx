@@ -17,7 +17,7 @@ import {
 } from "../api/types";
 import { LoadMore } from "../components/LoadMore";
 import { StatusBadge } from "../components/StatusBadge";
-import { describeRemaining, formatDateTime, formatMoney } from "../lib/format";
+import { describeHold, formatDateTime, formatMoney } from "../lib/format";
 import { useLocale } from "../state/localeContext";
 import { usePreferences } from "../state/preferencesContext";
 
@@ -78,7 +78,7 @@ export function ReservationsPage() {
       <header className="page__header">
         <div>
           <h1>{t("Reservations")}</h1>
-          <p className="muted">{t("Holds start when the customer submits and release on cancel or expiry.")}</p>
+          <p className="muted">{t("Cards are set aside when a customer sends a request. The hold time starts when you confirm it. A request you do not answer is released after 3 days.")}</p>
         </div>
         <button type="button" className="btn btn--ghost" onClick={() => void refetch()} disabled={isFetching}>
           {isFetching ? t("Refreshing…") : t("Refresh")}
@@ -129,7 +129,7 @@ export function ReservationsPage() {
             </thead>
             <tbody>
               {reservations.map((item) => {
-                const remaining = describeRemaining(item.expires_at, t);
+                const remaining = describeHold(item, t);
                 const active = ["REQUESTED", "CONFIRMED", "READY"].includes(item.status);
                 return (
                   <tr key={item.id} className={selected === item.id ? "row--selected" : undefined}>
@@ -225,7 +225,7 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
     ),
   );
 
-  const remaining = describeRemaining(reservation.expires_at, t);
+  const remaining = describeHold(reservation, t);
   const allowed = NEXT_STATUS[reservation.status] ?? [];
   const active = ["REQUESTED", "CONFIRMED", "READY"].includes(reservation.status);
   const cancelReasonValid = reasonCode !== "" && (reasonCode !== "OTHER" || note.trim().length > 0);
@@ -283,7 +283,11 @@ function ReservationBody({ reservation }: { reservation: StaffReservation }) {
         <div>
           <span className="muted small">{active ? t("Hold") : t("Expiry")}</span>
           <div className={active && remaining.overdue ? "tone--danger" : undefined}>
-            {active ? remaining.label : formatDateTime(reservation.expires_at, { locale, timeFormat: preferences.timeFormat })}
+            {active
+              ? remaining.label
+              : reservation.expires_at
+                ? formatDateTime(reservation.expires_at, { locale, timeFormat: preferences.timeFormat })
+                : "—"}
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import cast
 
 from app import models, schemas
@@ -14,6 +15,8 @@ from app.constants import (
     MINOR_UNITS_PER_MAJOR,
     RESERVATION_ACTIVE_STATUSES,
 )
+from app.services.opening_hours import opening_hours
+from app.services.reservations import confirm_by
 
 
 def _public_contact(settings: models.TenantSettings | None) -> dict:
@@ -21,6 +24,11 @@ def _public_contact(settings: models.TenantSettings | None) -> dict:
     if settings is None or not settings.show_address:
         return {key: value for key, value in contact.items() if key != "address"}
     return contact
+
+
+def _hold_end(reservation: models.Reservation) -> datetime | None:
+    """None while the request waits: older ones still carry an end time."""
+    return None if reservation.status == "REQUESTED" else reservation.expires_at
 
 
 def shop_out(tenant: models.Tenant) -> schemas.ShopOut:
@@ -36,7 +44,7 @@ def shop_out(tenant: models.Tenant) -> schemas.ShopOut:
         colors=settings.colors if settings else {},
         hero=settings.hero if settings else {},
         contact=_public_contact(settings),
-        hours=settings.hours if settings else {},
+        hours=opening_hours(settings),
         payment_instructions=settings.payment_instructions if settings else "",
         hold_hours=settings.hold_hours if settings else DEFAULT_HOLD_HOURS,
         allow_backorders=settings.allow_backorders if settings else False,
@@ -196,7 +204,8 @@ def reservation_out(
         id=reservation.id,
         public_ref=reservation.public_ref,
         status=reservation.status,
-        expires_at=reservation.expires_at,
+        expires_at=_hold_end(reservation),
+        confirm_by=confirm_by(reservation),
         created_at=reservation.created_at,
         total=schemas.Money(amount_minor=reservation.total_minor, currency=reservation.currency),
         shop={"slug": tenant.slug, "name": tenant.name},
@@ -233,7 +242,8 @@ def reservation_summary_out(
         public_ref=reservation.public_ref,
         customer_name=reservation.customer_name,
         status=reservation.status,
-        expires_at=reservation.expires_at,
+        expires_at=_hold_end(reservation),
+        confirm_by=confirm_by(reservation),
         created_at=reservation.created_at,
         total=schemas.Money(amount_minor=reservation.total_minor, currency=reservation.currency),
         line_count=len(reservation.lines) if line_count is None else line_count,

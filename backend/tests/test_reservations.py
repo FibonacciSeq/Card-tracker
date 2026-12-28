@@ -8,7 +8,8 @@ from sqlalchemy import func, select
 
 from app import models
 from app.security import create_customer_access_token
-from app.services.reservations import expire_due_reservations
+from app.services import notifications
+from app.services.reservations import expire_due_reservations, remind_about_waiting_requests
 
 
 def _create(client: TestClient, tenant, payload, headers=None):
@@ -49,8 +50,10 @@ def test_create_reservation_holds_stock(client, tenant, stock, reservation_paylo
     assert stock_response["items"][0]["available"] == 1
 
 
-def test_hold_times_carry_their_time_zone(client, tenant, stock, reservation_payload):
-    data = _create(client, tenant, reservation_payload).json()
+def test_hold_times_carry_their_time_zone(client, tenant, stock, reservation_payload, auth):
+    created = _create(client, tenant, reservation_payload).json()
+    path = f"/v1/staff/reservations/{created['id']}/status"
+    data = client.post(path, headers=auth, json={"status": "CONFIRMED"}).json()
     for field in ("created_at", "expires_at"):
         assert datetime.fromisoformat(data[field]).utcoffset() == timedelta(0)
 
@@ -197,6 +200,7 @@ def test_expiry_releases_stock(client, tenant, stock, reservation_payload, db):
 
     reservation = db.get(models.Reservation, uuid.UUID(created["id"]))
     assert reservation is not None
+    reservation.status = "CONFIRMED"
     reservation.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db.commit()
 
@@ -216,11 +220,110 @@ def test_expiry_releases_stock(client, tenant, stock, reservation_payload, db):
     assert next(n for n in notes if n.channel == "in_app").sent_at is not None
 
 
+def test_hold_time_starts_when_the_shop_confirms(client, tenant, stock, reservation_payload, db, auth):
+    created = _create(client, tenant, reservation_payload).json()
+    path = f"/v1/staff/reservations/{created['id']}"
+    assert created["expires_at"] is None
+    assert client.get("/v1/staff/reservations", headers=auth).json()[0]["expires_at"] is None
+
+    # The request keeps its cards for the days the shop has to answer.
+    assert expire_due_reservations(db, datetime.now(UTC) + timedelta(days=2, hours=23)) == 0
+    assert client.get(path, headers=auth).json()["status"] == "REQUESTED"
+
+    confirmed = client.post(f"{path}/status", headers=auth, json={"status": "CONFIRMED"}).json()
+    started = datetime.fromisoformat(confirmed["confirmed_at"])
+    assert datetime.fromisoformat(confirmed["expires_at"]) == started + timedelta(hours=24)
+    ready = client.post(f"{path}/status", headers=auth, json={"status": "READY"}).json()
+    assert ready["expires_at"] == confirmed["expires_at"]
+
+    assert expire_due_reservations(db, datetime.now(UTC) + timedelta(hours=23)) == 0
+    assert expire_due_reservations(db, datetime.now(UTC) + timedelta(hours=25)) == 1
+
+
+def test_unanswered_request_is_released_after_three_days(client, tenant, owner, stock, reservation_payload, db, auth):
+    customer = models.User(
+        role="customer", email="marko@example.com", is_active=True, email_verified_at=models.utcnow()
+    )
+    db.add(customer)
+    db.commit()
+    headers = {"Authorization": f"Bearer {create_customer_access_token(customer.id)}"}
+    created = _create(client, tenant, reservation_payload, headers=headers).json()
+    placed = datetime.fromisoformat(created["created_at"])
+    assert datetime.fromisoformat(created["confirm_by"]) == placed + timedelta(days=3)
+    # A request from before the hold time started on confirmation has an end time.
+    reservation = db.get(models.Reservation, uuid.UUID(created["id"]))
+    reservation.expires_at = placed + timedelta(days=1)
+    db.commit()
+
+    assert expire_due_reservations(db, placed + timedelta(days=3)) == 1
+    seen = client.get(f"/v1/staff/reservations/{created['id']}", headers=auth).json()
+    assert (seen["status"], seen["expires_at"], seen["confirm_by"]) == ("EXPIRED", None, None)
+    db.expire_all()
+    assert db.get(models.Stock, stock.id).reserved == 0
+
+    rows = db.query(models.Notification).filter_by(kind="RESERVATION_EXPIRED", channel="in_app").all()
+    by_user = {row.user_id: row for row in rows}
+    assert "was not confirmed in time" in notifications.render(by_user[customer.id], tenant)[1]
+    title, body = notifications.render_staff(by_user[owner.id], tenant)
+    assert title == f"Request {created['public_ref']} was released"
+    assert body == "Marko Petrovic waited 3 days for an answer. The cards are back in stock."
+
+
+def test_shop_is_reminded_once_a_day_about_waiting_requests(
+    client, tenant, owner, stock, reservation_payload, db, auth
+):
+    first = _create(client, tenant, reservation_payload).json()
+    placed = datetime.fromisoformat(first["created_at"])
+
+    def reminders():
+        items = client.get("/v1/staff/notifications", headers=auth).json()["items"]
+        return [(item["title"], item["link"]) for item in items if item["kind"] == "RESERVATION_REMINDER"]
+
+    def remind_after(**wait):
+        """The clock moves by making everything older."""
+        shift = timedelta(**wait)
+        for row in db.query(models.Reservation).all() + db.query(models.Notification).all():
+            row.created_at = row.created_at - shift
+        db.commit()
+        return remind_about_waiting_requests(db)
+
+    assert remind_about_waiting_requests(db, placed + timedelta(hours=23)) == 0
+    assert remind_after(hours=24) == 1
+    assert reminders() == [("1 request is waiting for you", "/reservations?status=REQUESTED")]
+    assert remind_after(hours=23) == 0
+
+    reservation_payload["items"][0]["quantity"] = 1
+    _create(client, tenant, reservation_payload)
+    assert remind_after(hours=1) == 1
+    assert reminders()[0][0] == "2 requests are waiting for you"
+    newest = client.get("/v1/staff/notifications", headers=auth).json()["items"][0]
+    assert f"has waited longest, for an answer to {first['public_ref']}" in newest["body"]
+
+    # Once the shop answers, only what still waits counts.
+    for row in client.get("/v1/staff/reservations", headers=auth).json():
+        client.post(f"/v1/staff/reservations/{row['id']}/status", headers=auth, json={"status": "CONFIRMED"})
+    assert remind_after(hours=24) == 0
+
+
+def test_requests_from_before_this_rule_also_wait_for_the_shop(client, tenant, stock, reservation_payload, db):
+    created = _create(client, tenant, reservation_payload).json()
+    reservation = db.get(models.Reservation, uuid.UUID(created["id"]))
+    reservation.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+
+    assert expire_due_reservations(db) == 0
+    headers = {"X-Shop-Slug": tenant.slug, "X-Reservation-Token": created["access_token"]}
+    seen = client.get(f"/v1/reservations/{created['id']}", headers=headers)
+    assert seen.status_code == 200, seen.text
+    assert (seen.json()["status"], seen.json()["expires_at"]) == ("REQUESTED", None)
+
+
 def test_guest_reservations_get_no_event_notifications(client, tenant, stock, reservation_payload, db):
     created = _create(client, tenant, reservation_payload).json()
 
     reservation = db.get(models.Reservation, uuid.UUID(created["id"]))
     assert reservation is not None
+    reservation.status = "CONFIRMED"
     reservation.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db.commit()
 

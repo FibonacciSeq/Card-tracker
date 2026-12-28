@@ -22,6 +22,7 @@ import type {
   RestockAlert,
   RestockAlertCreate,
   Shop,
+  ShopCardMatches,
   ShopSearch,
   StockItem,
   StockList,
@@ -150,6 +151,15 @@ export function getShops(product = "", signal?: AbortSignal): Promise<ShopSearch
     })}`,
     { signal },
   );
+}
+
+/** Which shops have any of these cards. The answer never says how many. */
+export function getShopCardMatches(cardIds: string[], signal?: AbortSignal): Promise<ShopCardMatches[]> {
+  return request<ShopCardMatches[]>("/v1/shops/card-matches", {
+    method: "POST",
+    body: { card_ids: cardIds },
+    signal,
+  });
 }
 
 export function getShop(slug: string, signal?: AbortSignal): Promise<Shop> {

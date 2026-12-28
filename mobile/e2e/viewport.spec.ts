@@ -4,7 +4,7 @@ test("web shell fills the visible viewport without clipping the bottom", async (
   await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
 
   await page.goto("/");
-  await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 
   const viewportMeta = await page
     .locator('meta[name="viewport"]')
@@ -18,7 +18,7 @@ test("web shell fills the visible viewport without clipping the bottom", async (
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 
     const metrics = await page.evaluate(() => {
       const root = document.getElementById("root");
@@ -58,7 +58,7 @@ test("web shell fills the visible viewport without clipping the bottom", async (
 test("footer follows browser edge changes without a reload", async ({ page }) => {
   await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
   await page.goto("/");
-  await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 700 });
   await expect
@@ -93,7 +93,7 @@ test("compact footer keeps its labels just inside the bottom edge under Windows 
     const page = await context.newPage();
     await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
     await page.goto("/");
-    await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 
     const labelBottom = await page.evaluate(() => {
       const tabHome = document.querySelector('[data-testid="tab-home"]');
@@ -118,7 +118,7 @@ test("tab labels are tall enough to show their whole text", async ({ page }) => 
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 
     for (const tab of ["home", "favorites", "wishlist", "alerts", "requests", "account"]) {
       const metrics = await page.getByTestId(`tab-${tab}`).evaluate((button) => {

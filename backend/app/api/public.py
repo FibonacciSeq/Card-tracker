@@ -189,6 +189,22 @@ def list_shops(
     return [_shop_search_out(tenant, product_stats[tenant.id]) for tenant in tenants[:limit]]
 
 
+@router.post("/shops/card-matches", response_model=list[schemas.ShopCardMatchesOut])
+def shop_card_matches(payload: schemas.ShopCardMatchesIn, db: Session = Depends(get_db)):
+    """Which shops have any of these cards, for putting them first on a customer's home.
+
+    The ids come from the app, so this works for a wishlist kept on a signed-out
+    device too.
+    """
+    return [
+        schemas.ShopCardMatchesOut(
+            slug=tenant.slug,
+            cards=[schemas.ShopCardMatchOut(card_id=card_id, stock_id=stock_id) for card_id, stock_id in cards.items()],
+        )
+        for tenant, cards in want_list_service.shops_with_cards(db, payload.card_ids)
+    ]
+
+
 @router.get("/cards", response_model=list[schemas.CardOut])
 def search_cards(
     query: str | None = Query(default=None, max_length=200),

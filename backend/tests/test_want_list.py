@@ -636,3 +636,46 @@ def test_match_asks_for_any_version_only_without_a_set(client: TestClient, db: S
         ("matched", False),
         ("not_found", False),
     ]
+
+
+# --- shops that have a customer's cards ---
+
+
+def test_shop_card_matches(client: TestClient, db: Session, tenant, other_tenant, card, stock, second_stock):
+    wanted = _add_card(db, name="Counterspell", provider_id="cm1")
+    held = _add_card(db, name="Swords", provider_id="cm2")
+    hidden = _add_card(db, name="Hidden", provider_id="cm3")
+    gone = _add_card(db, name="Gone", provider_id="cm4")
+    counterspell = _add_stock(db, tenant=tenant, card=wanted)
+    _add_stock(db, tenant=tenant, card=held, quantity=2, reserved=2)
+    _add_stock(db, tenant=tenant, card=hidden, is_online=False)
+    _add_stock(db, tenant=tenant, card=gone, archived=True)
+    # Shops that opted out of the directory or are suspended are not revealed.
+    for slug, opted_in, status in (("opted-out", False, "active"), ("suspended", True, "suspended")):
+        shop = models.Tenant(id=uuid.uuid4(), slug=slug, name=slug, currency="RSD", locale="en", status=status)
+        shop.settings = models.TenantSettings(hold_hours=24, directory_opt_in=opted_in)
+        db.add(shop)
+        db.commit()
+        _add_stock(db, tenant=shop, card=wanted)
+
+    ids = [str(row.id) for row in (wanted, card, held, hidden, gone)]
+    res = client.post("/v1/shops/card-matches", json={"card_ids": [*ids, ids[0], str(uuid.uuid4())]})
+
+    assert res.status_code == 200, res.text
+    # The cheaper of the two Lightning Bolt copies, in the order asked, and no
+    # quantities or shops without a match.
+    assert res.json() == [
+        {
+            "slug": tenant.slug,
+            "cards": [
+                {"card_id": str(wanted.id), "stock_id": str(counterspell.id)},
+                {"card_id": str(card.id), "stock_id": str(stock.id)},
+            ],
+        }
+    ]
+
+
+def test_shop_card_matches_needs_cards(client: TestClient):
+    assert client.post("/v1/shops/card-matches", json={"card_ids": []}).status_code == 422
+    too_many = [str(uuid.uuid4()) for _ in range(201)]
+    assert client.post("/v1/shops/card-matches", json={"card_ids": too_many}).status_code == 422

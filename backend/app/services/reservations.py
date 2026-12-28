@@ -6,20 +6,23 @@ import logging
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.config import settings
 from app.constants import (
     CANCELLATION_REASON_LABELS,
+    REQUEST_ANSWER_DAYS,
+    REQUEST_REMINDER_HOURS,
     RESERVATION_ACTIVE_STATUSES,
     RESERVATION_CANCELLED,
     RESERVATION_COMPLETED,
     RESERVATION_CREATED,
     RESERVATION_EXPIRED,
+    RESERVATION_REMINDER,
     RESERVATION_TERMINAL_STATUSES,
+    RESERVATION_TIMED_STATUSES,
     RESERVATION_UPDATED,
 )
 from app.db import set_tenant_context
@@ -31,6 +34,7 @@ from app.security import (
     normalize_email,
 )
 from app.services import notifications
+from app.services.opening_hours import hold_end
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +191,6 @@ def create_reservation(
                 details={"lines": conflicts},
             )
 
-        hold_hours = tenant.settings.hold_hours if tenant.settings else settings.default_hold_hours
         public_ref = _unique_public_ref(db, tenant.id)
 
         reservation = models.Reservation(
@@ -203,7 +206,6 @@ def create_reservation(
             status="REQUESTED",
             total_minor=0,
             currency=tenant.currency,
-            expires_at=now + timedelta(hours=hold_hours),
             source="app",
             access_token_hash=hash_guest_token(access_token),
         )
@@ -264,7 +266,6 @@ def create_reservation(
                 "line_count": len(quantities),
                 "total_minor": reservation.total_minor,
                 "currency": reservation.currency,
-                "expires_at": reservation.expires_at.isoformat(),
             },
         )
 
@@ -360,7 +361,6 @@ def create_staff_hold(
             details={"stock_id": str(locked.id), "requested": quantity, "available": max(0, available)},
         )
 
-    hold_hours = tenant.settings.hold_hours if tenant.settings else settings.default_hold_hours
     token = new_guest_token()
     reservation = models.Reservation(
         tenant_id=tenant.id,
@@ -373,7 +373,7 @@ def create_staff_hold(
         status="CONFIRMED",
         total_minor=locked.price_minor * quantity,
         currency=tenant.currency,
-        expires_at=now + timedelta(hours=hold_hours),
+        expires_at=hold_end(tenant, now),
         source=source,
         access_token_hash=hash_guest_token(token),
     )
@@ -507,6 +507,8 @@ def _release(
     if display_reason:
         reservation.cancel_reason = display_reason
 
+    # The shop never confirmed, so this was a request and not yet a hold.
+    unanswered = new_status == "EXPIRED" and reservation.confirmed_at is None and reservation.expires_at is None
     kind = RESERVATION_COMPLETED if sold_any else f"RESERVATION_{new_status}"
     if reservation.customer_id is not None:
         notifications.enqueue(
@@ -518,6 +520,7 @@ def _release(
                 "public_ref": reservation.public_ref,
                 "status": reservation.status,
                 "reason": display_reason,
+                "unanswered": unanswered,
             },
             user_id=reservation.customer_id,
             push=True,
@@ -535,6 +538,7 @@ def _release(
                 "customer_name": reservation.customer_name,
                 "status": reservation.status,
                 "reason": display_reason,
+                "unanswered": unanswered,
             },
         )
 
@@ -812,10 +816,19 @@ def expire_due_reservations(db: Session, now: datetime | None = None) -> int:
         set_tenant_context(db, tenant.id)
         due = (
             models.Reservation.tenant_id == tenant.id,
-            models.Reservation.status.in_(RESERVATION_ACTIVE_STATUSES),
-            models.Reservation.expires_at <= now,
+            or_(
+                and_(
+                    models.Reservation.status.in_(RESERVATION_TIMED_STATUSES),
+                    models.Reservation.expires_at <= now,
+                ),
+                # A request has no end time, but the shop cannot leave it forever.
+                and_(
+                    models.Reservation.status == "REQUESTED",
+                    models.Reservation.created_at <= now - timedelta(days=REQUEST_ANSWER_DAYS),
+                ),
+            ),
         )
-        due_ids = db.scalars(select(models.Reservation.id).where(*due).order_by(models.Reservation.expires_at)).all()
+        due_ids = db.scalars(select(models.Reservation.id).where(*due).order_by(models.Reservation.created_at)).all()
         for reservation_id in due_ids:
             # Each hold is locked, checked again and saved on its own, so one
             # damaged hold cannot keep the others' cards reserved.
@@ -828,13 +841,69 @@ def expire_due_reservations(db: Session, now: datetime | None = None) -> int:
                 )
                 if reservation is None:
                     continue
-                _release(db, reservation, new_status="EXPIRED", reason="hold expired", actor_id=None)
+                reason = "hold expired"
+                if reservation.status == "REQUESTED":
+                    reason = "not confirmed in time"
+                    # Requests from before the hold time started on confirmation have one.
+                    reservation.expires_at = None
+                _release(db, reservation, new_status="EXPIRED", reason=reason, actor_id=None)
                 db.commit()
                 expired += 1
             except Exception:
                 db.rollback()
                 logger.exception("Could not expire reservation %s", reservation_id)
     return expired
+
+
+def confirm_by(reservation: models.Reservation) -> datetime | None:
+    """When a waiting request is released, or None once it is answered."""
+    if reservation.status != "REQUESTED":
+        return None
+    return reservation.created_at + timedelta(days=REQUEST_ANSWER_DAYS)
+
+
+def remind_about_waiting_requests(db: Session, now: datetime | None = None) -> int:
+    """Remind each shop once a day about requests nobody has answered.
+
+    One message covers every waiting request. Returns the number of shops reminded.
+    """
+    now = now or models.utcnow()
+    day_ago = now - timedelta(hours=REQUEST_REMINDER_HOURS)
+    reminded = 0
+    for tenant_id in db.scalars(select(models.Tenant.id)).all():
+        set_tenant_context(db, tenant_id)
+        waiting = (models.Reservation.tenant_id == tenant_id, models.Reservation.status == "REQUESTED")
+        # Locking the oldest request makes a second worker wait and then find this reminder.
+        oldest = db.scalar(
+            select(models.Reservation)
+            .where(*waiting, models.Reservation.created_at <= day_ago)
+            .order_by(models.Reservation.created_at, models.Reservation.id)
+            .limit(1)
+            .with_for_update(of=models.Reservation)
+        )
+        already = oldest and db.scalar(
+            select(models.Notification.id)
+            .where(
+                models.Notification.tenant_id == tenant_id,
+                models.Notification.kind == RESERVATION_REMINDER,
+                models.Notification.created_at > day_ago,
+            )
+            .limit(1)
+        )
+        if oldest and not already:
+            notifications.enqueue_staff(
+                db,
+                tenant_id,
+                RESERVATION_REMINDER,
+                {
+                    "count": db.scalar(select(func.count()).select_from(models.Reservation).where(*waiting)),
+                    "public_ref": oldest.public_ref,
+                    "customer_name": oldest.customer_name,
+                },
+            )
+            reminded += 1
+        db.commit()
+    return reminded
 
 
 def recompute_reserved(db: Session, tenant_id: uuid.UUID) -> list[dict]:

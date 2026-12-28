@@ -25,12 +25,14 @@ from app.constants import (
     CARD_REQUEST_EXPIRED,
     CARD_REQUEST_QUOTED,
     FAVORITE_SHOP_STOCK,
+    REQUEST_ANSWER_DAYS,
     RESERVATION_CANCELLED,
     RESERVATION_COMPLETED,
     RESERVATION_CONFIRMED,
     RESERVATION_CREATED,
     RESERVATION_EXPIRED,
     RESERVATION_READY,
+    RESERVATION_REMINDER,
     RESERVATION_UPDATED,
     RESTOCK_AVAILABLE,
     STAFF_ROLES,
@@ -297,9 +299,8 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
             f"{payload.get('customer_name', 'A customer')} requested "
             f"{payload.get('line_count', 0)} card line(s).\n\n"
             f"Reservation: {ref}\n"
-            f"Total: {_money(payload.get('total_minor'), payload.get('currency'))}\n"
-            f"Hold expires: {_when(payload.get('expires_at'))}\n\n"
-            f"Open the admin to confirm it."
+            f"Total: {_money(payload.get('total_minor'), payload.get('currency'))}\n\n"
+            f"Open the admin to confirm it. The hold time starts when you do."
         )
         return subject, body
 
@@ -329,6 +330,13 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
 
     if kind == RESERVATION_EXPIRED:
         subject = f"Reservation {ref} expired"
+        if payload.get("unanswered"):
+            subject = f"Reservation {ref} was not confirmed"
+            body = (
+                f"Your request {ref} at {shop} was not confirmed in time, so the cards were released.\n"
+                f"Reserve them again in the app if you still want them."
+            )
+            return subject, body
         body = (
             f"The hold on reservation {ref} at {shop} has expired and the cards were released.\n"
             f"Reserve them again in the app if you still want them."
@@ -452,6 +460,8 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
 
 def staff_link(kind: str) -> str:
     """Admin page that lets staff act on a queued notification."""
+    if kind == RESERVATION_REMINDER:
+        return "/reservations?status=REQUESTED"
     if kind.startswith("RESERVATION_"):
         return "/reservations"
     if kind.startswith("CARD_REQUEST_"):
@@ -476,9 +486,18 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
             f"{payload.get('customer_name', 'A customer')} is holding "
             f"{payload.get('line_count', 0)} card line(s) worth "
             f"{_money(payload.get('total_minor'), payload.get('currency'))}.\n"
-            f"Confirm it before {_when(payload.get('expires_at'))}."
+            f"Confirm it to start the hold time."
         )
         return title, body
+
+    if kind == RESERVATION_REMINDER:
+        count = payload.get("count", 1)
+        customer = payload.get("customer_name", "a customer")
+        after = f"A request is released {REQUEST_ANSWER_DAYS} days after it was sent."
+        if count == 1:
+            return "1 request is waiting for you", f"{customer} is waiting for an answer to {ref}.\n{after}"
+        body = f"{customer} has waited longest, for an answer to {ref}.\n{after}"
+        return f"{count} requests are waiting for you", body
 
     if kind == RESERVATION_CANCELLED:
         title = f"Reservation {ref} cancelled"
@@ -489,6 +508,13 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
         return title, body
 
     if kind == RESERVATION_EXPIRED:
+        if payload.get("unanswered"):
+            title = f"Request {ref} was released"
+            body = (
+                f"{payload.get('customer_name', 'A customer')} waited {REQUEST_ANSWER_DAYS} days for an answer. "
+                f"The cards are back in stock."
+            )
+            return title, body
         title = f"Reservation {ref} expired"
         body = f"The hold for {payload.get('customer_name', 'a customer')} expired and the cards are back in stock."
         return title, body

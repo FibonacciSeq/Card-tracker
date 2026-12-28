@@ -21,6 +21,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/shops/card-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shop Card Matches
+         * @description Which shops have any of these cards, for putting them first on a customer's home.
+         *
+         *     The ids come from the app, so this works for a wishlist kept on a signed-out
+         *     device too.
+         */
+        post: operations["shop_card_matches_v1_shops_card_matches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cards": {
         parameters: {
             query?: never;
@@ -2027,6 +2050,22 @@ export interface components {
             /** Stale Stock */
             stale_stock: number;
         };
+        /**
+         * DayHours
+         * @description One day's hours on the shop's own clock. A close before the open is after midnight.
+         */
+        DayHours: {
+            /**
+             * Open
+             * @example 10:00
+             */
+            open: string;
+            /**
+             * Close
+             * @example 10:00
+             */
+            close: string;
+        };
         /** DeclineIn */
         DeclineIn: {
             /**
@@ -2241,9 +2280,14 @@ export interface components {
             status: string;
             /**
              * Expires At
-             * Format: date-time
+             * @description When the hold ends. Null until the shop confirms the request.
              */
-            expires_at: string;
+            expires_at?: string | null;
+            /**
+             * Confirm By
+             * @description When a waiting request is released. Null once the shop has answered.
+             */
+            confirm_by?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2316,6 +2360,19 @@ export interface components {
         NotificationReadResultOut: {
             /** Updated */
             updated: number;
+        };
+        /**
+         * OpeningHours
+         * @description A usual week. A day without hours is a closed day.
+         */
+        OpeningHours: {
+            mon?: components["schemas"]["DayHours"] | null;
+            tue?: components["schemas"]["DayHours"] | null;
+            wed?: components["schemas"]["DayHours"] | null;
+            thu?: components["schemas"]["DayHours"] | null;
+            fri?: components["schemas"]["DayHours"] | null;
+            sat?: components["schemas"]["DayHours"] | null;
+            sun?: components["schemas"]["DayHours"] | null;
         };
         /** OtpRequestIn */
         OtpRequestIn: {
@@ -2517,9 +2574,14 @@ export interface components {
             status: string;
             /**
              * Expires At
-             * Format: date-time
+             * @description When the hold ends. Null until the shop confirms the request.
              */
-            expires_at: string;
+            expires_at?: string | null;
+            /**
+             * Confirm By
+             * @description When a waiting request is released. Null once the shop has answered.
+             */
+            confirm_by?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2567,9 +2629,14 @@ export interface components {
             status: string;
             /**
              * Expires At
-             * Format: date-time
+             * @description When the hold ends. Null until the shop confirms the request.
              */
-            expires_at: string;
+            expires_at?: string | null;
+            /**
+             * Confirm By
+             * @description When a waiting request is released. Null once the shop has answered.
+             */
+            confirm_by?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2689,10 +2756,8 @@ export interface components {
             } | null;
             /** Show Address */
             show_address?: boolean | null;
-            /** Hours */
-            hours?: {
-                [key: string]: unknown;
-            } | null;
+            /** @description The whole week. Null removes the hours. */
+            hours?: components["schemas"]["OpeningHours"] | null;
             /** Payment Instructions */
             payment_instructions?: string | null;
             /** Hold Hours */
@@ -2715,6 +2780,35 @@ export interface components {
             audit_log_retention_days?: number | null;
             /** Allow Customer Cancel After Confirm */
             allow_customer_cancel_after_confirm?: boolean | null;
+        };
+        /** ShopCardMatchOut */
+        ShopCardMatchOut: {
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Stock Id
+             * Format: uuid
+             * @description The cheapest copy that can be reserved now.
+             */
+            stock_id: string;
+        };
+        /** ShopCardMatchesIn */
+        ShopCardMatchesIn: {
+            /** Card Ids */
+            card_ids: string[];
+        };
+        /**
+         * ShopCardMatchesOut
+         * @description Which of the asked cards one shop has. Quantities are left out on purpose.
+         */
+        ShopCardMatchesOut: {
+            /** Slug */
+            slug: string;
+            /** Cards */
+            cards: components["schemas"]["ShopCardMatchOut"][];
         };
         /** ShopOut */
         ShopOut: {
@@ -2744,10 +2838,8 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** Hours */
-            hours?: {
-                [key: string]: unknown;
-            };
+            /** @description Null when the shop has not set its hours. */
+            hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions
              * @default
@@ -2804,10 +2896,8 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** Hours */
-            hours?: {
-                [key: string]: unknown;
-            };
+            /** @description Null when the shop has not set its hours. */
+            hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions
              * @default
@@ -3020,9 +3110,14 @@ export interface components {
             status: string;
             /**
              * Expires At
-             * Format: date-time
+             * @description When the hold ends. Null until the shop confirms the request.
              */
-            expires_at: string;
+            expires_at?: string | null;
+            /**
+             * Confirm By
+             * @description When a waiting request is released. Null once the shop has answered.
+             */
+            confirm_by?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3095,10 +3190,8 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** Hours */
-            hours?: {
-                [key: string]: unknown;
-            };
+            /** @description Null when the shop has not set its hours. */
+            hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions
              * @default
@@ -3703,6 +3796,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShopSearchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shop_card_matches_v1_shops_card_matches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShopCardMatchesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopCardMatchesOut"][];
                 };
             };
             /** @description Validation Error */

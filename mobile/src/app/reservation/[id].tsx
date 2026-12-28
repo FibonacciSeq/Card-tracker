@@ -39,6 +39,7 @@ import {
   cancellationReasonLabel,
 } from "../../lib/cancellation";
 import { formatDateTime, formatMoney, formatRemaining, titleCase } from "../../lib/format";
+import { hasRunOut, holdEnd, isOpenHold } from "../../lib/holdTime";
 import { useNow } from "../../lib/useNow";
 import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
@@ -47,9 +48,8 @@ import { useReservations } from "../../state/reservations";
 import { useTheme } from "../../state/theme";
 import { radii, spacing, type, type Colors } from "../../theme";
 
-// UI-only copy of the backend RESERVATION_ACTIVE_STATUSES tuple; the API
+// UI-only copy of the backend RESERVATION_TERMINAL_STATUSES tuple; the API
 // serializes status as a plain string.
-const ACTIVE = new Set(["REQUESTED", "CONFIRMED", "READY"]);
 const TERMINAL = new Set(["COMPLETED", "CANCELLED", "EXPIRED"]);
 
 function shopInfo(
@@ -137,9 +137,9 @@ export default function ReservationScreen() {
 
   const reservation = (accountReservation ?? reservationQuery.data ?? saved)!;
   const shop = shopQuery.data;
-  const expiresAt = new Date(reservation.expires_at).getTime();
-  const expired = Number.isFinite(expiresAt) && expiresAt <= now;
-  const active = ACTIVE.has(reservation.status) && !expired;
+  const end = holdEnd(reservation);
+  const expired = hasRunOut(reservation, now);
+  const active = isOpenHold(reservation.status) && !expired;
   const terminal = TERMINAL.has(reservation.status);
   // The API decides whether this hold can still be cancelled; the shop may
   // opt into late cancellation, so status alone is not enough.
@@ -150,14 +150,17 @@ export default function ReservationScreen() {
     reservation.status === "CANCELLED"
       ? t("This hold was cancelled")
       : reservation.status === "EXPIRED"
-        ? t("This hold has expired")
+        ? // Only a request that was never confirmed ends without an end time.
+          end
+          ? t("This hold has expired")
+          : t("This request ended without a confirmation")
         : reservation.status === "COMPLETED"
           ? t("This hold was completed")
           : expired
             ? t("This hold has expired")
-            : t("Collect within {remaining}", {
-                remaining: formatRemaining(reservation.expires_at, now, t),
-              });
+            : end
+              ? t("Collect within {remaining}", { remaining: formatRemaining(end, now, t) })
+              : t("Your time to collect starts when the shop confirms");
   const ended = reservation.status === "CANCELLED" || expired;
   const expiryIcon =
     reservation.status === "COMPLETED"
@@ -328,7 +331,15 @@ export default function ReservationScreen() {
 
         <View style={styles.infoGrid}>
           <Info label={t("Placed")} value={formatDateTime(reservation.created_at, { locale, timeFormat: preferences.timeFormat })} />
-          <Info label={t("Expires")} value={formatDateTime(reservation.expires_at, { locale, timeFormat: preferences.timeFormat })} />
+          {reservation.confirm_by ? (
+            <Info
+              label={t("Waiting until")}
+              value={formatDateTime(reservation.confirm_by, { locale, timeFormat: preferences.timeFormat })}
+            />
+          ) : null}
+          {end ? (
+            <Info label={t("Expires")} value={formatDateTime(end, { locale, timeFormat: preferences.timeFormat })} />
+          ) : null}
         </View>
 
         {reservation.status === "READY" ? (

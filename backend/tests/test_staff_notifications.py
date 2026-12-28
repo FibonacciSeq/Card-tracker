@@ -137,7 +137,7 @@ def test_new_reservations_notify_every_active_staff_member(client, auth, tenant,
     created_item = next(item for item in feed["items"] if item["kind"] == "RESERVATION_CREATED")
     assert created_item["title"].startswith("New reservation R-")
     assert "Marko Petrovic" in created_item["body"]
-    assert "Confirm it before" in created_item["body"]
+    assert "Confirm it to start the hold time." in created_item["body"]
 
     rows = db.query(models.Notification).filter_by(kind="RESERVATION_CREATED").all()
     assert [row.user_id for row in rows] == [owner.id]
@@ -160,6 +160,7 @@ def test_expired_reservations_notify_staff(client, tenant, owner, stock, reserva
     created = client.post(f"/v1/shops/{tenant.slug}/reservations", json=reservation_payload).json()
     reservation = db.get(models.Reservation, uuid.UUID(created["id"]))
     assert reservation is not None
+    reservation.status = "CONFIRMED"
     reservation.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db.commit()
 

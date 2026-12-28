@@ -12,7 +12,7 @@ describe("mobile locale (English only)", () => {
   });
 
   it("returns English text or the key itself", () => {
-    expect(getText("en", "homeTitle")).toBe("Find the card you need.");
+    expect(getText("en", "loginTitle")).toBe("Your card list, secured.");
     expect(getText("en", "language")).toBe("Language");
     expect(getText("en", "not-a-real-key")).toBe("not-a-real-key");
   });

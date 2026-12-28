@@ -575,6 +575,52 @@ public HTTPS domain are configured but not yet validated in production.
 - Both apps choose singular or plural words by count, so a single result
   reads "1 card" instead of "1 cards".
 
+### Customer home by what each shop has for you — 2026-12-28
+
+- The customer home sizes and orders shops by what they have for that customer,
+  not by how big or busy they are: shops keeping their cards first, then shops
+  with cards from their wishlist, then favorites and shops they reserved at,
+  then every other shop.
+- A shop that is keeping cards shows how many are ready, until when, and a
+  button to the pickup code. A first visit explains the wishlist instead.
+- `POST /v1/shops/card-matches` takes card ids and returns the shops that have
+  them now, with the cheapest copy of each and no quantities. It needs no
+  account, so it works for a wishlist kept on a signed-out device.
+- Shop search on the home screen says "In stock" or "Last one" instead of the
+  exact number of copies.
+
+### Opening hours — 2026-12-28
+
+- Shop owners set their usual week in Settings: each day is closed or has one
+  opening and closing time, and a close after midnight is allowed. Hours are off
+  until the owner enters them.
+- Customers see "Open till 20:00" or when the shop opens next on the home screen
+  and the storefront, which also lists the whole week. The shop's own time zone
+  decides. Shops that are done for today move down, unless they keep the
+  customer's cards or have a card from the wishlist.
+- `hours` in shop responses and `PATCH /v1/staff/settings` now has a fixed shape,
+  `{"mon": {"open": "10:00", "close": "20:00"}, "tue": null, …}`, or `null` when
+  not set. Other shapes are refused.
+- A hold never ends while the shop is closed. If its time would run out then, it
+  lasts until closing time on the next day the shop opens. Holds confirmed
+  earlier, and shops without hours, keep the plain hold duration.
+
+### Hold time starts on confirmation — 2026-12-28
+
+- The hold time starts when the shop confirms a request. Until then the cards
+  stay reserved, and both apps say the time has not started.
+- A request the shop does not answer within 3 days is released, and the customer
+  and the shop are told so. Until then the shop gets one reminder a day in its
+  Notifications, covering every waiting request.
+  The customer or the shop can still cancel. Special orders turned into holds
+  start right away, because the shop does that itself.
+- The home screen asks for the latest state of open holds when it opens and once a
+  minute, also for customers who are not signed in.
+- `expires_at` is `null` in reservation responses until the shop confirms;
+  `confirm_by` says when a waiting request is released.
+  Requests already waiting when this is deployed follow the new rule too.
+- Migration `0029_hold_time_starts_on_confirm` lets the column be empty.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

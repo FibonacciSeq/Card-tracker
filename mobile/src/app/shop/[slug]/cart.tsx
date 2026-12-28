@@ -21,6 +21,7 @@ import { EmptyState } from "../../../components/EmptyState";
 import { Field } from "../../../components/Field";
 import { PrimaryButton } from "../../../components/PrimaryButton";
 import { formatMoney, titleCase } from "../../../lib/format";
+import { REQUEST_ANSWER_DAYS } from "../../../lib/holdTime";
 import { newIdempotencyKey } from "../../../lib/idempotency";
 import { isValidPhone } from "../../../lib/phone";
 import { goBackOrHome } from "../../../lib/navigation";
@@ -280,9 +281,12 @@ export default function CartScreen() {
         <View style={styles.policy}>
           <Ionicons name="time-outline" size={18} color={colors.primary} />
           <Text style={styles.policyText}>
-            {t("The shop holds your cards for {count} {count|hour|hours}. You can cancel from this app until the shop confirms the order; after that, contact the shop. Payment is arranged directly with the shop.", {
-              count: shop?.hold_hours ?? 24,
-            })}
+            {t("The shop holds your cards for {count} {count|hour|hours} after it confirms your request.", { count: shop?.hold_hours ?? 24 })}{" "}
+            {shop?.hours
+              ? `${t("If that time ends while it is closed, you have until closing time on the next open day.")} `
+              : null}
+            {t("If it does not confirm within {count} days, the request ends and the cards are released.", { count: REQUEST_ANSWER_DAYS })}{" "}
+            {t("You can cancel from this app until the shop confirms the order; after that, contact the shop. Payment is arranged directly with the shop.")}
           </Text>
         </View>
 

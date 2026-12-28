@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ReservationListItem } from "../lib/accountMerge";
 import { formatMoney, formatRemaining } from "../lib/format";
+import { holdEnd } from "../lib/holdTime";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
 import { radii, spacing, type, type Colors } from "../theme";
@@ -20,6 +21,7 @@ export function HoldCard({
   const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
   const shop = reservation.shop as { name?: string; slug?: string };
+  const end = holdEnd(reservation);
   return (
     <Pressable
       accessibilityHint={t("Opens the reservation details")}
@@ -39,7 +41,9 @@ export function HoldCard({
           {WAITING.has(reservation.status) ? (
             <>
               <Ionicons name="time-outline" size={14} color={colors.inkMuted} />
-              <Text style={styles.metaText}>{formatRemaining(reservation.expires_at, undefined, t)}</Text>
+              <Text style={styles.metaText}>
+                {end ? formatRemaining(end, undefined, t) : t("Time starts when the shop confirms")}
+              </Text>
             </>
           ) : null}
         </View>

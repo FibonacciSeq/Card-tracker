@@ -29,13 +29,14 @@ export function ShopCard({
   const hasProduct = matchingVariants > 0;
   const soldOut = available <= 0;
   const canOrderSoldOut = soldOut && shop.allow_backorders;
+  // How much a shop has is its own business; customers see whether it has any.
   const statusText = soldOut
     ? canOrderSoldOut
       ? t("Out of stock · order available")
       : t("Out of stock")
-    : matchingVariants > 1
-      ? t("{count} in stock · {variants} variants", { count: available, variants: matchingVariants })
-      : t("{count} in stock", { count: available });
+    : available === 1
+      ? t("Last one")
+      : t("In stock");
   const priceText = shop.product_from_price ? formatMoney(shop.product_from_price, locale) : null;
   return (
     <View style={styles.card}>
@@ -47,7 +48,7 @@ export function ShopCard({
               ? canOrderSoldOut
                 ? t("{name}, out of stock, order available", { name })
                 : t("{name}, out of stock", { name })
-              : t("{name}, {count} in stock", { name, count: available })
+              : `${name}, ${statusText}`
             : name
         }
         accessibilityRole="button"

@@ -501,3 +501,41 @@ def availability_for_cards(
             }
         )
     return result
+
+
+def shops_with_cards(db: Session, card_ids: list[uuid.UUID]) -> list[tuple[models.Tenant, dict[uuid.UUID, uuid.UUID]]]:
+    """Directory shops that can hold at least one of these exact printings now.
+
+    Each shop comes with {card id: stock id of its cheapest available copy}, in
+    the order the cards were asked for.
+    """
+    shops = (
+        select(models.Tenant)
+        .join(models.TenantSettings, models.TenantSettings.tenant_id == models.Tenant.id)
+        .where(
+            models.Tenant.status.in_(TENANT_ACTIVE_STATUSES),
+            models.TenantSettings.directory_opt_in.is_(True),
+        )
+        .order_by(func.lower(models.Tenant.name), models.Tenant.slug)
+    )
+    found: list[tuple[models.Tenant, dict[uuid.UUID, uuid.UUID]]] = []
+    for tenant in db.scalars(shops).all():
+        # As above: row-level security hides stock until the shop is entered.
+        set_tenant_context(db, tenant.id)
+        rows = db.execute(
+            select(models.Stock.card_id, models.Stock.id)
+            .where(
+                models.Stock.tenant_id == tenant.id,
+                models.Stock.card_id.in_(card_ids),
+                models.Stock.archived_at.is_(None),
+                models.Stock.is_online.is_(True),
+                models.Stock.quantity > models.Stock.reserved,
+            )
+            .order_by(models.Stock.price_minor, models.Stock.id)
+        ).all()
+        cheapest: dict[uuid.UUID, uuid.UUID] = {}
+        for card_id, stock_id in rows:
+            cheapest.setdefault(card_id, stock_id)
+        if cheapest:
+            found.append((tenant, {card_id: cheapest[card_id] for card_id in card_ids if card_id in cheapest}))
+    return found

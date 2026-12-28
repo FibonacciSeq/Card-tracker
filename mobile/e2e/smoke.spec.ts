@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("guests can browse the storefront", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByText("CARD TRACKER", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Find a card")).toBeVisible();
 });
 
 test("protected routes redirect to the sign-in screen", async ({ page }) => {
