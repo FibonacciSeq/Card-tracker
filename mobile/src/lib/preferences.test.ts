@@ -30,8 +30,8 @@ describe("mobile preferences", () => {
     expect(SORT_OPTIONS).toEqual([
       { value: "relevance", labelKey: "Best match" },
       { value: "name", labelKey: "Name" },
-      { value: "price_asc", labelKey: "Price ↑" },
-      { value: "price_desc", labelKey: "Price ↓" },
+      { value: "price_asc", labelKey: "Lowest price" },
+      { value: "price_desc", labelKey: "Highest price" },
       { value: "newest", labelKey: "Newest" },
     ]);
   });

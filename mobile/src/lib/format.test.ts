@@ -56,8 +56,8 @@ describe("mobile formatting", () => {
 
   it("maps every status tone", () => {
     expect(statusTone("READY")).toBe("success");
-    expect(statusTone("REQUESTED")).toBe("accent");
-    expect(statusTone("CONFIRMED")).toBe("accent");
+    expect(statusTone("REQUESTED")).toBe("muted");
+    expect(statusTone("CONFIRMED")).toBe("success");
     expect(statusTone("QUOTED")).toBe("accent");
     expect(statusTone("ACCEPTED")).toBe("success");
     expect(statusTone("CONVERTED")).toBe("success");

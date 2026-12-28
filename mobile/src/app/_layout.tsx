@@ -1,10 +1,12 @@
-import { DefaultTheme, Stack, ThemeProvider, usePathname, type Href } from "expo-router";
+import { DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
+import { goBackOrHome } from "../lib/navigation";
 import { hydrateQueryClient, persistQueryCache } from "../lib/queryCache";
 import { syncViewportHeight } from "../lib/viewportHeight";
 import { useTheme } from "../state/theme";
@@ -86,12 +88,21 @@ function ThemedStatusBar() {
   return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
 }
 
+/** In browsers the navigator picks its own font; the pages use the system one. */
+const navigationFonts =
+  Platform.OS === "web"
+    ? (Object.fromEntries(
+        Object.entries(DefaultTheme.fonts).map(([name, font]) => [name, { ...font, fontFamily: "System" }]),
+      ) as typeof DefaultTheme.fonts)
+    : DefaultTheme.fonts;
+
 /** Colours the navigator itself paints, such as the layer behind each screen. */
 function NavigationTheme({ children }: { children: ReactNode }) {
   const { scheme, colors } = useTheme();
   const value = useMemo(
     () => ({
       ...DefaultTheme,
+      fonts: navigationFonts,
       dark: scheme === "dark",
       colors: {
         primary: colors.primary,
@@ -105,6 +116,12 @@ function NavigationTheme({ children }: { children: ReactNode }) {
     [scheme, colors],
   );
   return <ThemeProvider value={value}>{children}</ThemeProvider>;
+}
+
+/** For pages that open from a link too, where there is nothing to go back to. */
+function BackOrHome({ tintColor }: HeaderTint) {
+  const router = useRouter();
+  return <HeaderBack onPress={() => goBackOrHome(router)} tintColor={tintColor} />;
 }
 
 function RootNavigator() {
@@ -123,7 +140,7 @@ function RootNavigator() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: "800", fontSize: type.heading },
+        headerTitleStyle: { fontWeight: "600", fontSize: type.heading },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
       }}
@@ -132,13 +149,13 @@ function RootNavigator() {
       <Stack.Screen name="shop/[slug]/index" options={{ title: t("Shop") }} />
       <Stack.Screen name="shop/[slug]/cart" options={{ title: t("Your hold") }} />
       <Stack.Screen name="shop/[slug]/card/[stockId]" options={{ title: t("Card") }} />
-      <Stack.Screen name="reservation/[id]" options={{ title: t("Reservation") }} />
+      <Stack.Screen name="reservation/[id]" options={{ title: t("Your hold"), headerLeft: BackOrHome }} />
       <Stack.Screen name="requests/new" options={{ title: t("Request a card") }} />
-      <Stack.Screen name="requests/[id]" options={{ title: t("Special order") }} />
+      <Stack.Screen name="requests/[id]" options={{ title: t("Special order"), headerLeft: BackOrHome }} />
       <Stack.Screen name="want-list" options={{ title: t("Search by list") }} />
       <Stack.Protected guard={canEnter} redirectTo={loginRedirect}>
         <Stack.Screen name="scan" options={{ title: t("Scan a code"), presentation: "modal" }} />
-        <Stack.Screen name="notifications" options={{ title: t("Notifications") }} />
+        <Stack.Screen name="notifications" options={{ title: t("Notifications"), headerLeft: BackOrHome }} />
       </Stack.Protected>
       <Stack.Screen name="login" options={{ headerShown: false }} />
     </Stack>

@@ -37,7 +37,7 @@ export function CartBar({
             <Text style={styles.total}>{formatMoney(total, locale)}</Text>
           </View>
         </View>
-        <Ionicons name="arrow-forward" size={20} color={colors.white} />
+        <Ionicons name="chevron-forward" size={20} color={colors.white} />
       </Pressable>
     </View>
   );
@@ -47,12 +47,15 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     backgroundColor: colors.background,
   },
   bar: {
     minHeight: 60,
-    borderRadius: radii.lg,
-    backgroundColor: colors.bar,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryFill,
     paddingHorizontal: spacing.lg,
     flexDirection: "row",
     alignItems: "center",
@@ -69,23 +72,24 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.primaryFill,
+    backgroundColor: colors.primaryPressed,
     alignItems: "center",
     justifyContent: "center",
   },
   countText: {
     color: colors.white,
-    fontSize: type.small,
-    fontWeight: "900",
+    fontSize: type.body,
+    fontWeight: "600",
   },
   label: {
-    color: colors.white,
+    color: colors.onFillMuted,
     fontSize: type.small,
-    fontWeight: "700",
+    lineHeight: 20,
   },
   total: {
     color: colors.white,
-    fontSize: type.body,
-    fontWeight: "900",
+    fontSize: type.strong,
+    lineHeight: 22,
+    fontWeight: "600",
   },
 });

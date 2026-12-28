@@ -3,6 +3,15 @@ import type { StockFilters } from "../api/types";
 export const STOCK_COLORS = ["W", "U", "B", "R", "G", "C"] as const;
 export type StockColor = (typeof STOCK_COLORS)[number];
 
+export const COLOR_LABELS: Record<StockColor, string> = {
+  W: "White",
+  U: "Blue",
+  B: "Black",
+  R: "Red",
+  G: "Green",
+  C: "Colorless",
+};
+
 /** Count chips shown in the Filters button. Each selected color counts as one. */
 export function countActiveFilters(filters: StockFilters): number {
   const { colors, ...single } = filters;

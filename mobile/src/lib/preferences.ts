@@ -32,8 +32,8 @@ export const TIME_FORMAT_OPTIONS: { value: TimeFormatPreference; labelKey: strin
 export const SORT_OPTIONS: { value: StockSort; labelKey: string }[] = [
   { value: "relevance", labelKey: "Best match" },
   { value: "name", labelKey: "Name" },
-  { value: "price_asc", labelKey: "Price ↑" },
-  { value: "price_desc", labelKey: "Price ↓" },
+  { value: "price_asc", labelKey: "Lowest price" },
+  { value: "price_desc", labelKey: "Highest price" },
   { value: "newest", labelKey: "Newest" },
 ];
 

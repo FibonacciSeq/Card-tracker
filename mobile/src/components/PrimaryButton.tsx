@@ -5,6 +5,7 @@ import { radii, spacing, type, type Colors } from "../theme";
 
 type PrimaryButtonProps = {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
@@ -14,6 +15,7 @@ type PrimaryButtonProps = {
 
 export function PrimaryButton({
   label,
+  accessibilityLabel,
   onPress,
   disabled = false,
   loading = false,
@@ -24,6 +26,7 @@ export function PrimaryButton({
   const isDisabled = disabled || loading;
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
@@ -64,9 +67,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   secondary: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
+    backgroundColor: colors.surfaceMuted,
   },
   danger: {
     backgroundColor: colors.dangerSoft,
@@ -80,11 +81,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   label: {
     color: colors.white,
     fontSize: type.body,
-    fontWeight: "700",
-    letterSpacing: 0.2,
+    fontWeight: "600",
+    textAlign: "center",
   },
   secondaryLabel: {
-    color: colors.primary,
+    color: colors.ink,
   },
   dangerLabel: {
     color: colors.danger,

@@ -2,27 +2,28 @@ import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { deleteMyRestockAlert, unsubscribeRestockAlert } from "../../api/client";
 import { accountKeys, useMyRestockAlerts } from "../../api/queries";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
-import { PrimaryButton } from "../../components/PrimaryButton";
+import { Page, PageIntro } from "../../components/Page";
+import { TextButton } from "../../components/TextButton";
 import { mergeRestockAlerts, type AlertListItem } from "../../lib/accountMerge";
-import { formatDateTime, titleCase } from "../../lib/format";
+import { formatDateTime } from "../../lib/format";
+import { copyText } from "../../lib/stockText";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { usePreferences } from "../../state/preferences";
 import { useRestockAlerts } from "../../state/restockAlerts";
 import { useTheme } from "../../state/theme";
-import { radii, spacing, type, type Colors } from "../../theme";
+import { look, spacing, type Colors } from "../../theme";
 
 export default function AlertsScreen() {
   const { colors, styles } = useTheme(createStyles);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
@@ -66,30 +67,8 @@ export default function AlertsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={{
-          padding: spacing.lg,
-          paddingBottom: insets.bottom + spacing.xxl,
-          gap: spacing.lg,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.intro}>
-          <Text style={styles.eyebrow}>{t("RESTOCK ALERTS")}</Text>
-          <Text style={styles.title}>{t("We’ll tell you when it’s back.")}</Text>
-          <Text style={styles.subtitle}>
-            {t("One-off notifications for the exact card variant you asked about. No newsletter.")}
-          </Text>
-        </View>
-
-        {error ? (
-          <View style={styles.errorBox}>
-            <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : null}
-
+    <>
+      <Page>
         {allAlerts.length === 0 ? (
           <EmptyState
             icon="notifications-outline"
@@ -99,7 +78,8 @@ export default function AlertsScreen() {
             onAction={() => router.replace("/")}
           />
         ) : (
-          <View style={styles.list}>
+          <>
+            <PageIntro>{t("We'll tell you once when each of these cards is back at its shop.")}</PageIntro>
             {allAlerts.map((alert) => (
               <View key={alert.id} style={styles.card}>
                 <Pressable
@@ -112,171 +92,74 @@ export default function AlertsScreen() {
                         : `/shop/${alert.shopSlug}`,
                     )
                   }
-                  style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.open, pressed && styles.pressed]}
                 >
-                  <View style={styles.cardTop}>
-                    <View style={styles.cardTitleWrap}>
-                      <Text style={styles.shop}>{alert.shopName}</Text>
-                      <Text numberOfLines={2} style={styles.cardName}>
-                        {alert.cardName}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+                  <View style={styles.text}>
+                    <Text numberOfLines={2} style={styles.name}>
+                      {alert.cardName}
+                    </Text>
+                    <Text style={styles.small}>{alert.shopName}</Text>
+                    <Text style={styles.small}>{copyText(alert, t)}</Text>
+                    {/* A guest can use a different email for every alert. */}
+                    {alert.source === "account" ? null : <Text style={styles.small}>{alert.email}</Text>}
+                    <Text style={styles.small}>
+                      {t("Added {date}", {
+                        date: formatDateTime(alert.createdAt, { locale, timeFormat: preferences.timeFormat }),
+                      })}
+                    </Text>
                   </View>
-                  <Text style={styles.variant}>
-                    {t(titleCase(alert.finish))} · {t(alert.condition)} ·{" "}
-                    {alert.language.toUpperCase()}
-                  </Text>
-                  <Text style={styles.email}>{alert.email}</Text>
-                  <Text style={styles.created}>{t("Added {date}", { date: formatDateTime(alert.createdAt, { locale, timeFormat: preferences.timeFormat }) })}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
                 </Pressable>
-
-                <Pressable
+                <TextButton
                   accessibilityLabel={t("Remove restock alert for {card}", { card: alert.cardName })}
-                  accessibilityRole="button"
+                  align="start"
+                  label={t("Remove alert")}
                   onPress={() => {
                     setError(null);
                     setConfirming(alert);
                   }}
-                  style={({ pressed }) => [styles.removeButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                  <Text style={styles.removeLabel}>{t("Remove alert")}</Text>
-                </Pressable>
+                  style={styles.remove}
+                  tone="danger"
+                />
               </View>
             ))}
-          </View>
+          </>
         )}
-      </ScrollView>
+      </Page>
 
-      <Modal
-        animationType="fade"
-        onRequestClose={() => setConfirming(null)}
-        transparent
+      <ConfirmDialog
         visible={confirming !== null}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalIcon}>
-              <Ionicons name="notifications-off-outline" size={24} color={colors.danger} />
-            </View>
-            <Text style={styles.modalTitle}>{t("Remove this alert?")}</Text>
-            <Text style={styles.modalBody}>
-              {confirming
-                ? t("You will not be notified when {card} is back at {shop}.", {
-                    card: confirming.cardName,
-                    shop: confirming.shopName,
-                  })
-                : ""}
-            </Text>
-            {error ? <Text style={styles.modalError}>{error}</Text> : null}
-            <PrimaryButton
-              label={t("Keep alert")}
-              onPress={() => setConfirming(null)}
-              variant="secondary"
-            />
-            <PrimaryButton
-              label={t("Remove alert")}
-              loading={busyId === confirming?.id}
-              onPress={() => {
-                if (confirming) void unsubscribe(confirming);
-              }}
-              variant="danger"
-            />
-          </View>
-        </View>
-      </Modal>
-    </View>
+        title={t("Remove this alert?")}
+        body={
+          confirming
+            ? t("You will not be notified when {card} is back at {shop}.", {
+                card: confirming.cardName,
+                shop: confirming.shopName,
+              })
+            : ""
+        }
+        error={error}
+        keepLabel={t("Keep alert")}
+        confirmLabel={t("Remove alert")}
+        busy={busyId !== null}
+        onKeep={() => setConfirming(null)}
+        onConfirm={() => {
+          if (confirming) void unsubscribe(confirming);
+        }}
+      />
+    </>
   );
 }
 
-const createStyles = (colors: Colors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  intro: {
-    backgroundColor: colors.primaryFill,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  eyebrow: {
-    color: colors.onFillMuted,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.4,
-  },
-  title: { color: colors.white, fontSize: type.title, fontWeight: "900", letterSpacing: -0.4 },
-  subtitle: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
-  list: { gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.lg,
-    overflow: "hidden",
-  },
-  cardMain: { padding: spacing.lg, gap: spacing.xs },
-  cardTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  cardTitleWrap: { flex: 1, gap: 2 },
-  shop: { color: colors.inkMuted, fontSize: type.tiny, fontWeight: "700" },
-  cardName: { color: colors.ink, fontSize: type.body, fontWeight: "800", lineHeight: 20 },
-  variant: { color: colors.inkMuted, fontSize: type.small },
-  email: { color: colors.ink, fontSize: type.small, fontWeight: "700", marginTop: spacing.xs },
-  created: { color: colors.inkMuted, fontSize: type.tiny },
-  removeButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs,
-    minHeight: 44,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.dangerSoft,
-  },
-  removeLabel: { color: colors.danger, fontSize: type.small, fontWeight: "800" },
-  pressed: { opacity: 0.82 },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  errorText: { flex: 1, color: colors.danger, fontSize: type.small, lineHeight: 19 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-  },
-  modalCard: {
-    width: "100%",
-    maxWidth: 420,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.xl,
-    gap: spacing.md,
-  },
-  modalIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 16,
-    backgroundColor: colors.dangerSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalTitle: { color: colors.ink, fontSize: type.title, fontWeight: "900" },
-  modalBody: {
-    color: colors.inkMuted,
-    fontSize: type.body,
-    lineHeight: 22,
-    marginBottom: spacing.sm,
-  },
-  modalError: { color: colors.danger, fontSize: type.small, lineHeight: 19 },
-});
+const createStyles = (colors: Colors) => {
+  const ui = look(colors);
+  return StyleSheet.create({
+    card: { ...ui.panel, gap: 0, paddingBottom: spacing.xs },
+    open: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+    text: { flex: 1, minWidth: 0 },
+    name: ui.strong,
+    small: ui.small,
+    remove: { marginLeft: -spacing.xs },
+    pressed: ui.pressed,
+  });
+};

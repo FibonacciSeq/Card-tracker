@@ -4,23 +4,21 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { radii, spacing, type, type Colors } from "../theme";
+import { radii, spacing, touch, type, type Colors } from "../theme";
 
 type SearchFieldProps = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
-  /** Taller and fully rounded, for the top of the home screen. */
-  large?: boolean;
 };
 
-export function SearchField({ value, onChangeText, placeholder, inputRef, large = false }: SearchFieldProps) {
+export function SearchField({ value, onChangeText, placeholder, inputRef }: SearchFieldProps) {
   const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.wrap, large && styles.large, focused && styles.focused]}>
+    <View style={[styles.wrap, focused && styles.focused]}>
       <Ionicons name="search" size={18} color={colors.inkMuted} />
       <TextInput
         ref={inputRef}
@@ -40,8 +38,8 @@ export function SearchField({ value, onChangeText, placeholder, inputRef, large 
         <Pressable
           accessibilityLabel={t("Clear search")}
           accessibilityRole="button"
-          hitSlop={10}
           onPress={() => onChangeText("")}
+          style={styles.clear}
         >
           <Ionicons name="close-circle" size={19} color={colors.inkMuted} />
         </Pressable>
@@ -52,19 +50,20 @@ export function SearchField({ value, onChangeText, placeholder, inputRef, large 
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: {
-    minHeight: 48,
-    borderRadius: radii.md,
+    minHeight: 52,
+    borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
   },
-  large: { minHeight: 52, borderRadius: radii.pill, paddingHorizontal: spacing.lg },
   /** Follows the rounded field; the browser would box the text inside it. */
   focused: { borderColor: colors.primary, outlineColor: colors.primary, outlineStyle: "solid", outlineWidth: 1 },
+  clear: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
   input: {
     outlineStyle: "solid",
     outlineWidth: 0,

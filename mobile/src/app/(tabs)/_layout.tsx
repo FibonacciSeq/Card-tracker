@@ -61,7 +61,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: "800", fontSize: type.heading },
+        headerTitleStyle: { fontWeight: "600", fontSize: type.heading },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primary,
@@ -80,8 +80,8 @@ export default function TabsLayout() {
             : {}),
         },
         tabBarLabelStyle: {
-          fontSize: type.tiny,
-          fontWeight: "700",
+          fontSize: type.tab,
+          fontWeight: "600",
           // Web text shrinks to fit its column and hides the overflow, so a
           // tight tab would clip the label instead of letting it keep its line.
           ...(Platform.OS === "web" ? { flexShrink: 0 } : {}),

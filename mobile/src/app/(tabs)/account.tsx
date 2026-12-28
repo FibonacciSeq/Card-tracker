@@ -1,23 +1,21 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, Tabs, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { accountKeys, useMyCardRequests, useMyReservations, useMyRestockAlerts } from "../../api/queries";
 import type { ClaimedCounts, CustomerAccount, CustomerProfileUpdate } from "../../api/types";
+import { Chip, ChipRow } from "../../components/Chip";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HeaderBack } from "../../components/HeaderBack";
 import { Field } from "../../components/Field";
+import { LinkRow } from "../../components/LinkRow";
 import { LoadingState } from "../../components/LoadingState";
+import { Notice } from "../../components/Notice";
+import { Page } from "../../components/Page";
+import { Facts, Panel } from "../../components/Panel";
 import { PrimaryButton } from "../../components/PrimaryButton";
+import { TextButton } from "../../components/TextButton";
 import { formatDateTime } from "../../lib/format";
 import { isValidPhone } from "../../lib/phone";
 import {
@@ -32,14 +30,13 @@ import { usePreferences } from "../../state/preferences";
 import { useAuth } from "../../state/auth";
 import { usePush, type PushStatus } from "../../state/push";
 import { useTheme } from "../../state/theme";
-import { radii, spacing, type, type Colors } from "../../theme";
+import { look, radii, spacing, touch, type Colors } from "../../theme";
 
 type EmailChangeStep = "idle" | "code";
 type AccountAction = "delete" | "sign-out" | "sign-out-all" | null;
 
 export default function AccountScreen() {
-  const { colors, styles } = useTheme(createStyles);
-  const insets = useSafeAreaInsets();
+  const { styles } = useTheme(createStyles);
   const queryClient = useQueryClient();
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
@@ -254,247 +251,180 @@ export default function AccountScreen() {
           ),
           }}
         />
-        <ScrollView
-          contentContainerStyle={{
-            padding: spacing.lg,
-            paddingBottom: insets.bottom + spacing.xxl,
-            gap: spacing.lg,
-          }}
-          showsVerticalScrollIndicator={false}
-        >
-        <View style={styles.hero}>
-          <View style={styles.heroIcon}>
-            <Ionicons name="person-outline" size={22} color={colors.primaryFill} />
-          </View>
-          <Text style={styles.heroEyebrow}>{t("signedIn")}</Text>
-          <Text style={styles.heroEmail}>{customer.email}</Text>
-          <Text style={styles.heroBody}>{t("signedInBody")}</Text>
-        </View>
+        <Page>
+          <Panel tone="soft">
+            <View style={styles.identity}>
+              <Text accessibilityRole="header" style={styles.email}>
+                {customer.email}
+              </Text>
+              <Text style={styles.body}>{t("signedInBody")}</Text>
+            </View>
+          </Panel>
 
-        <AppPreferencesCard />
+          {notice ? <Notice tone="success">{notice}</Notice> : null}
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          {linkedCount > 0 ? (
+            <Notice>
+              {t("Linked {count} earlier {count|item|items} with this email.", { count: linkedCount })}
+            </Notice>
+          ) : null}
 
-        <PrimaryButton
-          label={t("Browse shops")}
-          onPress={() => router.replace("/")}
-          variant="secondary"
-        />
+          <Panel>
+            <Facts
+              rows={[
+                { label: t("holds"), value: String(counts.reservations) },
+                { label: t("requests"), value: String(counts.requests) },
+                { label: t("alerts"), value: String(counts.alerts) },
+                customer.created_at
+                  ? {
+                      label: t("Account created"),
+                      value: formatDateTime(customer.created_at, { locale, timeFormat: preferences.timeFormat }),
+                    }
+                  : null,
+              ]}
+            />
+          </Panel>
 
-        {notice ? <Notice text={notice} /> : null}
-        {error ? <ErrorBox text={error} /> : null}
+          <ProfileCard customer={customer} onSave={saveProfile} />
 
-        <View style={styles.countGrid}>
-          <CountCard icon="bag-handle-outline" label={t("holds")} value={counts.reservations} />
-          <CountCard icon="sparkles-outline" label={t("requests")} value={counts.requests} />
-          <CountCard icon="notifications-outline" label={t("alerts")} value={counts.alerts} />
-        </View>
+          <AppPreferencesCard />
 
-        {lastClaimed && totalClaimed(lastClaimed) > 0 ? (
-          <View style={styles.linked}>
-            <Ionicons name="link-outline" size={18} color={colors.primary} />
-            <Text style={styles.linkedText}>
-              {linkedCount === 1
-                ? t("Linked {count} earlier item with this email.", { count: linkedCount })
-                : t("Linked {count} earlier items with this email.", { count: linkedCount })}
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={styles.infoCard}>
-          <Row label={t("Verified")} value={t("Yes")} />
-          <Row
-            label={t("Account created")}
-            value={customer.created_at ? formatDateTime(customer.created_at, { locale, timeFormat: preferences.timeFormat }) : t("—")}
-          />
-          <Row label={t("Session")} value={t("Secure storage with refresh")} />
-        </View>
-
-        <ProfileCard customer={customer} onSave={saveProfile} />
-
-        <PasswordCard
-          hasPassword={customer.has_password ?? false}
-          onSave={savePassword}
-        />
-
-        <View style={styles.profileCard}>
-          <Text style={styles.pushTitle}>{t("Email address")}</Text>
-          <Text style={styles.pushBody}>
-            {t("Changing your email signs out other devices and links guest items that use the new address. We send a confirmation code before applying the change.")}
-          </Text>
-          {emailStep === "idle" ? (
-            <>
-              <Field
-                autoCapitalize="none"
-                autoComplete="email"
-                keyboardType="email-address"
-                label={t("New email")}
-                onChangeText={setNewEmail}
-                placeholder={t("new@example.com")}
-                textContentType="emailAddress"
-                value={newEmail}
-              />
+          <Panel title={t("turnOnPush")} note={pushMessage(push.status, t)}>
+            {push.error ? <Notice tone="danger">{t(push.error)}</Notice> : null}
+            {push.status === "enabled" ? (
               <PrimaryButton
-                disabled={
-                  changingEmail ||
-                  newEmail.trim().length === 0 ||
-                  newEmail.trim().toLowerCase() === customer.email.toLowerCase()
-                }
-                label={t("Send confirmation code")}
-                loading={changingEmail}
-                onPress={() => void sendEmailChangeCode()}
+                label={t("Turn off push notifications")}
+                onPress={() => void push.disable()}
                 variant="secondary"
               />
-            </>
-          ) : (
-            <>
-              <Text style={styles.pushBody}>
-                {t("Enter the 6-digit code sent to {email}.", { email: newEmail.trim().toLowerCase() })}
-              </Text>
-              <Field
-                autoCapitalize="none"
-                keyboardType="number-pad"
-                label={t("Confirmation code")}
-                maxLength={6}
-                onChangeText={(value) => setEmailCode(value.replace(/\D/g, "").slice(0, 6))}
-                placeholder={t("000000")}
-                returnKeyType="done"
-                textContentType="oneTimeCode"
-                value={emailCode}
-              />
+            ) : push.status === "denied" || push.status === "unsupported" ? null : (
               <PrimaryButton
-                disabled={changingEmail || emailCode.length !== 6}
-                label={t("Confirm new email")}
-                loading={changingEmail}
-                onPress={() => void confirmEmailChange()}
+                disabled={push.status === "enabling"}
+                label={t("Enable push notifications")}
+                loading={push.status === "enabling"}
+                onPress={() => void push.enable()}
+                variant="secondary"
               />
-              <Pressable
-                accessibilityRole="button"
-                disabled={changingEmail || emailResendIn > 0}
-                onPress={() => void sendEmailChangeCode()}
-                style={({ pressed }) => [styles.resend, pressed && styles.pressed]}
-              >
-                <Text style={[styles.resendLabel, emailResendIn > 0 && styles.resendDisabled]}>
-                  {emailResendIn > 0
-                    ? t("Send a new code in {count}s", { count: emailResendIn })
-                    : t("Send a new code")}
-                </Text>
-              </Pressable>
-              {__DEV__ && emailDebugCode ? (
-                <View style={styles.debug}>
-                  <Text style={styles.debugLabel}>{t("Development code")}</Text>
-                  <Text selectable style={styles.debugCode}>
-                    {emailDebugCode}
-                  </Text>
-                </View>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={changingEmail}
-                onPress={cancelEmailChange}
-                style={({ pressed }) => [styles.resend, pressed && styles.pressed]}
-              >
-                <Text style={styles.resendLabel}>{t("Cancel email change")}</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
+            )}
+          </Panel>
 
-        <View style={styles.pushCard}>
-          <View style={styles.pushHeader}>
-            <Ionicons name="notifications-outline" size={18} color={colors.primary} />
-            <Text style={styles.pushTitle}>{t("turnOnPush")}</Text>
-          </View>
-          <Text style={styles.pushBody}>{pushMessage(push.status, t)}</Text>
-          {push.error ? <Text style={styles.pushError}>{t(push.error)}</Text> : null}
-          {push.status === "enabled" ? (
+          <LinkRow
+            icon="list-outline"
+            title={t("View notification log")}
+            body={t("See which updates were sent to you, and to which device.")}
+            onPress={() => router.push("/notifications")}
+          />
+
+          <PasswordCard hasPassword={customer.has_password ?? false} onSave={savePassword} />
+
+          <Panel
+            title={t("Email address")}
+            note={t("Changing your email signs out other devices and links guest items that use the new address. We send a confirmation code before applying the change.")}
+          >
+            {emailStep === "idle" ? (
+              <>
+                <Field
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  label={t("New email")}
+                  onChangeText={setNewEmail}
+                  placeholder={t("new@example.com")}
+                  textContentType="emailAddress"
+                  value={newEmail}
+                />
+                <PrimaryButton
+                  disabled={
+                    changingEmail ||
+                    newEmail.trim().length === 0 ||
+                    newEmail.trim().toLowerCase() === customer.email.toLowerCase()
+                  }
+                  label={t("Send confirmation code")}
+                  loading={changingEmail}
+                  onPress={() => void sendEmailChangeCode()}
+                  variant="secondary"
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.note}>
+                  {t("Enter the 6-digit code sent to {email}.", { email: newEmail.trim().toLowerCase() })}
+                </Text>
+                <Field
+                  autoCapitalize="none"
+                  keyboardType="number-pad"
+                  label={t("Confirmation code")}
+                  maxLength={6}
+                  onChangeText={(value) => setEmailCode(value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder={t("000000")}
+                  returnKeyType="done"
+                  textContentType="oneTimeCode"
+                  value={emailCode}
+                />
+                <PrimaryButton
+                  disabled={changingEmail || emailCode.length !== 6}
+                  label={t("Confirm new email")}
+                  loading={changingEmail}
+                  onPress={() => void confirmEmailChange()}
+                />
+                <TextButton
+                  disabled={changingEmail || emailResendIn > 0}
+                  label={
+                    emailResendIn > 0
+                      ? t("Send a new code in {count}s", { count: emailResendIn })
+                      : t("Send a new code")
+                  }
+                  onPress={() => void sendEmailChangeCode()}
+                />
+                {__DEV__ && emailDebugCode ? (
+                  <Notice title={t("Development code")}>{emailDebugCode}</Notice>
+                ) : null}
+                <TextButton
+                  disabled={changingEmail}
+                  label={t("Cancel email change")}
+                  onPress={cancelEmailChange}
+                />
+              </>
+            )}
+          </Panel>
+
+          <Panel
+            title={t("This account")}
+            note={t("Guest holds saved on this device stay here after you sign out or delete the account.")}
+          >
             <PrimaryButton
-              label={t("Turn off push notifications")}
-              onPress={() => void push.disable()}
+              label={t("Refresh account data")}
+              loading={refreshing}
+              onPress={() => void refresh()}
               variant="secondary"
             />
-          ) : push.status === "denied" || push.status === "unsupported" ? null : (
             <PrimaryButton
-              disabled={push.status === "enabling"}
-              label={t("Enable push notifications")}
-              loading={push.status === "enabling"}
-              onPress={() => void push.enable()}
+              label={t("Sign out")}
+              onPress={() => openAccountAction("sign-out")}
+              variant="secondary"
             />
-          )}
-        </View>
-
-        <View style={styles.pushCard}>
-          <View style={styles.pushHeader}>
-            <Ionicons name="list-outline" size={18} color={colors.primary} />
-            <Text style={styles.pushTitle}>{t("Notification delivery")}</Text>
-          </View>
-          <Text style={styles.pushBody}>
-            {t("See which hold, request, restock, favorite-shop, and wishlist updates were sent, skipped, or failed, and check whether this account still has an active push device.")}
-          </Text>
-          <PrimaryButton
-            label={t("View notification log")}
-            onPress={() => router.push("/notifications")}
-            variant="secondary"
-          />
-        </View>
-
-        <Text style={styles.note}>
-          {t("This signed-in session is kept in secure device storage so you can stay signed in across app restarts. Signing out revokes this device's refresh session; other devices stay signed in. Guest holds saved on this device remain available.")}
-        </Text>
-        <Text style={styles.note}>
-          {t("Deleting your account closes it for this email and signs out every device. Your hold, special-order, and restock-alert history stays with the shops, and guest data saved on this device is not removed.")}
-        </Text>
-
-        <PrimaryButton
-          label={t("Refresh account data")}
-          loading={refreshing}
-          onPress={() => void refresh()}
-          variant="secondary"
-        />
-        <PrimaryButton
-          label={t("Sign out all devices")}
-          onPress={() => openAccountAction("sign-out-all")}
-          variant="secondary"
-        />
-        <PrimaryButton
-          label={t("Delete account")}
-          onPress={() => openAccountAction("delete")}
-          variant="danger"
-        />
-        <PrimaryButton label={t("Sign out")} onPress={() => openAccountAction("sign-out")} variant="danger" />
-        </ScrollView>
-        <Modal
-          animationType="fade"
-          onRequestClose={() => setAccountAction(null)}
-          transparent
+            <TextButton
+              label={t("Sign out all devices")}
+              onPress={() => openAccountAction("sign-out-all")}
+            />
+            <TextButton
+              label={t("Delete account")}
+              onPress={() => openAccountAction("delete")}
+              tone="danger"
+            />
+          </Panel>
+        </Page>
+        <ConfirmDialog
           visible={accountAction !== null}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalIcon}>
-                <Ionicons
-                  name={accountAction === "delete" ? "trash-outline" : "log-out-outline"}
-                  size={24}
-                  color={colors.danger}
-                />
-              </View>
-              <Text style={styles.modalTitle}>{accountActionTitle(accountAction, t)}</Text>
-              <Text style={styles.modalBody}>{accountActionBody(accountAction, t)}</Text>
-              {accountActionError ? (
-                <Text style={styles.modalError}>{accountActionError}</Text>
-              ) : null}
-              <PrimaryButton
-                label={accountActionCancelLabel(accountAction, t)}
-                onPress={() => setAccountAction(null)}
-                variant="secondary"
-              />
-              <PrimaryButton
-                label={accountActionConfirmLabel(accountAction, t)}
-                loading={busy}
-                onPress={() => void performAccountAction()}
-                variant="danger"
-              />
-            </View>
-          </View>
-        </Modal>
+          title={accountActionTitle(accountAction, t)}
+          body={accountActionBody(accountAction, t)}
+          error={accountActionError}
+          keepLabel={accountActionCancelLabel(accountAction, t)}
+          confirmLabel={accountActionConfirmLabel(accountAction, t)}
+          busy={busy}
+          onKeep={() => setAccountAction(null)}
+          onConfirm={() => void performAccountAction()}
+        />
       </>
     );
   }
@@ -509,7 +439,7 @@ function PasswordCard({
   hasPassword: boolean;
   onSave: (currentPassword: string | null, newPassword: string) => Promise<void>;
 }) {
-  const { colors, styles } = useTheme(createStyles);
+  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -539,12 +469,7 @@ function PasswordCard({
   }
 
   return (
-    <View style={styles.profileCard}>
-      <View style={styles.pushHeader}>
-        <Ionicons name="key-outline" size={18} color={colors.primary} />
-        <Text style={styles.pushTitle}>{t("accountPasswordTitle")}</Text>
-      </View>
-      <Text style={styles.pushBody}>{t("accountPasswordBody")}</Text>
+    <Panel title={t("accountPasswordTitle")} note={t("accountPasswordBody")}>
       {hasPassword ? (
         <Field
           autoCapitalize="none"
@@ -580,8 +505,8 @@ function PasswordCard({
         textContentType="newPassword"
         value={confirmPassword}
       />
-      <Text style={styles.cardHint}>{t("passwordHint")}</Text>
-      {localError ? <Text style={styles.pushError}>{localError}</Text> : null}
+      <Text style={styles.small}>{t("passwordHint")}</Text>
+      {localError ? <Notice tone="danger">{localError}</Notice> : null}
       <PrimaryButton
         disabled={
           newPassword.length < 8 ||
@@ -593,7 +518,7 @@ function PasswordCard({
         onPress={() => void save()}
         variant="secondary"
       />
-    </View>
+    </Panel>
   );
 }
 
@@ -656,35 +581,6 @@ function accountActionConfirmLabel(action: AccountAction, t: Translate): string 
   return t("Sign out");
 }
 
-function CountCard({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value: number;
-}) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <View style={styles.countCard}>
-      <Ionicons name={icon} size={18} color={colors.primary} />
-      <Text style={styles.countValue}>{value}</Text>
-      <Text style={styles.countLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  const { styles } = useTheme(createStyles);
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
-    </View>
-  );
-}
-
 function ProfileCard({
   customer,
   onSave,
@@ -692,7 +588,6 @@ function ProfileCard({
   customer: CustomerAccount;
   onSave: (values: CustomerProfileUpdate) => Promise<void>;
 }) {
-  const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [displayName, setDisplayName] = useState(customer.display_name ?? "");
   const [phone, setPhone] = useState(customer.phone ?? "");
@@ -730,8 +625,7 @@ function ProfileCard({
   }
 
   return (
-    <View style={styles.profileCard}>
-      <Text style={styles.pushTitle}>{t("Profile")}</Text>
+    <Panel title={t("Profile")}>
       <Field
         label={t("Display name")}
         onChangeText={setDisplayName}
@@ -772,7 +666,7 @@ function ProfileCard({
         onPress={() => void save()}
         variant="secondary"
       />
-    </View>
+    </Panel>
   );
 }
 
@@ -787,333 +681,97 @@ function SettingToggle({
 }) {
   const { styles } = useTheme(createStyles);
   return (
-    <View style={styles.toggleRow}>
-      <Text style={styles.toggleLabel}>{label}</Text>
-      <Pressable
-        accessibilityRole="switch"
-        onPress={() => onValueChange(!value)}
-        style={({ pressed }) => [
-          styles.switch,
-          value ? styles.switchOn : styles.switchOff,
-          pressed && styles.pressed,
-        ]}
-      >
-        <View style={[styles.switchThumb, value && styles.switchThumbOn]} />
-      </Pressable>
-    </View>
-  );
-}
-
-function OptionChip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { styles } = useTheme(createStyles);
-  return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.optionChip,
-        selected && styles.optionChipActive,
-        pressed && styles.pressed,
-      ]}
+      accessibilityLabel={label}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      onPress={() => onValueChange(!value)}
+      style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}
     >
-      <Text style={[styles.optionChipText, selected && styles.optionChipTextActive]}>{label}</Text>
+      <Text style={styles.toggleLabel}>{label}</Text>
+      <View style={[styles.switch, value && styles.switchOn]}>
+        <View style={[styles.switchThumb, value && styles.switchThumbOn]} />
+      </View>
     </Pressable>
   );
 }
 
 function AppPreferencesCard() {
-  const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const { preferences, updatePreferences } = usePreferences();
 
   return (
-    <View style={styles.profileCard}>
-      <View style={styles.pushHeader}>
-        <Ionicons name="options-outline" size={18} color={colors.primary} />
-        <Text style={styles.pushTitle}>{t("appPreferences")}</Text>
-      </View>
-      <Text style={styles.pushBody}>{t("appPreferencesHint")}</Text>
-
-      <View style={styles.prefBlock}>
-        <Text style={styles.prefLabel}>{t("appearance")}</Text>
-        <Text style={styles.cardHint}>{t("appearanceHint")}</Text>
-        <View style={styles.optionRow}>
-          {APPEARANCE_OPTIONS.map((option) => (
-            <OptionChip
-              key={option.value}
-              label={t(option.value === "system" ? "system" : option.value === "light" ? "light" : "dark")}
-              selected={preferences.appearance === option.value}
-              onPress={() => updatePreferences({ appearance: option.value as AppearancePreference })}
-            />
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.prefBlock}>
-        <Text style={styles.prefLabel}>{t("timeFormat")}</Text>
-        <Text style={styles.cardHint}>{t("timeFormatHint")}</Text>
-        <View style={styles.optionRow}>
-          {TIME_FORMAT_OPTIONS.map((option) => (
-            <OptionChip
-              key={option.value}
-              label={t(option.value === "auto" ? "automatic" : option.value === "12h" ? "hour12" : "hour24")}
-              selected={preferences.timeFormat === option.value}
-              onPress={() => updatePreferences({ timeFormat: option.value as TimeFormatPreference })}
-            />
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.prefBlock}>
-        <Text style={styles.prefLabel}>{t("catalogDefaults")}</Text>
-        <Text style={styles.cardHint}>{t("catalogDefaultsHint")}</Text>
-        <Text style={styles.prefSubLabel}>{t("defaultSort")}</Text>
-        <View style={styles.optionRow}>
-          {SORT_OPTIONS.map((option) => (
-            <OptionChip
-              key={option.value}
-              label={t(
-                option.value === "relevance"
-                  ? "sortRelevance"
-                  : option.value === "name"
-                    ? "sortName"
-                    : option.value === "price_asc"
-                      ? "sortPriceAsc"
-                      : option.value === "price_desc"
-                        ? "sortPriceDesc"
-                        : "sortNewest",
-              )}
-              selected={preferences.shopSortDefault === option.value}
-              onPress={() => updatePreferences({ shopSortDefault: option.value })}
-            />
-          ))}
-        </View>
-        <SettingToggle
-          label={t("defaultAvailableOnly")}
-          value={preferences.shopAvailableOnlyDefault}
-          onValueChange={(next) => updatePreferences({ shopAvailableOnlyDefault: next })}
-        />
-      </View>
-    </View>
+    <Panel title={t("appPreferences")} note={t("appPreferencesHint")}>
+      <ChipRow label={t("appearance")}>
+        {APPEARANCE_OPTIONS.map((option) => (
+          <Chip
+            key={option.value}
+            label={t(option.value === "system" ? "system" : option.value === "light" ? "light" : "dark")}
+            selected={preferences.appearance === option.value}
+            onPress={() => updatePreferences({ appearance: option.value as AppearancePreference })}
+          />
+        ))}
+      </ChipRow>
+      <ChipRow label={t("timeFormat")}>
+        {TIME_FORMAT_OPTIONS.map((option) => (
+          <Chip
+            key={option.value}
+            label={t(option.value === "auto" ? "automatic" : option.value === "12h" ? "hour12" : "hour24")}
+            selected={preferences.timeFormat === option.value}
+            onPress={() => updatePreferences({ timeFormat: option.value as TimeFormatPreference })}
+          />
+        ))}
+      </ChipRow>
+      <ChipRow label={t("When you open a shop, sort cards by")}>
+        {SORT_OPTIONS.map((option) => (
+          <Chip
+            key={option.value}
+            label={t(
+              option.value === "relevance"
+                ? "sortRelevance"
+                : option.value === "name"
+                  ? "sortName"
+                  : option.value === "price_asc"
+                    ? "sortPriceAsc"
+                    : option.value === "price_desc"
+                      ? "sortPriceDesc"
+                      : "sortNewest",
+            )}
+            selected={preferences.shopSortDefault === option.value}
+            onPress={() => updatePreferences({ shopSortDefault: option.value })}
+          />
+        ))}
+      </ChipRow>
+      <SettingToggle
+        label={t("defaultAvailableOnly")}
+        value={preferences.shopAvailableOnlyDefault}
+        onValueChange={(next) => updatePreferences({ shopAvailableOnlyDefault: next })}
+      />
+    </Panel>
   );
 }
 
-function Notice({ text }: { text: string }) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <View style={styles.notice}>
-      <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
-      <Text style={styles.noticeText}>{text}</Text>
-    </View>
-  );
-}
-
-function ErrorBox({ text }: { text: string }) {
-  const { colors, styles } = useTheme(createStyles);
-  return (
-    <View style={styles.errorBox}>
-      <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
-      <Text style={styles.errorText}>{text}</Text>
-    </View>
-  );
-}
-
-const createStyles = (colors: Colors) => StyleSheet.create({
-  hero: {
-    backgroundColor: colors.primaryFill,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.xs,
-  },
-  heroEyebrow: {
-    color: colors.onFillMuted,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.4,
-  },
-  heroEmail: {
-    color: colors.white,
-    fontSize: type.title,
-    fontWeight: "900",
-    letterSpacing: -0.4,
-  },
-  heroBody: { color: colors.onFillMuted, fontSize: type.small, lineHeight: 19 },
-  resend: { minHeight: 40, alignItems: "center", justifyContent: "center" },
-  resendLabel: { color: colors.primary, fontSize: type.small, fontWeight: "800" },
-  resendDisabled: { color: colors.inkMuted },
-  pressed: { opacity: 0.82 },
-  debug: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: 2,
-  },
-  debugLabel: { color: colors.inkMuted, fontSize: type.tiny, fontWeight: "700" },
-  debugCode: {
-    color: colors.ink,
-    fontSize: type.heading,
-    fontWeight: "900",
-    letterSpacing: 3,
-  },
-  notice: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  noticeText: { flex: 1, color: colors.ink, fontSize: type.small, lineHeight: 19 },
-  errorBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  errorText: { flex: 1, color: colors.danger, fontSize: type.small, lineHeight: 19 },
-  countGrid: { flexDirection: "row", gap: spacing.sm },
-  countCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    gap: 2,
-  },
-  countValue: { color: colors.ink, fontSize: type.title, fontWeight: "900" },
-  countLabel: { color: colors.inkMuted, fontSize: type.tiny, fontWeight: "700" },
-  linked: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.md,
-    padding: spacing.md,
-  },
-  linkedText: { flex: 1, color: colors.ink, fontSize: type.small, lineHeight: 19 },
-  infoCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  profileCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  pushCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  pushHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  pushTitle: { color: colors.ink, fontSize: type.heading, fontWeight: "800" },
-  pushBody: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-  cardHint: { color: colors.inkMuted, fontSize: type.tiny, lineHeight: 17 },
-  pushError: { color: colors.danger, fontSize: type.small, lineHeight: 19 },
-  row: { flexDirection: "row", justifyContent: "space-between", gap: spacing.md },
-  rowLabel: { color: colors.inkMuted, fontSize: type.small },
-  rowValue: { flex: 1, color: colors.ink, fontSize: type.small, fontWeight: "800", textAlign: "right" },
-  toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  toggleLabel: { flex: 1, color: colors.ink, fontSize: type.small, fontWeight: "700" },
-  switch: {
-    width: 52,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  switchOn: { backgroundColor: colors.primaryFill },
-  switchOff: { backgroundColor: colors.line },
-  switchThumb: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.white,
-    marginLeft: 0,
-  },
-  switchThumbOn: { marginLeft: 20 },
-  note: { color: colors.inkMuted, fontSize: type.small, lineHeight: 19 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-  },
-  modalCard: {
-    width: "100%",
-    maxWidth: 420,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    padding: spacing.xl,
-    gap: spacing.md,
-  },
-  modalIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 16,
-    backgroundColor: colors.dangerSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalTitle: { color: colors.ink, fontSize: type.heading, fontWeight: "900" },
-  modalBody: { color: colors.inkMuted, fontSize: type.small, lineHeight: 20 },
-  modalError: { color: colors.danger, fontSize: type.small, lineHeight: 19 },
-  prefBlock: { gap: spacing.sm },
-  prefLabel: { color: colors.ink, fontSize: type.small, fontWeight: "800" },
-  prefSubLabel: { color: colors.inkMuted, fontSize: type.small, fontWeight: "700", marginTop: spacing.xs },
-  optionRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  optionChip: {
-    minHeight: 36,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  optionChipActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  optionChipText: { color: colors.ink, fontSize: type.small, fontWeight: "700" },
-  optionChipTextActive: { color: colors.primary },
-});
+const createStyles = (colors: Colors) => {
+  const ui = look(colors);
+  return StyleSheet.create({
+    identity: { gap: 2 },
+    email: ui.heading,
+    body: ui.body,
+    note: ui.note,
+    small: ui.small,
+    toggleRow: {
+      minHeight: touch,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.md,
+    },
+    toggleLabel: { ...ui.body, flex: 1 },
+    pressed: ui.pressed,
+    switch: { width: 48, height: 28, borderRadius: radii.pill, padding: 3, backgroundColor: colors.inkMuted },
+    switchOn: { backgroundColor: colors.primaryFill },
+    switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.surface },
+    switchThumbOn: { alignSelf: "flex-end", backgroundColor: colors.white },
+  });
+};

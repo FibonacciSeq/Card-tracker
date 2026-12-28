@@ -621,6 +621,23 @@ public HTTPS domain are configured but not yet validated in production.
   Requests already waiting when this is deployed follow the new rule too.
 - Migration `0029_hold_time_starts_on_confirm` lets the column be empty.
 
+### One look for every customer page — 2026-12-28
+
+- Every page of the customer app now follows the new home screen: one soft green
+  panel for what matters most, white panels without outlines for the rest, two
+  text weights, sentence case, and text of at least 14 px outside the tab bar.
+  Orange is only used for a quote that waits for the customer's answer.
+- The rules live in `look()` in `mobile/src/theme.ts`, and the pages are built
+  from shared parts (`Page`, `Panel`, `Notice`, `LinkRow`, `Chip`, `Stepper`,
+  `ConfirmDialog`, `OrderHero`, and others).
+- Shop, card, filter, and list-search pages no longer show how many copies a
+  shop has. They say "In stock", "Last one", or "Sold out".
+- Everything that can be pressed is at least 44 px, text contrast is at least
+  4.5:1 in light and dark, and the settings switches now have names for screen
+  readers.
+- Hold, special-order, and notification pages have a back arrow even when they
+  are opened from a link.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

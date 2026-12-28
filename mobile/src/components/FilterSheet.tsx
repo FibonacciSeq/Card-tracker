@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Facets, StockFilters } from "../api/types";
 import {
+  COLOR_LABELS,
   STOCK_COLORS,
   type StockColor,
   formatMinorAmount,
@@ -23,7 +24,8 @@ import {
 } from "../lib/stockFilters";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { radii, shadow, spacing, type, type Colors } from "../theme";
+import { look, radii, shadow, spacing, touch, type, type Colors } from "../theme";
+import { Chip, ChipRow } from "./Chip";
 import { Field } from "./Field";
 import { PrimaryButton } from "./PrimaryButton";
 
@@ -32,16 +34,7 @@ type SingleKey = "setCode" | "rarity" | "finish" | "condition" | "language";
 const DRAWER_MAX_WIDTH = 420;
 const DRAWER_WIDTH_RATIO = 0.88;
 
-const COLOR_LABELS: Record<StockColor, string> = {
-  W: "White",
-  U: "Blue",
-  B: "Black",
-  R: "Red",
-  G: "Green",
-  C: "Colorless",
-};
-
-type ChipOption = { value: string; label: string; count?: number };
+type ChipOption = { value: string; label: string };
 
 export function FilterSheet({
   facets,
@@ -130,31 +123,26 @@ export function FilterSheet({
     closeSheet();
   }
 
-  const priceLabel = currency ? t("Price ({currency})", { currency }) : t("Price");
+  const priceLabel = currency ? t("Price from ({currency})", { currency }) : t("Price from");
   const setOptions: ChipOption[] = (facets?.sets ?? []).map((facet) => ({
     value: facet.value,
     label: facet.value.toUpperCase(),
-    count: facet.count,
   }));
   const rarityOptions: ChipOption[] = (facets?.rarities ?? []).map((facet) => ({
     value: facet.value,
     label: t(titleCase(facet.value)),
-    count: facet.count,
   }));
   const finishOptions: ChipOption[] = (facets?.finishes ?? []).map((facet) => ({
     value: facet.value,
     label: t(titleCase(facet.value)),
-    count: facet.count,
   }));
   const conditionOptions: ChipOption[] = (facets?.conditions ?? []).map((facet) => ({
     value: facet.value,
     label: facet.value,
-    count: facet.count,
   }));
   const languageOptions: ChipOption[] = (facets?.languages ?? []).map((facet) => ({
     value: facet.value,
     label: facet.value.toUpperCase(),
-    count: facet.count,
   }));
 
   return (
@@ -177,7 +165,6 @@ export function FilterSheet({
             <Pressable
               accessibilityLabel={t("Close filters")}
               accessibilityRole="button"
-              hitSlop={8}
               onPress={closeSheet}
               style={styles.closeButton}
             >
@@ -190,19 +177,19 @@ export function FilterSheet({
             showsVerticalScrollIndicator={false}
             style={styles.scroll}
           >
-            <ChipGroup
-              title={t("Colors")}
-              options={STOCK_COLORS.map((code) => ({
-                value: code,
-                label: t(COLOR_LABELS[code]),
-              }))}
-              isSelected={(value) => draft.colors?.includes(value) ?? false}
-              onToggle={(value) => toggleColor(value as StockColor)}
-            />
+            <ChipRow label={t("Colors")}>
+              {STOCK_COLORS.map((code) => (
+                <Chip
+                  key={code}
+                  label={t(COLOR_LABELS[code])}
+                  onPress={() => toggleColor(code)}
+                  selected={draft.colors?.includes(code) ?? false}
+                />
+              ))}
+            </ChipRow>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t("Card type")}</Text>
               <Field
-                label={t("Type line contains")}
+                label={t("Card type")}
                 value={typeLine}
                 onChangeText={setTypeLine}
                 placeholder={t("Creature, Instant, Legendary…")}
@@ -211,11 +198,10 @@ export function FilterSheet({
               />
             </View>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t("Mana value")}</Text>
               <View style={styles.fieldRow}>
                 <View style={styles.field}>
                   <Field
-                    label={t("Minimum")}
+                    label={t("Mana value from")}
                     value={minCmc}
                     onChangeText={setMinCmc}
                     keyboardType="decimal-pad"
@@ -224,7 +210,7 @@ export function FilterSheet({
                 </View>
                 <View style={styles.field}>
                   <Field
-                    label={t("Maximum")}
+                    label={t("Up to")}
                     value={maxCmc}
                     onChangeText={setMaxCmc}
                     keyboardType="decimal-pad"
@@ -234,11 +220,10 @@ export function FilterSheet({
               </View>
             </View>
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{priceLabel}</Text>
               <View style={styles.fieldRow}>
                 <View style={styles.field}>
                   <Field
-                    label={t("Minimum")}
+                    label={priceLabel}
                     value={minPrice}
                     onChangeText={setMinPrice}
                     keyboardType="decimal-pad"
@@ -247,7 +232,7 @@ export function FilterSheet({
                 </View>
                 <View style={styles.field}>
                   <Field
-                    label={t("Maximum")}
+                    label={t("Up to")}
                     value={maxPrice}
                     onChangeText={setMaxPrice}
                     keyboardType="decimal-pad"
@@ -307,45 +292,6 @@ export function FilterSheet({
   );
 }
 
-function ChipGroup({
-  title,
-  options,
-  isSelected,
-  onToggle,
-}: {
-  title: string;
-  options: ChipOption[];
-  isSelected: (value: string) => boolean;
-  onToggle: (value: string) => void;
-}) {
-  const { styles } = useTheme(createStyles);
-  if (options.length === 0) return null;
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.chips}>
-        {options.map((option) => {
-          const active = isSelected(option.value);
-          return (
-            <Pressable
-              accessibilityLabel={optionText(option)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              key={option.value}
-              onPress={() => onToggle(option.value)}
-              style={[styles.chip, active && styles.activeChip]}
-            >
-              <Text style={[styles.chipLabel, active && styles.activeChipLabel]}>
-                {optionText(option)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
 function SelectField({
   title,
   options,
@@ -386,7 +332,7 @@ function SelectField({
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <Pressable
-        accessibilityLabel={`${title}: ${selected ? optionText(selected) : placeholder}`}
+        accessibilityLabel={`${title}: ${selected ? selected.label : placeholder}`}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -399,7 +345,7 @@ function SelectField({
           numberOfLines={1}
           style={[styles.selectValue, !selected && styles.selectPlaceholder]}
         >
-          {selected ? optionText(selected) : placeholder}
+          {selected ? selected.label : placeholder}
         </Text>
         <Ionicons
           name={open ? "chevron-up" : "chevron-down"}
@@ -448,7 +394,7 @@ function SelectField({
                     numberOfLines={1}
                     style={[styles.dropdownOptionLabel, active && styles.selectedOptionLabel]}
                   >
-                    {optionText(option)}
+                    {option.label}
                   </Text>
                   {active ? <Ionicons name="checkmark" size={16} color={colors.primary} /> : null}
                 </Pressable>
@@ -464,160 +410,68 @@ function SelectField({
   );
 }
 
-function optionText(option: ChipOption): string {
-  return `${option.label}${option.count === undefined ? "" : ` (${option.count})`}`;
-}
-
 function titleCase(value: string): string {
   return value ? value[0].toUpperCase() + value.slice(1).toLowerCase() : value;
 }
 
-const createStyles = (colors: Colors) => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-  },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  drawer: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.surface,
-    borderTopRightRadius: radii.lg,
-    borderBottomRightRadius: radii.lg,
-    overflow: "hidden",
-    ...shadow.card,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
-  },
-  title: {
-    color: colors.ink,
-    fontSize: type.heading,
-    fontWeight: "900",
-  },
-  closeButton: { padding: spacing.sm },
-  scroll: { flexShrink: 1 },
-  content: {
-    gap: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-  },
-  section: { gap: spacing.sm },
-  sectionTitle: {
-    color: colors.ink,
-    fontSize: type.small,
-    fontWeight: "800",
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 7,
-  },
-  activeChip: {
-    backgroundColor: colors.primaryFill,
-    borderColor: colors.primary,
-  },
-  chipLabel: {
-    color: colors.inkMuted,
-    fontSize: type.small,
-    fontWeight: "700",
-  },
-  activeChipLabel: { color: colors.white },
-  selectButton: {
+const createStyles = (colors: Colors) => {
+  const ui = look(colors);
+  const box = { borderWidth: 1, borderColor: colors.line, borderRadius: radii.md };
+  const row = {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-  },
-  selectButtonOpen: { borderColor: colors.primary },
-  selectValue: {
-    flex: 1,
-    color: colors.ink,
-    fontSize: type.body,
-    fontWeight: "700",
-  },
-  selectPlaceholder: {
-    color: colors.inkMuted,
-    fontWeight: "500",
-  },
-  dropdown: {
-    gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceMuted,
-    padding: spacing.sm,
-  },
-  dropdownSearch: {
-    minHeight: 40,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    color: colors.ink,
-    fontSize: type.small,
-  },
-  dropdownList: { maxHeight: 240 },
-  dropdownOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    minHeight: 38,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.sm,
-  },
-  activeDropdownOption: { backgroundColor: colors.primarySoft },
-  dropdownOptionLabel: {
-    flex: 1,
-    color: colors.ink,
-    fontSize: type.small,
-    fontWeight: "600",
-  },
-  selectedOptionLabel: { color: colors.primary, fontWeight: "800" },
-  noMatches: {
-    color: colors.inkMuted,
-    fontSize: type.small,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-  },
-  fieldRow: { flexDirection: "row", gap: spacing.md },
-  field: { flex: 1 },
-  footer: {
-    flexDirection: "row",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  footerButton: { flex: 1 },
-});
+  } as const;
+  return StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: colors.overlay },
+    backdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+    drawer: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: colors.surface,
+      borderTopRightRadius: 24,
+      borderBottomRightRadius: 24,
+      overflow: "hidden",
+      ...shadow.card,
+    },
+    header: { ...row, paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm },
+    title: ui.title,
+    closeButton: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
+    scroll: { flexShrink: 1 },
+    content: { gap: spacing.lg, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+    section: { gap: 6 },
+    sectionTitle: ui.label,
+    selectButton: {
+      ...box,
+      ...row,
+      minHeight: 48,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.md,
+    },
+    selectButtonOpen: { borderColor: colors.primary },
+    selectValue: { ...ui.body, flex: 1 },
+    selectPlaceholder: { color: colors.inkMuted },
+    dropdown: { ...box, gap: spacing.xs, padding: spacing.sm },
+    dropdownSearch: {
+      ...box,
+      minHeight: touch,
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.md,
+      color: colors.ink,
+      fontSize: type.body,
+    },
+    dropdownList: { maxHeight: 240 },
+    dropdownOption: { ...row, minHeight: touch, paddingHorizontal: spacing.sm, borderRadius: radii.sm },
+    activeDropdownOption: { backgroundColor: colors.primarySoft },
+    dropdownOptionLabel: { ...ui.body, flex: 1 },
+    selectedOptionLabel: { color: colors.primary, fontWeight: "600" },
+    noMatches: { ...ui.small, paddingHorizontal: spacing.sm, paddingVertical: spacing.md },
+    fieldRow: { flexDirection: "row", gap: spacing.md },
+    field: { flex: 1 },
+    footer: { flexDirection: "row", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+    footerButton: { flex: 1, paddingHorizontal: spacing.sm },
+  });
+};

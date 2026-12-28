@@ -96,8 +96,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   wrap: { gap: 6 },
   label: {
     color: colors.ink,
-    fontSize: type.small,
-    fontWeight: "700",
+    fontSize: type.body,
+    lineHeight: 21,
+    fontWeight: "600",
   },
   inputRow: {
     flexDirection: "row",
@@ -151,6 +152,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: type.tiny,
+    fontSize: type.small,
+    lineHeight: 20,
   },
 });
