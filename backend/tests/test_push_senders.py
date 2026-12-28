@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 from app.config import settings
 from app.services import push
@@ -264,6 +265,7 @@ def test_default_sender_builds_native_providers(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(settings, "push_backend", "native")
     monkeypatch.setattr(settings, "fcm_project_id", "")
     monkeypatch.setattr(settings, "fcm_credentials_file", "")
+    monkeypatch.setattr(settings, "fcm_credentials_json", "")
     monkeypatch.setattr(settings, "apns_team_id", "")
     monkeypatch.setattr(settings, "apns_key_id", "")
     monkeypatch.setattr(settings, "apns_private_key_file", "")
@@ -297,3 +299,24 @@ def test_default_sender_builds_native_providers(monkeypatch, tmp_path: Path):
     assert isinstance(sender.fcm, push.FcmSender)
     assert isinstance(sender.apns, push.ApnsSender)
     assert sender.apns.use_sandbox is False
+
+
+def test_default_sender_reads_the_firebase_key_from_a_setting(monkeypatch):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    info = {
+        "type": "service_account",
+        "project_id": "card-tracker-demo",
+        "private_key": key.decode(),
+        "client_email": "push@card-tracker-demo.iam.gserviceaccount.com",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    }
+    monkeypatch.setattr(settings, "push_backend", "native")
+    monkeypatch.setattr(settings, "fcm_project_id", "")
+    monkeypatch.setattr(settings, "fcm_credentials_json", json.dumps(info))
+
+    sender = push.default_sender()
+
+    assert isinstance(sender, push.NativePushSender)
+    assert sender.fcm is not None and sender.fcm.project_id == "card-tracker-demo"

@@ -42,6 +42,9 @@ from app.constants import (
 from app.security import restock_unsubscribe_token
 from app.timeutils import as_utc, shop_zone
 
+# Key in ``Session.info`` for the shops whose pushes this session queued.
+PUSH_QUEUED = "push_queued"
+
 
 def enqueue(
     db,
@@ -54,7 +57,8 @@ def enqueue(
     push: bool = False,
 ) -> models.Notification:
     # In-app rows are delivered the moment they are created: the customer's
-    # feed is the delivery. Only email and push rows wait for the worker.
+    # feed is the delivery. Email rows wait for the worker. Push rows go out
+    # right after the request or job that queued them, see ``send_queued_pushes``.
     row = models.Notification(
         tenant_id=tenant_id,
         kind=kind,
@@ -75,6 +79,7 @@ def enqueue(
                 channel="push",
             )
         )
+        db.info.setdefault(PUSH_QUEUED, set()).add(tenant_id)
     return row
 
 

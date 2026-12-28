@@ -1,4 +1,4 @@
-"""Deliver queued email notifications with retry and backoff.
+"""Deliver queued email and push notifications with retry and backoff.
 
 Run with ``python -m app.workers.notifications``. The default console backend
 prints messages to the worker log, which is enough to verify the pipeline
@@ -406,6 +406,32 @@ def deliver_push(
 
     db.commit()
     return delivered
+
+
+def send_queued_pushes(db: Session) -> None:
+    """Send the pushes ``db`` queued now, instead of at the next worker pass.
+
+    Call this after the commit. It never raises: the rows stay in the outbox, so
+    the worker picks up what is missed here, retried or held for quiet hours.
+    """
+    tenant_ids = db.info.pop(notifications.PUSH_QUEUED, None)
+    if not tenant_ids:
+        return
+    try:
+        bind = db.get_bind()
+        # Do not hold the caller's connection while the push provider answers.
+        db.close()
+        sender = push.default_sender()
+        if sender is None:
+            return
+        # A session of its own, so the worker's access to push tokens ends with it.
+        with Session(bind, autoflush=False, expire_on_commit=False) as worker_db:
+            tenants = list(worker_db.scalars(select(models.Tenant).where(models.Tenant.id.in_(tenant_ids))).all())
+            for tenant in tenants:
+                set_tenant_context(worker_db, tenant.id)
+                deliver_push(worker_db, tenant, sender, now=datetime.now(UTC))
+    except Exception:
+        logger.exception("Could not send pushes right away")
 
 
 def run_once(

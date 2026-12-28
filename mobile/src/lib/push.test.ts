@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cardDeepLink, shopDeepLink } from "./deeplink";
-import { canUseNativePush, notificationTargetPath, pushPlatform } from "./push";
+import { canUseNativePush, notificationsBlocked, notificationTargetPath, pushPlatform } from "./push";
 
 describe("pushPlatform", () => {
   it("accepts the two native platforms", () => {
@@ -21,6 +21,19 @@ describe("canUseNativePush", () => {
     expect(canUseNativePush("android", true)).toBe(true);
     expect(canUseNativePush("ios", false)).toBe(false);
     expect(canUseNativePush("web", true)).toBe(false);
+  });
+});
+
+describe("notificationsBlocked", () => {
+  it("is not blocked while the app may still ask", () => {
+    expect(notificationsBlocked({ granted: true, canAskAgain: true })).toBe(false);
+    expect(notificationsBlocked({ granted: true, canAskAgain: false })).toBe(false);
+    // Android 13 and later, before the first question.
+    expect(notificationsBlocked({ granted: false, canAskAgain: true })).toBe(false);
+  });
+
+  it("is blocked when only the settings can change it", () => {
+    expect(notificationsBlocked({ granted: false, canAskAgain: false })).toBe(true);
   });
 });
 

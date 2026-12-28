@@ -1,8 +1,9 @@
 import { DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { AppState, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
@@ -43,8 +44,12 @@ queryClient.getQueryCache().subscribe(() => {
 
 export default function RootLayout() {
   useEffect(() => {
-    if (Platform.OS !== "web") return;
-    return syncViewportHeight();
+    if (Platform.OS === "web") return syncViewportHeight();
+    // Browsers report this by themselves: refresh on return, rest in between.
+    const subscription = AppState.addEventListener("change", (state) => {
+      focusManager.setFocused(state === "active");
+    });
+    return () => subscription.remove();
   }, []);
 
   return (
@@ -60,7 +65,7 @@ export default function RootLayout() {
                       <ReservationsProvider>
                         <RestockAlertsProvider>
                           <SpecialOrdersProvider>
-                            <ThemedStatusBar />
+                            <ThemedSystemBars />
                             <NavigationTheme>
                               <MenuSearchProvider>
                                 <Frame />
@@ -94,7 +99,7 @@ function Frame() {
   );
 }
 
-function ThemedStatusBar() {
+function ThemedSystemBars() {
   const { scheme, colors } = useTheme();
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -103,7 +108,14 @@ function ThemedStatusBar() {
     document.documentElement.style.backgroundColor = colors.background;
     document.body.style.backgroundColor = colors.background;
   }, [scheme, colors]);
-  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+  const style = scheme === "dark" ? "light" : "dark";
+  return (
+    <>
+      <StatusBar style={style} />
+      {/* Android's own buttons at the bottom, on phones that show them. */}
+      {Platform.OS === "android" ? <NavigationBar style={style} /> : null}
+    </>
+  );
 }
 
 /** In browsers the navigator picks its own font; the pages use the system one. */

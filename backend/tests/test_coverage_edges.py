@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app import models, schemas
 from app.config import Settings, settings
@@ -481,14 +481,7 @@ def test_current_alembic_head_returns_revision():
 
 
 def test_expiry_worker_run_once_with_nothing_due(monkeypatch):
-    class FakeSession:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(expiry_worker, "SessionLocal", Session)
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
@@ -498,14 +491,7 @@ def test_expiry_worker_run_once_with_nothing_due(monkeypatch):
 
 
 def test_expiry_worker_run_once_and_main(monkeypatch):
-    class FakeSession:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(expiry_worker, "SessionLocal", Session)
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 2)
     monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 2)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 3)
@@ -521,14 +507,7 @@ def test_expiry_worker_run_once_and_main(monkeypatch):
 
 
 def test_expiry_worker_logs_purged_archive_rows(monkeypatch):
-    class FakeSession:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(expiry_worker, "SessionLocal", Session)
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
@@ -538,14 +517,7 @@ def test_expiry_worker_logs_purged_archive_rows(monkeypatch):
 
 
 def test_expiry_worker_logs_purged_activity_rows(monkeypatch):
-    class FakeSession:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(expiry_worker, "SessionLocal", Session)
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)

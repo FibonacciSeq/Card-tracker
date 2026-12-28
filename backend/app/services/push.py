@@ -8,6 +8,7 @@ retryable.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -265,13 +266,20 @@ def default_sender() -> PushSender | None:
     if backend != "native":
         raise RuntimeError(f"Unknown CARDTRACKER_PUSH_BACKEND: {backend!r}")
 
-    fcm = None
-    if settings.fcm_project_id and settings.fcm_credentials_file:
+    credentials = None
+    if settings.fcm_credentials_json:
+        credentials = service_account.Credentials.from_service_account_info(
+            json.loads(settings.fcm_credentials_json),
+            scopes=[FCM_SCOPE],
+        )
+    elif settings.fcm_credentials_file:
         credentials = service_account.Credentials.from_service_account_file(
             settings.fcm_credentials_file,
             scopes=[FCM_SCOPE],
         )
-        fcm = FcmSender(project_id=settings.fcm_project_id, credentials=credentials)
+    fcm = None
+    if credentials is not None:
+        fcm = FcmSender(project_id=settings.fcm_project_id or credentials.project_id, credentials=credentials)
 
     apns = None
     if settings.apns_team_id and settings.apns_key_id and settings.apns_private_key_file and settings.apns_bundle_id:

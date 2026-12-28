@@ -30,6 +30,7 @@ type FieldProps = {
   | "numberOfLines"
   | "onBlur"
   | "onFocus"
+  | "onSubmitEditing"
   | "returnKeyType"
   | "secureTextEntry"
   | "textContentType"

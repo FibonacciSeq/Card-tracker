@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
+import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import {
   createContext,
@@ -13,10 +14,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { registerPushToken, unregisterPushToken } from "../api/client";
-import { canUseNativePush, notificationTargetPath, pushPlatform } from "../lib/push";
+import { accountKeys } from "../api/queries";
+import { canUseNativePush, notificationsBlocked, notificationTargetPath, pushPlatform } from "../lib/push";
 import { useAuth } from "./auth";
 
 export type PushStatus =
@@ -53,6 +55,7 @@ if (Platform.OS !== "web") {
 export function PushProvider({ children }: { children: ReactNode }) {
   const { token: authToken, customer, isAuthenticated, onSignOut } = useAuth();
   const customerId = customer?.id ?? null;
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<PushStatus>("idle");
   const [deviceToken, setDeviceToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,14 +92,28 @@ export function PushProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         rememberDevice(native.data);
         setStatus("enabled");
-      } else if (permission.status === "denied") {
-        setStatus("denied");
+      } else {
+        setStatus(notificationsBlocked(permission) ? "denied" : "idle");
       }
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [authToken, customerId, isAuthenticated, rememberDevice]);
+
+  // Back from the device settings: offer the button again if they allow it now.
+  useEffect(() => {
+    if (status !== "denied") return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void Notifications.getPermissionsAsync()
+        .then((permission) => {
+          if (!notificationsBlocked(permission)) setStatus("idle");
+        })
+        .catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [status]);
 
   // Must run before the session is revoked: afterwards the server refuses it.
   useEffect(
@@ -135,6 +152,15 @@ export function PushProvider({ children }: { children: ReactNode }) {
     return () => subscription.remove();
   }, [authToken, deviceToken, rememberDevice, status]);
 
+  // A notification means something changed, so the open page asks again.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const subscription = Notifications.addNotificationReceivedListener(() => {
+      void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+    });
+    return () => subscription.remove();
+  }, [queryClient]);
+
   useEffect(() => {
     if (Platform.OS === "web") return;
     const open = (response: Notifications.NotificationResponse) => {
@@ -171,7 +197,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
         permission = await Notifications.requestPermissionsAsync();
       }
       if (!permission.granted) {
-        setStatus("denied");
+        setStatus(notificationsBlocked(permission) ? "denied" : "idle");
         return;
       }
       const token = await Notifications.getDevicePushTokenAsync();

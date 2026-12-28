@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import * as Linking from "expo-linking";
 import { Redirect, Tabs, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -306,7 +307,13 @@ export default function AccountScreen() {
                       onPress={() => void push.disable()}
                       variant="secondary"
                     />
-                  ) : push.status === "denied" || push.status === "unsupported" ? null : (
+                  ) : push.status === "denied" ? (
+                    <PrimaryButton
+                      label={t("Open settings")}
+                      onPress={() => void Linking.openSettings()}
+                      variant="secondary"
+                    />
+                  ) : push.status === "unsupported" ? null : (
                     <PrimaryButton
                       disabled={push.status === "enabling"}
                       label={t("Enable push notifications")}
@@ -544,7 +551,7 @@ function pushMessage(status: PushStatus, t: Translate): string {
     return t("Notifications are blocked for Card Tracker. Allow them in your device settings, then try again.");
   }
   if (status === "unsupported") {
-    return t("Push notifications need a physical iOS or Android device. The web preview and simulators cannot register a native token.");
+    return t("This device cannot show notifications from Card Tracker. Open the notification log to see your messages.");
   }
   if (status === "enabling") return t("Requesting notification permission…");
   if (status === "error") return t("Notifications could not be enabled. Check your connection and try again.");

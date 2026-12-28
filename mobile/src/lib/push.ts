@@ -14,6 +14,14 @@ export function canUseNativePush(os: string, isDevice: boolean): boolean {
   return isDevice && pushPlatform(os) !== null;
 }
 
+/**
+ * True once only the device settings can allow notifications again. Android
+ * also reports "denied" before the app has ever asked.
+ */
+export function notificationsBlocked(permission: { granted: boolean; canAskAgain: boolean }): boolean {
+  return !permission.granted && !permission.canAskAgain;
+}
+
 /** Converts the `url` data field on a push payload into an Expo Router path. */
 export function notificationTargetPath(data: unknown): string | null {
   if (typeof data !== "object" || data === null) return null;

@@ -58,14 +58,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (Platform.OS === "web") return;
-    const setColorScheme = (Appearance as { setColorScheme?: (scheme: "light" | "dark" | null) => void })
-      .setColorScheme;
-    if (typeof setColorScheme !== "function") return;
-    if (preferences.appearance === "system") {
-      setColorScheme(null);
-    } else {
-      setColorScheme(preferences.appearance);
-    }
+    Appearance.setColorScheme(preferences.appearance === "system" ? "auto" : preferences.appearance);
   }, [hydrated, preferences.appearance]);
 
   const updatePreferences = useCallback((patch: Partial<MobilePreferences>) => {

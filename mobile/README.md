@@ -249,6 +249,22 @@ Guest checkout remains available at every step. Signed-in create forms lock the
 email to the account address and still return the normal guest token for local
 detail access.
 
+### Android test app
+
+The **Android app** workflow builds an installable test app (APK) on GitHub when
+the native setup changes, or by hand with **Run workflow**. Download
+`card-tracker-test-app` from the finished run. The test app loads its pages from
+the computer, so changes to the TypeScript code need no new build:
+
+```bash
+adb install -r app-debug.apk
+adb reverse tcp:8081 tcp:8081
+adb reverse tcp:8000 tcp:8000
+EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npx expo start
+```
+
+The `android/` folder is generated and ignored by Git. Change `app.json` instead.
+
 ### Push notifications
 
 Push needs a native build on a physical device; Expo Go, simulators, and the web
@@ -257,9 +273,10 @@ on the signed-in account screen to prompt for permission and register the
 device. Tapping a notification opens the shop or card carried in its `url` data
 field, including when the app was cold-started by the notification.
 
-Android production builds need a Firebase project and `google-services.json`
-wired into the EAS build (`android.googleServicesFile`). iOS builds need an APNs
-key and the Push Notifications capability in the EAS credentials. On the API,
+Android builds need a Firebase project with an Android app for the package
+`com.cardtracker.customer`. Save its `google-services.json` in `mobile/` (Git
+ignores it) and as the GitHub secret `GOOGLE_SERVICES_JSON` for the build below.
+iOS builds need an APNs key and the Push Notifications capability. On the API,
 set `CARDTRACKER_PUSH_BACKEND=native` and the matching FCM/APNs variables from
 [`backend/.env.example`](../backend/.env.example). The API talks directly to
 FCM HTTP v1 and APNs HTTP/2; it does not use the Expo Push Service.

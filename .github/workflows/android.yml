@@ -1,0 +1,57 @@
+name: Android app
+
+# Builds an installable test app when something native changes. It loads its
+# pages from a computer running `npx expo start`, see mobile/README.md.
+on:
+  push:
+    paths:
+      - "mobile/app.json"
+      - "mobile/app.config.ts"
+      - "mobile/assets/**"
+      - "mobile/package-lock.json"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-app:
+    name: Test app (APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      # Without this secret the app still builds, but cannot get push notifications.
+      - name: Add the Firebase file
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+      - run: npx expo prebuild --platform android --no-install
+      # Phones and tablets sold today use arm64; leaving the rest out halves the build.
+      - run: ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+        working-directory: mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: card-tracker-test-app
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
