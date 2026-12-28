@@ -194,6 +194,17 @@ export default function HomeScreen() {
           />
         }
       >
+        {/* Stays during a search, so the field does not move while typing. */}
+        {offersAndroidApp(Platform.OS, globalThis.navigator?.userAgent) ? (
+          <LinkRow
+            icon="logo-android"
+            title={t("Get the Android app")}
+            body={t("It notifies you when a shop answers. Download it, then open the file to install.")}
+            opensPage={false}
+            onPress={() => window.location.assign(ANDROID_APP_URL)}
+          />
+        ) : null}
+
         <View style={wide && styles.inMenu}>
           <View style={styles.searchRow}>
             <View style={styles.flex}>
@@ -450,16 +461,6 @@ export default function HomeScreen() {
             )
           }
         />
-
-        {!searching && offersAndroidApp(Platform.OS, globalThis.navigator?.userAgent) ? (
-          <LinkRow
-            icon="logo-android"
-            title={t("Get the Android app")}
-            body={t("It notifies you when a shop answers. Download it, then open the file to install.")}
-            opensPage={false}
-            onPress={() => window.location.assign(ANDROID_APP_URL)}
-          />
-        ) : null}
 
         {__DEV__ ? <Text style={styles.devHint}>{t("API:")} {API_BASE_URL}</Text> : null}
       </ScrollView>

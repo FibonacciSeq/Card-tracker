@@ -3,7 +3,9 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -112,8 +114,7 @@ export default function NewRequestScreen() {
   const [showNameSuggestions, setShowNameSuggestions] = useState(false);
   const [printings, setPrintings] = useState<Card[]>([]);
   const [printingsLoading, setPrintingsLoading] = useState(Boolean((params.name ?? "").trim()));
-  const [showSetOptions, setShowSetOptions] = useState(false);
-  const [showLanguageOptions, setShowLanguageOptions] = useState(false);
+  const [openList, setOpenList] = useState<"set" | "language" | null>(null);
   const nameRequest = useRef(0);
   const printingsRequest = useRef(0);
   const selectedNameRef = useRef((params.name ?? "").trim().toLowerCase());
@@ -275,10 +276,15 @@ export default function NewRequestScreen() {
   })();
   const effectiveFinish = availableFinishes.includes(finish) ? finish : (availableFinishes[0] ?? "nonfoil");
 
+  function toggleList(list: "set" | "language") {
+    Keyboard.dismiss();
+    setOpenList((open) => (open === list ? null : list));
+  }
+
   function selectSet(code: string) {
     const normalized = code.toUpperCase();
     setSetCode(normalized);
-    setShowSetOptions(false);
+    setOpenList(null);
     const matches = printings.filter((c) => c.set_code.toUpperCase() === normalized);
     if (matches.length > 0) {
       const pick = matches[0];
@@ -434,7 +440,8 @@ export default function NewRequestScreen() {
                       <Text style={styles.choiceLabel}>{t("Set (optional)")}</Text>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => setShowSetOptions((v) => !v)}
+                        accessibilityState={{ expanded: openList === "set" }}
+                        onPress={() => toggleList("set")}
                         style={styles.selectField}
                       >
                         <Text
@@ -449,26 +456,12 @@ export default function NewRequestScreen() {
                           <ActivityIndicator color={colors.primary} size="small" />
                         ) : (
                           <Ionicons
-                            name={showSetOptions ? "chevron-up" : "chevron-down"}
+                            name={openList === "set" ? "chevron-up" : "chevron-down"}
                             size={18}
                             color={colors.inkMuted}
                           />
                         )}
                       </Pressable>
-                      {showSetOptions ? (
-                        <View style={styles.suggestions}>
-                          {setOptions.map((option) => (
-                            <Pressable
-                              key={option.code}
-                              accessibilityRole="button"
-                              onPress={() => selectSet(option.code)}
-                              style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
-                            >
-                              <Text style={styles.suggestionName}>{option.label}</Text>
-                            </Pressable>
-                          ))}
-                        </View>
-                      ) : null}
                     </>
                   ) : (
                     <Field
@@ -495,6 +488,12 @@ export default function NewRequestScreen() {
                   />
                 </View>
               </View>
+              {openList === "set" && setOptions.length > 0 ? (
+                <OptionList
+                  options={setOptions.map(({ code, label }) => ({ value: code, label }))}
+                  onSelect={selectSet}
+                />
+              ) : null}
 
               <View style={styles.row}>
                 <View style={styles.half}>
@@ -509,37 +508,30 @@ export default function NewRequestScreen() {
                   <Text style={styles.choiceLabel}>{t("Language")}</Text>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => setShowLanguageOptions((v) => !v)}
+                    accessibilityState={{ expanded: openList === "language" }}
+                    onPress={() => toggleList("language")}
                     style={styles.selectField}
                   >
                     <Text style={styles.selectValue}>
                       {languageOptions.find((o) => o.value === language)?.label ?? language.toUpperCase()}
                     </Text>
                     <Ionicons
-                      name={showLanguageOptions ? "chevron-up" : "chevron-down"}
+                      name={openList === "language" ? "chevron-up" : "chevron-down"}
                       size={18}
                       color={colors.inkMuted}
                     />
                   </Pressable>
-                  {showLanguageOptions ? (
-                    <View style={styles.suggestions}>
-                      {languageOptions.map((option) => (
-                        <Pressable
-                          key={option.value}
-                          accessibilityRole="button"
-                          onPress={() => {
-                            setLanguage(option.value);
-                            setShowLanguageOptions(false);
-                          }}
-                          style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
-                        >
-                          <Text style={styles.suggestionName}>{option.label}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
                 </View>
               </View>
+              {openList === "language" ? (
+                <OptionList
+                  options={languageOptions}
+                  onSelect={(value) => {
+                    setLanguage(value);
+                    setOpenList(null);
+                  }}
+                />
+              ) : null}
               <Choice
                 label={t("Finish")}
                 onChange={setFinish}
@@ -623,6 +615,35 @@ export default function NewRequestScreen() {
   );
 }
 
+/** Opens below its whole row, so the box next to it stays where it is. */
+function OptionList({
+  options,
+  onSelect,
+}: {
+  options: { value: string; label: string }[];
+  onSelect: (value: string) => void;
+}) {
+  const { styles } = useTheme(createStyles);
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled
+      style={[styles.suggestions, styles.optionList]}
+    >
+      {options.map((option) => (
+        <Pressable
+          key={option.value}
+          accessibilityRole="button"
+          onPress={() => onSelect(option.value)}
+          style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+        >
+          <Text style={styles.suggestionName}>{option.label}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
 function Choice<T extends string>({
   label,
   options,
@@ -665,6 +686,7 @@ const createStyles = (colors: Colors) => {
       backgroundColor: colors.surface,
       overflow: "hidden",
     },
+    optionList: { maxHeight: 280, flexGrow: 0 },
     suggestionRow: {
       ...ui.plainButton,
       paddingHorizontal: spacing.md,

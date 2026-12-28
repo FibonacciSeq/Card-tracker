@@ -772,6 +772,15 @@ public HTTPS domain are configured but not yet validated in production.
 - A new password, by reset or from the Team page, ends every staff sign-in made
   with the old one. Everyone signs in once more after this version is published.
 
+### Card request form — 2026-12-28
+
+- The set and language lists open below their row and scroll by themselves. They
+  used to push the collector number and everything after it off the screen.
+
+### Android app link — 2026-12-28
+
+- **Get the Android app** is now at the top of the website's home page.
+
 ### Android app for customers — 2026-12-28
 
 - GitHub can build the signed Android app for the live site, as an APK and as a
