@@ -137,3 +137,30 @@ test("tab labels are tall enough to show their whole text", async ({ page }) => 
     }
   }
 });
+
+test("title and footer line up with the page in a wide window", async ({ page }) => {
+  await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+
+  for (const { width, left, right, footer } of [
+    { width: 1280, left: 298, right: 982, footer: [298, 982] },
+    { width: 390, left: 18, right: 372, footer: [0, 390] },
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+
+    await page.goto("/");
+    const search = await page.getByPlaceholder("Find a card").locator("..").boundingBox();
+    expect(search?.x).toBe(left);
+    const scan = await page.getByRole("button", { name: /scan/i }).boundingBox();
+    expect((scan?.x ?? 0) + (scan?.width ?? 0)).toBe(right);
+
+    const bar = await page
+      .getByTestId("tab-home")
+      .locator("xpath=../../..")
+      .boundingBox();
+    expect([bar?.x, (bar?.x ?? 0) + (bar?.width ?? 0)]).toEqual(footer);
+
+    await page.goto("/favorites");
+    const title = await page.getByRole("heading", { name: "Favorites", exact: true }).first().boundingBox();
+    expect(title?.x).toBe(left);
+  }
+});

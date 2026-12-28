@@ -5,7 +5,7 @@ import type { Money } from "../api/types";
 import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { radii, shadow, spacing, type, type Colors } from "../theme";
+import { pageWidth, radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function CartBar({
   count,
@@ -48,7 +48,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: pageWidth,
     alignSelf: "center",
     backgroundColor: colors.background,
   },

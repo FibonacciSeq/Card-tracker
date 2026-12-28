@@ -44,7 +44,7 @@ import { useShopHours } from "../../state/shopHours";
 import { useSpecialOrders } from "../../state/specialOrders";
 import { useTheme } from "../../state/theme";
 import { useWishlist } from "../../state/wishlist";
-import { radii, spacing, type, type Colors } from "../../theme";
+import { pageWidth, radii, spacing, type, type Colors } from "../../theme";
 
 /** Rows shown before "Show all". */
 const PREVIEW = 3;
@@ -142,6 +142,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 20, paddingBottom: insets.bottom + spacing.xxl },
@@ -455,7 +456,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   pressed: { opacity: 0.82 },
   content: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: pageWidth,
     alignSelf: "center",
     paddingHorizontal: spacing.lg,
     gap: spacing.xl,

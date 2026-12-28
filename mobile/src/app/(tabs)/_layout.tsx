@@ -4,9 +4,10 @@ import type { ComponentProps } from "react";
 import { Platform, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useBarInset } from "../../state/barInset";
 import { useLocale } from "../../state/locale";
 import { useTheme } from "../../state/theme";
-import { type } from "../../theme";
+import { pageWidth, radii, spacing, type } from "../../theme";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -55,6 +56,7 @@ export default function TabsLayout() {
   const { colors } = useTheme();
   const { t } = useLocale();
   const insets = useSafeAreaInsets();
+  const barInset = useBarInset();
 
   return (
     <Tabs
@@ -63,6 +65,7 @@ export default function TabsLayout() {
         headerTintColor: colors.ink,
         headerTitleStyle: { fontWeight: "600", fontSize: type.heading },
         headerShadowVisible: false,
+        headerTitleContainerStyle: Platform.OS === "web" ? { marginStart: barInset + spacing.lg } : undefined,
         sceneStyle: { backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.inkMuted,
@@ -76,6 +79,18 @@ export default function TabsLayout() {
             ? {
                 height: WEB_TAB_BAR_HEIGHT + insets.bottom,
                 paddingBottom: insets.bottom,
+              }
+            : {}),
+          // In a wide window the bar is as wide as the panels above it.
+          ...(barInset > 0
+            ? {
+                width: pageWidth - 2 * spacing.lg,
+                alignSelf: "center",
+                borderColor: colors.line,
+                borderLeftWidth: 1,
+                borderRightWidth: 1,
+                borderTopLeftRadius: radii.lg,
+                borderTopRightRadius: radii.lg,
               }
             : {}),
         },
@@ -145,6 +160,8 @@ export default function TabsLayout() {
         name="account"
         options={{
           title: t("Your account"),
+          // Follows the back arrow, which already stands at the edge of the page.
+          headerTitleContainerStyle: Platform.OS === "web" ? { marginStart: 4 } : undefined,
           tabBarLabel: t("Account"),
           tabBarAccessibilityLabel: t("Your account"),
           tabBarButtonTestID: "tab-account",
