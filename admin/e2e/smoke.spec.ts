@@ -337,7 +337,9 @@ test("enlarges a card picture under the mouse and on a click", async ({ page }) 
   await expect(zoom).toHaveCount(0);
 
   // The opened card's picture works from the keyboard too.
+  // Until the click takes effect, the panel still shows the first card.
   await row.getByRole("button").first().locator("strong").click();
+  await expect(row).toHaveAttribute("data-current", "true");
   const large = page.getByTestId("stock-panel").getByRole("button", { name: /^Enlarge the picture of / });
   await large.focus();
   await page.keyboard.press("Enter");
