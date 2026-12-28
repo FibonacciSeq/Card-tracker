@@ -712,6 +712,12 @@ public HTTPS domain are configured but not yet validated in production.
 - Removed: saved default filters, the low-stock tile, and the note field for a
   stock adjustment. The adjustment endpoint is unchanged.
 
+### The risk of cancelling is easy to see again — 2026-12-28
+
+- An open hold shows "Risk of cancelling" (low, medium, high, or not known yet)
+  above its cards, with the counts behind it. The new shop pages had only kept
+  the counts, in small print at the bottom.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CustomerReliability, ReservationLine } from "../api/types";
-import { collectedLines, copiesLeft, describeReliability, missingLines, summarize } from "./holds";
+import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, summarize } from "./holds";
 import { getText } from "./locale";
 
 const interpolate = (key: string, params?: Record<string, string | number>) => getText("en", key, params);
@@ -52,12 +52,35 @@ describe("hold lines", () => {
   });
 });
 
+describe("cancelRisk", () => {
+  const past = (label: string, completed = 3) =>
+    ({ label, completed, customer_cancelled: 0, confirmed_then_expired: 0 }) as CustomerReliability;
+
+  it("names the risk behind each label", () => {
+    expect(cancelRisk(past("RELIABLE"))).toEqual({ label: "Low", tone: "good" });
+    expect(cancelRisk(past("SOME_CANCELLATIONS"))).toEqual({ label: "Medium", tone: "plain" });
+    expect(cancelRisk(past("FREQUENT_CANCELLATIONS"))).toEqual({ label: "High", tone: "risk" });
+  });
+
+  it("does not guess from too few holds", () => {
+    expect(cancelRisk(past("NEW", 1)).label).toBe("Not known yet");
+    // Several open holds, none of them finished yet.
+    expect(cancelRisk(past("RELIABLE", 0)).label).toBe("Not known yet");
+  });
+});
+
 describe("describeReliability", () => {
-  const none = { completed: 0, customer_cancelled: 0, confirmed_then_expired: 0 } as CustomerReliability;
+  const none = { total: 9, completed: 0, customer_cancelled: 0, confirmed_then_expired: 0 } as CustomerReliability;
 
   it("says when there is nothing to tell", () => {
     expect(describeReliability(none, "Ana", interpolate)).toBe(
       "Ana has no finished holds here in the last 30 days.",
+    );
+  });
+
+  it("does not claim to know somebody without an account", () => {
+    expect(describeReliability({ ...none, total: 0 }, "Ana", interpolate)).toBe(
+      "Ana has no account, so earlier holds can’t be shown.",
     );
   });
 

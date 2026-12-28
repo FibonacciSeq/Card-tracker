@@ -691,6 +691,15 @@ a {
   color: var(--green);
 }
 
+.pill--risk {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.quiet-box .pill--plain {
+  background: var(--surface);
+}
+
 .item[aria-current="true"] .pill--good {
   background: var(--surface);
 }

@@ -61,16 +61,21 @@ async function apiHeaders(request: APIRequestContext) {
   return { Authorization: `Bearer ${((await login.json()) as { access_token: string }).access_token}` };
 }
 
-async function reserve(request: APIRequestContext, name: string, items: { stock_id: string; quantity: number }[]) {
+async function reserve(
+  request: APIRequestContext,
+  name: string,
+  items: { stock_id: string; quantity: number }[],
+  email = "e2e@example.com",
+) {
   const created = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/reservations`, {
     data: {
-      customer: { name, email: "e2e@example.com", phone: "+381600000000" },
+      customer: { name, email, phone: "+381600000000" },
       note: "Pickup on Saturday",
       items,
     },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
-  return (await created.json()) as { id: string; public_ref: string };
+  return (await created.json()) as { id: string; public_ref: string; access_token: string };
 }
 
 test("rejects a wrong password and then signs in", async ({ page }) => {
@@ -194,7 +199,7 @@ test("takes a hold from the request to the counter", async ({ page, request }) =
   await page.getByRole("link", { name: /^Notifications, \d+ unread$/ }).click();
   await expect(page.getByTestId("notification-list")).toContainText(`New hold ${hold.public_ref}`);
   await page.getByRole("button", { name: "Mark all as read" }).click();
-  await expect(page.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+  await expect(page.getByText("You have read everything.")).toBeVisible();
   await page.getByTestId("notification-list").getByRole("link", { name: `New hold ${hold.public_ref}` }).click();
   await expect(page.getByTestId("hold-ref")).toHaveText(hold.public_ref);
 
@@ -262,6 +267,39 @@ test("hands over some cards, keeps the rest, and cancels with a reason", async (
   await expect(panel).toContainText("They cannot pick it up");
   await expect(page.getByTestId("hold-ref")).toHaveText(hold.public_ref);
   expect(await available(request, item.stock_id)).toBe(item.available - 2);
+});
+
+test("says how likely a customer is to cancel", async ({ page, request }) => {
+  const email = "sava@example.com";
+  const item = (await publicStock(request)).find((entry) => entry.available > 1)!;
+  const ask = () => reserve(request, "Sava Customer", [{ stock_id: item.stock_id, quantity: 1 }], email);
+  const cancel = async (hold: { id: string; access_token: string }) => {
+    const cancelled = await request.post(`${E2E.apiUrl}/v1/reservations/${hold.id}/cancel`, {
+      headers: { "X-Shop-Slug": E2E.slug, "X-Reservation-Token": hold.access_token },
+      data: { reason: "CHANGED_MIND" },
+    });
+    expect(cancelled.ok(), await cancelled.text()).toBeTruthy();
+  };
+
+  // Without an account anybody could have typed this email.
+  const open = await ask();
+  for (let index = 0; index < 3; index += 1) await cancel(await ask());
+  await signIn(page);
+  await page.getByRole("button", { name: /Sava Customer/ }).click();
+  const risk = page.getByTestId("cancel-risk");
+  await expect(risk).toContainText("Not known yet");
+  await expect(risk).toContainText("Sava has no account");
+
+  // Signing in proves the email, and the earlier holds count.
+  const asked = await request.post(`${E2E.apiUrl}/v1/auth/otp/request`, { data: { email } });
+  const { debug_code: code } = (await asked.json()) as { debug_code: string };
+  const verified = await request.post(`${E2E.apiUrl}/v1/auth/otp/verify`, { data: { email, code } });
+  expect(verified.ok(), await verified.text()).toBeTruthy();
+  await page.reload();
+  await expect(risk).toContainText("High");
+  await expect(risk).toContainText("collected 0 of 3 finished holds. Cancelled: 3.");
+  await expect(risk).toContainText("Only your team sees this.");
+  await cancel(open);
 });
 
 test("saves shop settings", async ({ page }) => {

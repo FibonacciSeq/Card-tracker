@@ -7,10 +7,10 @@ import {
   useSettings,
   useUpdateReservationStatus,
 } from "../api/queries";
-import type { CancellationReason, ReservationLine, StaffReservation } from "../api/types";
+import type { CancellationReason, CustomerReliability, ReservationLine, StaffReservation } from "../api/types";
 import { cardDetails } from "../lib/cardText";
 import { formatMoney } from "../lib/format";
-import { collectedLines, copiesLeft, describeReliability, missingLines, summarize, type Picks } from "../lib/holds";
+import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, summarize, type Picks } from "../lib/holds";
 import { useLocale } from "../state/localeContext";
 import { useDateText } from "../state/useDateText";
 import { ContactButtons } from "./ContactButtons";
@@ -143,6 +143,9 @@ function Hold({ hold, onChanged }: { hold: StaffReservation; onChanged?: () => v
       {reason || hold.cancel_note ? (
         <p className="quiet-box">{[reason ? t(reason.label) : "", hold.cancel_note].filter(Boolean).join(": ")}</p>
       ) : null}
+
+      {active && reliability.data ? <CancelRisk summary={reliability.data} name={name} /> : null}
+      {active ? <ErrorNote error={reliability.error} /> : null}
 
       <ul className="lines">
         {hold.lines.map((line) => (
@@ -279,12 +282,24 @@ function Hold({ hold, onChanged }: { hold: StaffReservation; onChanged?: () => v
           <span className="finish__total">{money(hold.total.amount_minor)}</span>
         </p>
       ) : null}
-      {active && reliability.data ? (
-        <p className="muted small">
-          {describeReliability(reliability.data, name, t)} {t("Only your team sees this.")}
-        </p>
-      ) : null}
     </div>
+  );
+}
+
+/** Shown before the cards, so the shop knows it when it decides. */
+function CancelRisk({ summary, name }: { summary: CustomerReliability; name: string }) {
+  const { t } = useLocale();
+  const risk = cancelRisk(summary);
+  return (
+    <section className="quiet-box" aria-label={t("Risk of cancelling")} data-testid="cancel-risk">
+      <p className="row">
+        <strong>{t("Risk of cancelling")}</strong>
+        <span className={`pill pill--${risk.tone}`}>{t(risk.label)}</span>
+      </p>
+      <p className="muted">
+        {describeReliability(summary, name, t)} {t("Only your team sees this.")}
+      </p>
+    </section>
   );
 }
 
