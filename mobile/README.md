@@ -265,6 +265,39 @@ EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npx expo start
 
 The `android/` folder is generated and ignored by Git. Change `app.json` instead.
 
+### Android customer app
+
+The app customers install is signed and always uses the live site. Make its
+signing key once:
+
+```bash
+mobile/scripts/create-signing-key.sh
+```
+
+This writes `android-signing-key.p12` and `android-signing-password.txt` to
+`~/Card-tracker-local` and gives GitHub a copy, as the secrets
+`ANDROID_SIGNING_KEY` and `ANDROID_SIGNING_PASSWORD`. **Keep a safe copy of both
+files.** Android accepts an update only when it is signed with the same key, and
+GitHub does not show a secret again.
+
+Then run the **Android app** workflow by hand with **Customer app** ticked, or:
+
+```bash
+gh workflow run android.yml -f customer_app=true
+```
+
+The finished run holds `card-tracker-customer-app`: an APK that installs directly
+on a phone, and a bundle (AAB) for Google Play. Every build gets a higher version
+code. The addresses of the live site are in `.github/workflows/android.yml`.
+
+To offer it to customers, tick **Also offer the customer app** too, or add
+`-f publish=true`. This makes a public GitHub release. The website shows **Get
+the Android app** on its home page to visitors on Android, with a link to the
+newest release. Phones do not update an app installed this way by themselves.
+
+The customer app does not install over the test app, because their signatures
+differ. Remove the test app first.
+
 ### Push notifications
 
 Push needs a native build on a physical device; Expo Go, simulators, and the web

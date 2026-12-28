@@ -1,7 +1,9 @@
 name: Android app
 
 # Builds an installable test app when something native changes. It loads its
-# pages from a computer running `npx expo start`, see mobile/README.md.
+# pages from a computer running `npx expo start`. Started by hand with "customer
+# app" ticked, it builds the signed app for the live site instead. See
+# mobile/README.md.
 on:
   push:
     paths:
@@ -11,19 +13,28 @@ on:
       - "mobile/package-lock.json"
       - ".github/workflows/android.yml"
   workflow_dispatch:
+    inputs:
+      customer_app:
+        description: "Customer app: signed, for the live site"
+        type: boolean
+        default: false
+      publish:
+        description: "Also offer the customer app for download to everyone"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.customer_app || false }}
   cancel-in-progress: true
 
 jobs:
-  test-app:
-    name: Test app (APK)
+  build:
+    name: ${{ inputs.customer_app && 'Customer app (signed)' || 'Test app (APK)' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
     defaults:
@@ -40,18 +51,100 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      # Fail in seconds, not after a long build.
+      - name: Unpack the signing key
+        if: inputs.customer_app
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY" ] || [ -z "$SIGNING_PASSWORD" ] || [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::The customer app needs the secrets ANDROID_SIGNING_KEY, ANDROID_SIGNING_PASSWORD and GOOGLE_SERVICES_JSON, see mobile/README.md."
+            exit 1
+          fi
+          umask 077
+          base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/signing.p12"
+          keytool -list -keystore "$RUNNER_TEMP/signing.p12" -storepass:env SIGNING_PASSWORD -alias cardtracker > /dev/null
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<PROPERTIES
+          android.injected.signing.store.file=$RUNNER_TEMP/signing.p12
+          android.injected.signing.store.type=pkcs12
+          android.injected.signing.store.password=$SIGNING_PASSWORD
+          android.injected.signing.key.alias=cardtracker
+          android.injected.signing.key.password=$SIGNING_PASSWORD
+          PROPERTIES
+
       - run: npm ci
-      # Without this secret the app still builds, but cannot get push notifications.
+      # Without this secret the test app still builds, but cannot get push notifications.
       - name: Add the Firebase file
         if: env.GOOGLE_SERVICES_JSON != ''
         run: printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
       - run: npx expo prebuild --platform android --no-install
+        env:
+          # Android installs an update only when this number is higher.
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+
       # Phones and tablets sold today use arm64; leaving the rest out halves the build.
-      - run: ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+      - name: Build the test app
+        if: ${{ !inputs.customer_app }}
+        run: ./gradlew :app:assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
         working-directory: mobile/android
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.customer_app }}
         with:
           name: card-tracker-test-app
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      # The APK installs directly on a phone, the bundle (AAB) is for Google Play.
+      - name: Build the customer app
+        if: inputs.customer_app
+        run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://cardtracker-api.vercel.app
+          EXPO_PUBLIC_APP_BASE_URL: https://cardtracker-app.vercel.app
+      - name: Check the signature and the server address
+        if: inputs.customer_app
+        working-directory: mobile/android/app/build/outputs
+        run: |
+          apk=apk/release/app-release.apk
+          signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk")
+          echo "$signer"
+          grep -q "CN=Card Tracker" <<< "$signer"
+          unzip -p "$apk" assets/index.android.bundle > "$RUNNER_TEMP/app.bundle"
+          grep -aqF "https://cardtracker-api.vercel.app" "$RUNNER_TEMP/app.bundle"
+      - uses: actions/upload-artifact@v4
+        if: inputs.customer_app
+        with:
+          name: card-tracker-customer-app
+          path: |
+            mobile/android/app/build/outputs/apk/release/app-release.apk
+            mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+  # The website links to releases/latest/download/card-tracker.apk, so customers
+  # get the new app as soon as this is done.
+  publish:
+    name: Offer the customer app for download
+    if: inputs.customer_app && inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: card-tracker-customer-app
+      - run: |
+          mv apk/release/app-release.apk card-tracker.apk
+          gh release create "android-$GITHUB_RUN_NUMBER" card-tracker.apk --latest \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Card Tracker for Android, build $GITHUB_RUN_NUMBER" \
+            --notes "Download card-tracker.apk on an Android phone and open it to install."
+        env:
+          GH_TOKEN: ${{ github.token }}

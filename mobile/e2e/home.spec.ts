@@ -203,3 +203,27 @@ test("shops show their hours, and those done for today come last", async ({ page
   await page.getByRole("button", { name: "Open 24/7" }).click();
   await expect(page.getByText("Open 24 hours")).toHaveCount(7);
 });
+
+test.describe("on an Android phone", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("the website offers the Android app", async ({ page }) => {
+    let asked = "";
+    await page.route("https://github.com/**", (route) => {
+      asked = route.request().url();
+      return route.fulfill({ body: "app" });
+    });
+    await open(page);
+    await page.getByRole("button", { name: "Get the Android app" }).click();
+    await expect.poll(() => asked).toMatch(/\/releases\/latest\/download\/card-tracker\.apk$/);
+  });
+});
+
+test("other devices are not offered the Android app", async ({ page }) => {
+  await open(page);
+  await expect(page.getByText("All shops")).toBeVisible();
+  await expect(page.getByText("Get the Android app")).toHaveCount(0);
+});
