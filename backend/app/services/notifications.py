@@ -10,7 +10,7 @@ challenge tables.
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import String, cast, select
 
@@ -40,6 +40,7 @@ from app.constants import (
     NotificationStatus,
 )
 from app.security import restock_unsubscribe_token
+from app.timeutils import as_utc, shop_zone
 
 
 def enqueue(
@@ -142,26 +143,45 @@ def _money(amount_minor: int | None, currency: str | None) -> str:
     return f"{amount_minor / 100:.2f} {currency or ''}".strip()
 
 
-def _when(value: str | None) -> str:
-    if not value:
+def _when(value: str | None, tenant: models.Tenant) -> str:
+    """The time on the shop's clock, for example "Wed 1 Jul, 18:00"."""
+    moment = as_utc(datetime.fromisoformat(value)) if value else None
+    if moment is None:
         return "—"
-    return value.replace("T", " ")[:16] + " UTC"
+    local = moment.astimezone(shop_zone(tenant.timezone))
+    return f"{local:%a} {local.day} {local:%b}, {local:%H:%M}"
+
+
+def _taken_off(payload: dict) -> str:
+    """The cards that left a hold, for example "2 x Opt, 1 x Shock", or nothing."""
+    return ", ".join(f"{card['quantity']} x {card['name']}" for card in payload.get("taken_off") or [])
+
+
+def _app_url(path: str) -> str:
+    base = (settings.public_app_url or "").rstrip("/")
+    if not base:
+        return f"cardtracker:/{path}"
+    if "://" not in base:
+        base = f"https://{base}"
+    return f"{base}{path}"
 
 
 def app_card_url(tenant: models.Tenant, payload: dict) -> str:
     """Canonical public URL that opens the card (or shop) in the customer app."""
-    slug = str(payload.get("shop_slug") or tenant.slug)
-    stock_id = payload.get("stock_id")
-    path = f"/shop/{slug}"
-    if stock_id:
-        path = f"{path}/card/{stock_id}"
+    path = f"/shop/{payload.get('shop_slug') or tenant.slug}"
+    if payload.get("stock_id"):
+        path = f"{path}/card/{payload['stock_id']}"
+    return _app_url(path)
 
-    base = (settings.public_app_url or "").rstrip("/")
-    if not base:
-        return f"cardtracker://shop/{slug}" if not stock_id else f"cardtracker://shop/{slug}/card/{stock_id}"
-    if "://" not in base:
-        base = f"https://{base}"
-    return f"{base}{path}"
+
+def push_url(row: models.Notification, tenant: models.Tenant) -> str:
+    """What a tap on the notification opens: the hold, the special order, the card or the shop."""
+    payload = row.payload or {}
+    if payload.get("reservation_id"):
+        return _app_url(f"/reservation/{payload['reservation_id']}")
+    if payload.get("request_id"):
+        return _app_url(f"/requests/{payload['request_id']}")
+    return app_card_url(tenant, payload)
 
 
 def unsubscribe_url(
@@ -308,7 +328,7 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         subject = f"Reservation {ref} confirmed"
         body = (
             f"Good news — your reservation {ref} at {shop} is confirmed.\n"
-            f"Please collect it before {_when(payload.get('expires_at'))}.\n"
+            f"Please collect it before {_when(payload.get('expires_at'), tenant)}.\n"
             f"The shop has seen the order, so cancel it directly with the shop."
         )
         return subject, body
@@ -317,7 +337,7 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         subject = f"Your cards are ready — {ref}"
         body = (
             f"Your reservation {ref} at {shop} is ready for pickup.\n"
-            f"We will hold it until {_when(payload.get('expires_at'))}."
+            f"We will hold it until {_when(payload.get('expires_at'), tenant)}."
         )
         return subject, body
 
@@ -326,6 +346,8 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         body = f"Reservation {ref} at {shop} has been cancelled and the cards released."
         if payload.get("reason"):
             body += f" Reason: {payload['reason']}."
+        if _taken_off(payload):
+            body += f"\nThe shop took these off: {_taken_off(payload)}."
         return subject, body
 
     if kind == RESERVATION_EXPIRED:
@@ -346,11 +368,20 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
     if kind == RESERVATION_COMPLETED:
         subject = f"Thanks for collecting {ref}"
         body = f"Reservation {ref} at {shop} is complete. The cards are now marked as sold."
+        if _taken_off(payload):
+            body += f"\nNot included: {_taken_off(payload)}."
         return subject, body
 
     if kind == RESERVATION_UPDATED:
         subject = f"Reservation {ref} updated"
-        body = f"Reservation {ref} at {shop} was updated.\nCurrent status: {payload.get('status', 'UPDATED')}."
+        if _taken_off(payload):
+            subject = f"Cards taken off reservation {ref}"
+            body = (
+                f"{shop} took these off your reservation {ref}: {_taken_off(payload)}.\n"
+                f"Your other cards are still on it."
+            )
+        else:
+            body = f"Part of your reservation {ref} at {shop} is collected.\nYour other cards are still on it."
         return subject, body
 
     if kind == CARD_REQUEST_CREATED:
@@ -370,7 +401,7 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
             f"{shop} can source {payload.get('requested_name', 'your card')} "
             f"({payload.get('finish', 'nonfoil')}, {payload.get('condition', 'NM')}).\n\n"
             f"Quote: {_money(payload.get('quote_price_minor'), payload.get('currency'))}\n"
-            f"Valid until: {_when(payload.get('quote_expires_at'))}\n"
+            f"Valid until: {_when(payload.get('quote_expires_at'), tenant)}\n"
             f"Note from the shop: {payload.get('vendor_note') or '—'}\n\n"
             f"Accept or cancel the quote in the app."
         )
@@ -406,7 +437,7 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
         subject = f"Your special order {ref} is reserved"
         body = (
             f"The card you asked for is in and reserved under {payload.get('reservation_ref', '')}.\n"
-            f"Please collect it before {_when(payload.get('expires_at'))}."
+            f"Please collect it before {_when(payload.get('expires_at'), tenant)}."
         )
         return subject, body
 

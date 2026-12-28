@@ -177,6 +177,7 @@ def quote(
             tenant.id,
             CARD_REQUEST_QUOTED,
             {
+                "request_id": str(row.id),
                 "public_ref": row.public_ref,
                 "requested_name": row.requested_name,
                 "finish": row.finish,
@@ -208,6 +209,7 @@ def decline(db: Session, tenant: models.Tenant, row: models.CardRequest, note: s
             tenant.id,
             CARD_REQUEST_DECLINED,
             {
+                "request_id": str(row.id),
                 "public_ref": row.public_ref,
                 "requested_name": row.requested_name,
                 "vendor_note": row.vendor_note,
@@ -232,7 +234,11 @@ def accept(db: Session, tenant: models.Tenant, row: models.CardRequest) -> model
                 db,
                 tenant.id,
                 CARD_REQUEST_EXPIRED,
-                {"public_ref": row.public_ref, "requested_name": row.requested_name},
+                {
+                    "request_id": str(row.id),
+                    "public_ref": row.public_ref,
+                    "requested_name": row.requested_name,
+                },
                 user_id=row.customer_id,
                 push=True,
             )
@@ -286,14 +292,20 @@ def convert(
     tenant: models.Tenant,
     row: models.CardRequest,
     quantity: int | None = None,
+    stock_id: uuid.UUID | None = None,
 ) -> tuple[models.CardRequest, models.Reservation]:
+    """Put the ordered card on hold.
+
+    A customer can ask for a card by name only. The shop then says which card
+    in its stock is meant with ``stock_id``; otherwise the order already knows.
+    """
     _lock(db, row)
     if row.status != "ACCEPTED":
         raise CardRequestError("invalid_status", "Only an accepted request can be converted.", 409)
-    if row.card_id is None:
+    if row.card_id is None and stock_id is None:
         raise CardRequestError(
             "no_catalog_card",
-            "This request has no catalog card. Add the card to the catalog first.",
+            "The customer typed this card's name. Choose the card in your stock.",
             409,
         )
 
@@ -302,7 +314,7 @@ def convert(
         .where(
             models.Stock.tenant_id == tenant.id,
             models.Stock.archived_at.is_(None),
-            models.Stock.card_id == row.card_id,
+            models.Stock.card_id == row.card_id if row.card_id is not None else models.Stock.id == stock_id,
             models.Stock.finish == row.finish,
             models.Stock.condition == row.condition,
             models.Stock.language == row.language,
@@ -346,6 +358,10 @@ def convert(
         customer_id=row.customer_id,
     )
 
+    if row.card_id is None:
+        row.card_id = stock.card_id
+        row.set_code = stock.card.set_code.upper()
+        row.collector_number = stock.card.collector_number.upper()
     row.status = "CONVERTED"
     row.reservation_id = reservation.id
     row.updated_at = models.utcnow()
@@ -355,6 +371,8 @@ def convert(
             tenant.id,
             CARD_REQUEST_CONVERTED,
             {
+                "request_id": str(row.id),
+                "reservation_id": str(reservation.id),
                 "public_ref": row.public_ref,
                 "reservation_ref": reservation.public_ref,
                 "expires_at": reservation.expires_at.isoformat() if reservation.expires_at else None,
@@ -403,7 +421,11 @@ def expire_due_quotes(db: Session, now: datetime | None = None) -> int:
                     db,
                     tenant.id,
                     CARD_REQUEST_EXPIRED,
-                    {"public_ref": row.public_ref, "requested_name": row.requested_name},
+                    {
+                        "request_id": str(row.id),
+                        "public_ref": row.public_ref,
+                        "requested_name": row.requested_name,
+                    },
                     user_id=row.customer_id,
                     push=True,
                 )

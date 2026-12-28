@@ -1910,6 +1910,8 @@ export interface components {
         ConvertIn: {
             /** Quantity */
             quantity?: number | null;
+            /** Stock Id */
+            stock_id?: string | null;
         };
         /** CustomerIn */
         CustomerIn: {
@@ -3351,6 +3353,11 @@ export interface components {
              */
             restock_waiting: number;
             price: components["schemas"]["Money"];
+            /**
+             * Keep Price
+             * @default false
+             */
+            keep_price: boolean;
             /** Is Online */
             is_online: boolean;
             /** Archived At */
@@ -3489,6 +3496,8 @@ export interface components {
             price_minor: number;
             /** Currency */
             currency?: string | null;
+            /** Keep Price */
+            keep_price?: boolean | null;
             /**
              * Is Online
              * @default true
@@ -3608,6 +3617,8 @@ export interface components {
             expected_quantity?: number | null;
             /** Price Minor */
             price_minor?: number | null;
+            /** Keep Price */
+            keep_price?: boolean | null;
             /** Is Online */
             is_online?: boolean | null;
         };

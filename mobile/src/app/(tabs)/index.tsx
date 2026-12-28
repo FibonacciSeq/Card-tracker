@@ -279,7 +279,7 @@ export default function HomeScreen() {
                 {shopsReady && shops.isError && !shops.data ? (
                   <ErrorState
                     message={
-                      t("We could not reach the shop directory. Check that the API is running and try again.")
+                      t("We could not load the shops. Check your connection and try again.")
                     }
                     onRetry={() => void shops.refetch()}
                   />
@@ -289,7 +289,7 @@ export default function HomeScreen() {
                   <EmptyState
                     icon="storefront-outline"
                     title={t("No shops yet")}
-                    body={t("Start the demo API and seed a shop, then pull to refresh.")}
+                    body={t("There are no shops to show right now. Please check back later.")}
                     actionLabel={t("Try again")}
                     onAction={() => void shops.refetch()}
                   />
@@ -486,7 +486,7 @@ function SearchResults({
       {shops.isError ? (
         <ErrorState
           message={
-            t("We could not reach the shop directory. Check that the API is running and try again.")
+            t("We could not load the shops. Check your connection and try again.")
           }
           onRetry={() => void shops.refetch()}
         />

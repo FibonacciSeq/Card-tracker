@@ -323,8 +323,13 @@ def apply_rows(
     rows: list[ImportRow],
     *,
     dry_run: bool,
+    follows_market: bool = False,
 ) -> tuple[int, int, int, list[RowError]]:
-    """Apply parsed rows and return (created, updated, unchanged, errors)."""
+    """Apply parsed rows and return (created, updated, unchanged, errors).
+
+    ``follows_market``: the shop's prices follow Scryfall, so prices it chose to
+    keep stay as they are.
+    """
     errors: list[RowError] = []
     created = updated = unchanged = 0
 
@@ -393,10 +398,11 @@ def apply_rows(
             continue
 
         restore = stock.archived_at is not None
+        price_minor = stock.price_minor if follows_market and stock.keep_price else row.price_minor
         if (
             not restore
             and stock.quantity == row.quantity
-            and stock.price_minor == row.price_minor
+            and stock.price_minor == price_minor
             and stock.is_online == row.is_online
         ):
             unchanged += 1
@@ -411,7 +417,7 @@ def apply_rows(
             arrived.append(stock)
         stock.archived_at = None
         stock.quantity = row.quantity
-        stock.price_minor = row.price_minor
+        stock.price_minor = price_minor
         stock.is_online = row.is_online
         stock.updated_at = models.utcnow()
         stock_archive.archive_if_empty(stock)

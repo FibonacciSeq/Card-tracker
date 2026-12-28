@@ -427,6 +427,14 @@ def get_reservation(db: Session, tenant_id: uuid.UUID, reservation_id: uuid.UUID
     return reservation
 
 
+def _update_total(reservation: models.Reservation) -> None:
+    """Count only the copies still on the hold, or all of them once none are left."""
+    kept = sum(line.unit_price_minor * (line.quantity - line.cancelled_quantity) for line in reservation.lines)
+    asked = sum(line.unit_price_minor * line.quantity for line in reservation.lines)
+    anything_left = any(line.quantity > line.cancelled_quantity for line in reservation.lines)
+    reservation.total_minor = kept if anything_left else asked
+
+
 def _reason_text(reason: str | None, reason_code: str | None, note: str | None) -> str | None:
     """Build the human-readable reason stored on the reservation and notices."""
     label = CANCELLATION_REASON_LABELS.get(reason_code or "", reason_code) if reason_code else None
@@ -486,6 +494,7 @@ def _release(
             )
         )
 
+    _update_total(reservation)
     now = models.utcnow()
     sold_any = any(line.completed_quantity > 0 for line in reservation.lines)
     if sold_any:
@@ -761,6 +770,7 @@ def complete_reservation(
         for stock in stocks.values():
             stock_archive.archive_if_empty(stock)
 
+        _update_total(locked)
         resolved = all(line.completed_quantity + line.cancelled_quantity == line.quantity for line in locked.lines)
         sold_any = False
         if resolved:
@@ -780,9 +790,12 @@ def complete_reservation(
                     "reservation_id": str(locked.id),
                     "public_ref": locked.public_ref,
                     "status": locked.status,
+                    "taken_off": [
+                        {"name": res_line.name, "quantity": cancel_q} for res_line, _, cancel_q in plan if cancel_q
+                    ],
                 },
                 user_id=locked.customer_id,
-                push=resolved,
+                push=resolved or bool(released_stocks),
             )
 
         if released_stocks:

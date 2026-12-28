@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CustomerReliability, ReservationLine } from "../api/types";
-import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, summarize } from "./holds";
+import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, shownCopies, summarize } from "./holds";
 import { getText } from "./locale";
 
 const interpolate = (key: string, params?: Record<string, string | number>) => getText("en", key, params);
@@ -22,6 +22,15 @@ describe("hold lines", () => {
   it("counts the copies that are still open", () => {
     expect(lines.map(copiesLeft)).toEqual([1, 3, 0]);
     expect(copiesLeft(line("odd", 1, 1, 1, 1))).toBe(0);
+  });
+
+  it("shows what stayed on the hold, as its total does", () => {
+    const off = line("off", 2, 100, 0, 2);
+    expect(shownCopies(line("open", 3, 100, 1), lines)).toEqual({ copies: 2, counts: true });
+    expect(shownCopies(line("part", 2, 100, 1, 1), lines)).toEqual({ copies: 1, counts: true });
+    expect(shownCopies(off, [...lines, off])).toEqual({ copies: 2, counts: false });
+    // Nothing stayed: the hold shows what was asked for.
+    expect(shownCopies(off, [off])).toEqual({ copies: 2, counts: true });
   });
 
   it("adds up copies, checks and money", () => {

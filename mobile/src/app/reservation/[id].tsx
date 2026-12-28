@@ -43,6 +43,7 @@ import {
   cancellationReasonLabel,
 } from "../../lib/cancellation";
 import { formatDateTime, formatMoney, formatRemaining } from "../../lib/format";
+import { holdLine } from "../../lib/holdLines";
 import { hasRunOut, holdEnd, isOpenHold } from "../../lib/holdTime";
 import { copyText, printText } from "../../lib/stockText";
 import { useNow } from "../../lib/useNow";
@@ -278,28 +279,38 @@ export default function ReservationScreen() {
           right={
             <>
               <Panel title={t("Your cards")}>
-                {reservation.lines.map((line) => (
-                  <View key={line.line_id} style={styles.line}>
-                    <View style={styles.lineBody}>
-                      <Text style={styles.label}>
-                        {line.quantity > 1 ? `${line.quantity} × ` : ""}
-                        {line.name}
-                      </Text>
-                      <Text style={styles.small}>
-                        {[printText(line), copyText(line, t)].filter(Boolean).join(", ")}
+                {reservation.lines.map((line) => {
+                  const { copies, takenOff, counts } = holdLine(line, reservation.lines);
+                  return (
+                    <View key={line.line_id} style={styles.line}>
+                      <View style={styles.lineBody}>
+                        <Text style={styles.label}>
+                          {copies > 1 ? `${copies} × ` : ""}
+                          {line.name}
+                        </Text>
+                        <Text style={styles.small}>
+                          {[printText(line), copyText(line, t)].filter(Boolean).join(", ")}
+                        </Text>
+                        {takenOff > 0 ? (
+                          <Text style={styles.takenOff}>
+                            {counts
+                              ? t("{count} {count|copy|copies} taken off this hold", { count: takenOff })
+                              : t("Taken off this hold")}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Text style={counts ? styles.body : styles.struck}>
+                        {formatMoney(
+                          {
+                            amount_minor: line.unit_price.amount_minor * copies,
+                            currency: line.unit_price.currency,
+                          },
+                          locale,
+                        )}
                       </Text>
                     </View>
-                    <Text style={styles.body}>
-                      {formatMoney(
-                        {
-                          amount_minor: line.unit_price.amount_minor * line.quantity,
-                          currency: line.unit_price.currency,
-                        },
-                        locale,
-                      )}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
                 <View style={styles.total}>
                   <Text style={styles.note}>{t("Total")}</Text>
                   <Text style={styles.totalValue}>{formatMoney(reservation.total, locale)}</Text>
@@ -430,6 +441,8 @@ const createStyles = (colors: Colors) => {
     body: ui.body,
     note: ui.note,
     small: ui.small,
+    takenOff: { ...ui.small, color: colors.accentText },
+    struck: { ...ui.body, color: colors.inkMuted, textDecorationLine: "line-through" },
     label: ui.label,
     line: { flexDirection: "row", gap: spacing.md },
     lineBody: { flex: 1, minWidth: 0 },

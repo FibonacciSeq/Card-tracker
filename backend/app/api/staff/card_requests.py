@@ -113,7 +113,7 @@ def convert_card_request(
 ):
     tenant = _tenant(db, user)
     row = _get_card_request(db, _staff_tenant(user), request_id)
-    row, reservation = card_request_service.convert(db, tenant, row, payload.quantity)
+    row, reservation = card_request_service.convert(db, tenant, row, payload.quantity, payload.stock_id)
     audit.record(
         db,
         tenant_id=_staff_tenant(user),

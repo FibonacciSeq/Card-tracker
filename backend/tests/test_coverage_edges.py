@@ -99,10 +99,10 @@ def test_notification_helpers_cover_all_branches():
 def test_notification_money_when_and_url_helpers():
     assert notifications._money(None, None) == "—"
     assert notifications._money(1234, None) == "12.34"
-    assert notifications._when(None) == "—"
-    assert notifications._when("2026-01-02T03:04:05") == "2026-01-02 03:04 UTC"
-
-    tenant: Any = SimpleNamespace(id=uuid.uuid4(), slug="bolt-shop")
+    tenant: Any = SimpleNamespace(id=uuid.uuid4(), slug="bolt-shop", timezone="Europe/Belgrade")
+    assert notifications._when(None, tenant) == "—"
+    assert notifications._when("2026-01-02T03:04:05", tenant) == "Fri 2 Jan, 04:04"
+    assert notifications._when("2026-07-01T16:00:00+00:00", tenant) == "Wed 1 Jul, 18:00"
     assert (
         notifications.app_card_url(tenant, {"stock_id": "s1"}) == "https://app.cardtracker.local/shop/bolt-shop/card/s1"
     )

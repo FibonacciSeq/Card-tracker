@@ -735,6 +735,26 @@ public HTTPS domain are configured but not yet validated in production.
   above its cards, with the counts behind it. The new shop pages had only kept
   the counts, in small print at the bottom.
 
+### Holds, orders, prices and messages that went wrong — 2026-12-28
+
+- A special order for a card the customer only typed can become a hold: the shop
+  chooses the card from its stock. Before, such an order was stuck once accepted.
+- Shops whose prices follow Scryfall can keep a price of their own. Typing a
+  price turns **Keep my price** on; neither the nightly update nor an import
+  changes that price until it is turned off.
+- When a shop takes missing cards off a hold, the total goes down with them, the
+  customer's hold page marks them, and the customer gets a push notification
+  that names them.
+- A sold-out card keeps its page, and a search in the shop finds it, so
+  customers can ask to hear when it is back. The shelf itself and the filters'
+  choices still leave it out.
+- Notifications give times on the shop's clock instead of in UTC, and a tap on
+  one about a hold or special order opens that hold or order.
+- The admin no longer says "Not collected in time" about a request nobody
+  answered, and the customer app no longer shows developer instructions.
+- Migration `0030_keep_price_and_hold_totals` adds `stock.keep_price` and
+  corrects the totals of holds saved before.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

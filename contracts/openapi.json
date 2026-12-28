@@ -6000,6 +6000,18 @@
               }
             ],
             "title": "Quantity"
+          },
+          "stock_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Id"
           }
         },
         "type": "object",
@@ -9567,6 +9579,11 @@
           "price": {
             "$ref": "#/components/schemas/Money"
           },
+          "keep_price": {
+            "type": "boolean",
+            "title": "Keep Price",
+            "default": false
+          },
           "is_online": {
             "type": "boolean",
             "title": "Is Online"
@@ -9914,6 +9931,17 @@
             ],
             "title": "Currency"
           },
+          "keep_price": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Price"
+          },
           "is_online": {
             "type": "boolean",
             "title": "Is Online",
@@ -10257,6 +10285,17 @@
               }
             ],
             "title": "Price Minor"
+          },
+          "keep_price": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Price"
           },
           "is_online": {
             "anyOf": [

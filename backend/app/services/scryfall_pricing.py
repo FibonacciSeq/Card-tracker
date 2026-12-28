@@ -157,7 +157,10 @@ def reprice_tenant_stock(
     tenant: models.Tenant,
     pricing: dict[str, int],
 ) -> tuple[int, int]:
-    """Reprice from catalog market data, returning changed and skipped rows."""
+    """Reprice from catalog market data, returning changed and skipped rows.
+
+    Prices the shop chose to keep are left alone and count as neither.
+    """
     currency = tenant.currency.upper()
     rows = db.execute(
         select(models.Stock, models.Card)
@@ -165,6 +168,7 @@ def reprice_tenant_stock(
         .where(
             models.Stock.tenant_id == tenant.id,
             models.Stock.archived_at.is_(None),
+            models.Stock.keep_price.is_(False),
         )
     ).all()
     markets = [_market_price(card.scryfall_prices, stock.finish, currency) for stock, card in rows]

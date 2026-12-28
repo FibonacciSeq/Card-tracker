@@ -97,7 +97,7 @@ export function StockCard({
         </View>
         <View style={styles.bottom}>
           <Price item={item} />
-          <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} quantity={quantity} />
+          <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} onPress={onPress} quantity={quantity} />
         </View>
       </View>
     </View>
@@ -149,7 +149,7 @@ export function StockTile({
           onPress={onToggleWishlist}
         />
       </View>
-      <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} quantity={quantity} stretch />
+      <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} onPress={onPress} quantity={quantity} stretch />
     </View>
   );
 }
@@ -165,18 +165,30 @@ function Price({ item }: { item: StockItem }) {
   );
 }
 
-/** Adds the card to the hold, and then changes how many. Nothing when it is sold out. */
+/** Adds the card to the hold, and then changes how many. Sold out, it leads to the restock alert on the card's page. */
 function HoldControl({
   item,
   quantity,
   onAdd,
   onChangeQuantity,
+  onPress,
   stretch = false,
-}: Pick<StockCardProps, "item" | "quantity" | "onAdd" | "onChangeQuantity"> & { stretch?: boolean }) {
+}: Pick<StockCardProps, "item" | "quantity" | "onAdd" | "onChangeQuantity" | "onPress"> & { stretch?: boolean }) {
   const { styles } = useTheme(createStyles);
   const { t } = useLocale();
   const name = item.card.name;
-  if (item.available <= 0) return null;
+  if (item.available <= 0) {
+    return (
+      <Pressable
+        accessibilityLabel={t("Tell me when {name} is back", { name })}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [styles.add, pressed && styles.pressed]}
+      >
+        <Text style={styles.addLabel}>{t("Notify me")}</Text>
+      </Pressable>
+    );
+  }
   if (quantity > 0) {
     return (
       <Stepper

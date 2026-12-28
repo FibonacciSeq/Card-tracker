@@ -16,13 +16,21 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def _assert_hidden_from_customers(client, tenant, stock):
+def _assert_sold_out_for_customers(client, tenant, stock):
+    """Gone from the shelf, but still found by name, to ask for a restock alert."""
     listed = client.get(f"/v1/shops/{tenant.slug}/stock")
     assert listed.status_code == 200
     assert stock.id not in {uuid.UUID(item["stock_id"]) for item in listed.json()["items"]}
 
     detail = client.get(f"/v1/shops/{tenant.slug}/stock/{stock.id}")
-    assert detail.status_code == 404
+    assert detail.status_code == 200
+    assert detail.json()["available"] == 0
+
+    def found(**params) -> list[str]:
+        return _stock_ids(client.get(f"/v1/shops/{tenant.slug}/stock", params={"query": "bolt", **params}))
+
+    assert str(stock.id) in found()
+    assert str(stock.id) not in found(available_only=True)
 
     facets = client.get(f"/v1/shops/{tenant.slug}/facets").json()
     assert stock.finish not in [item["value"] for item in facets["finishes"]]
@@ -43,7 +51,7 @@ def test_selling_last_copy_archives_and_hides_it(client, tenant, stock, auth, db
 
     assert _stock_ids(client.get("/v1/staff/stock", headers=auth)) == []
     assert _stock_ids(client.get("/v1/staff/stock?archived=true", headers=auth)) == [str(stock.id)]
-    _assert_hidden_from_customers(client, tenant, stock)
+    _assert_sold_out_for_customers(client, tenant, stock)
 
 
 def test_adjusting_to_zero_archives_and_hides_it(client, tenant, stock, auth, db):
@@ -57,7 +65,7 @@ def test_adjusting_to_zero_archives_and_hides_it(client, tenant, stock, auth, db
     db.expire_all()
     assert db.get(models.Stock, stock.id).archived_at is not None
     assert _stock_ids(client.get("/v1/staff/stock", headers=auth)) == []
-    _assert_hidden_from_customers(client, tenant, stock)
+    _assert_sold_out_for_customers(client, tenant, stock)
 
 
 def test_setting_quantity_to_zero_archives_and_hides_it(client, tenant, stock, auth, db):
@@ -70,7 +78,7 @@ def test_setting_quantity_to_zero_archives_and_hides_it(client, tenant, stock, a
 
     db.expire_all()
     assert db.get(models.Stock, stock.id).archived_at is not None
-    _assert_hidden_from_customers(client, tenant, stock)
+    _assert_sold_out_for_customers(client, tenant, stock)
 
 
 def test_completing_reservation_for_last_copy_archives_it(client, tenant, stock, reservation_payload, auth, db):
@@ -84,7 +92,7 @@ def test_completing_reservation_for_last_copy_archives_it(client, tenant, stock,
     db.expire_all()
     row = db.get(models.Stock, stock.id)
     assert row is not None and row.quantity == 0 and row.archived_at is not None
-    _assert_hidden_from_customers(client, tenant, stock)
+    _assert_sold_out_for_customers(client, tenant, stock)
 
 
 def test_zero_quantity_csv_import_archives_the_row(client, tenant, stock, auth, db):
@@ -100,7 +108,7 @@ def test_zero_quantity_csv_import_archives_the_row(client, tenant, stock, auth, 
 
     db.expire_all()
     assert db.get(models.Stock, stock.id).archived_at is not None
-    _assert_hidden_from_customers(client, tenant, stock)
+    _assert_sold_out_for_customers(client, tenant, stock)
 
 
 def test_creating_empty_stock_archives_it(client, tenant, card, auth, db):
@@ -196,7 +204,7 @@ def test_legacy_zero_row_is_hidden_even_without_archiving(client, tenant, card, 
     db.add(row)
     db.commit()
 
-    _assert_hidden_from_customers(client, tenant, row)
+    _assert_sold_out_for_customers(client, tenant, row)
 
 
 def test_confirm_all_stale_only_touches_stale_online_nonempty_stock(

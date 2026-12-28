@@ -36,6 +36,13 @@ describe("notificationTargetPath", () => {
     ).toBe("/shop/bolt-shop/card/11111111-1111-1111-1111-111111111111");
   });
 
+  it("opens the hold or the special order a notification is about", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    expect(notificationTargetPath({ url: `https://app.example.com/reservation/${id}` })).toBe(`/reservation/${id}`);
+    expect(notificationTargetPath({ url: `cardtracker://requests/${id}` })).toBe(`/requests/${id}`);
+    expect(notificationTargetPath({ url: "https://app.example.com/reservation/new" })).toBeNull();
+  });
+
   it("ignores malformed payloads and foreign links", () => {
     expect(notificationTargetPath(null)).toBeNull();
     expect(notificationTargetPath("cardtracker://shop/bolt-shop")).toBeNull();
