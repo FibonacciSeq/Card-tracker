@@ -4,9 +4,9 @@ import type { ComponentProps } from "react";
 import { Platform, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useBarInset } from "../../state/barInset";
 import { useLocale } from "../../state/locale";
 import { useTheme } from "../../state/theme";
+import { useBarInset, useWide } from "../../state/wide";
 import { pageWidth, radii, spacing, type } from "../../theme";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
@@ -57,13 +57,14 @@ export default function TabsLayout() {
   const { t } = useLocale();
   const insets = useSafeAreaInsets();
   const barInset = useBarInset();
+  const wide = useWide();
 
   return (
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: "600", fontSize: type.heading },
+        headerTitleStyle: { fontWeight: "600", fontSize: wide ? type.title : type.heading },
         headerShadowVisible: false,
         headerTitleContainerStyle: Platform.OS === "web" ? { marginStart: barInset + spacing.lg } : undefined,
         sceneStyle: { backgroundColor: colors.background },
@@ -81,8 +82,8 @@ export default function TabsLayout() {
                 paddingBottom: insets.bottom,
               }
             : {}),
-          // In a wide window the bar is as wide as the panels above it.
-          ...(barInset > 0
+          // The top menu takes over; until then the bar is as wide as the panels above it.
+          ...(wide ? { display: "none" as const } : barInset > 0
             ? {
                 width: pageWidth - 2 * spacing.lg,
                 alignSelf: "center",
@@ -161,7 +162,7 @@ export default function TabsLayout() {
         options={{
           title: t("Your account"),
           // Follows the back arrow, which already stands at the edge of the page.
-          headerTitleContainerStyle: Platform.OS === "web" ? { marginStart: 4 } : undefined,
+          ...(Platform.OS === "web" && !wide ? { headerTitleContainerStyle: { marginStart: 4 } } : {}),
           tabBarLabel: t("Account"),
           tabBarAccessibilityLabel: t("Your account"),
           tabBarButtonTestID: "tab-account",

@@ -654,6 +654,23 @@ public HTTPS domain are configured but not yet validated in production.
   as its panels. On a phone the tab bar still fills the screen.
 - The page width is set once, as `pageWidth` in `mobile/src/theme.ts`.
 
+### Customer pages fill a PC screen — 2026-12-28
+
+- From 1,000 px wide, the customer site uses pages of up to 1,200 px instead of
+  720. Phones and narrower windows keep their layout, and a window that is
+  resized switches by itself.
+- One menu at the top replaces the tab bar there. It has the page's search, the
+  scan button, and the account, and stays in place on every page.
+- Home has the shops on the left and the wishlist, special orders, list search,
+  and past holds on the right. The wishlist says which shop has each card.
+- A shop keeps its details and filters in view on the left, next to a grid of
+  cards with large pictures. Filters apply as they are set.
+- A card shows its picture on the left and its price and details on the right.
+  The other pages use two columns; signing in stays narrow.
+- An odd last tile under "All shops" now lines up with the tiles above it.
+- Sizes are in `mobile/src/theme.ts` (`widePageFrom`, `widePageWidth`), and
+  `useWide` in `mobile/src/state/wide.ts` tells a page which layout to use.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

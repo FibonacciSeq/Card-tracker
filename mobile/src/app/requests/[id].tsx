@@ -16,6 +16,7 @@ import {
   useMyCardRequest,
 } from "../../api/queries";
 import type { AccountCardRequest, CardRequest } from "../../api/types";
+import { Columns } from "../../components/Columns";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
@@ -197,108 +198,117 @@ export default function RequestScreen() {
           />
         }
       >
-        <OrderHero
-          message={statusMessage(request.status, quoteExpired, t)}
-          reference={request.public_ref}
-          shopName={shopName}
-          status={request.status}
-        >
-          {request.status === "ACCEPTED" ? (
-            <Text style={styles.body}>
-              {t("It will reserve the card at its current shelf price and let you know when it is ready.")}
-            </Text>
-          ) : null}
-          {request.status === "CONVERTED" ? (
-            <Text style={styles.body}>
-              {request.reservation_ref
-                ? t("Your card is reserved under #{reservationRef}. Show that reference at the shop when you collect it.", {
-                    reservationRef: request.reservation_ref,
-                  })
-                : t("Show the hold's code at the shop when you collect it.")}
-            </Text>
-          ) : null}
-          {showsSavedCopy ? (
-            <Text style={styles.small}>{t("Showing the copy saved on this device.")}</Text>
-          ) : null}
-        </OrderHero>
+        <Columns
+          left={
+            <>
+              <OrderHero
+                message={statusMessage(request.status, quoteExpired, t)}
+                reference={request.public_ref}
+                shopName={shopName}
+                status={request.status}
+              >
+                {request.status === "ACCEPTED" ? (
+                  <Text style={styles.body}>
+                    {t("It will reserve the card at its current shelf price and let you know when it is ready.")}
+                  </Text>
+                ) : null}
+                {request.status === "CONVERTED" ? (
+                  <Text style={styles.body}>
+                    {request.reservation_ref
+                      ? t("Your card is reserved under #{reservationRef}. Show that reference at the shop when you collect it.", {
+                          reservationRef: request.reservation_ref,
+                        })
+                      : t("Show the hold's code at the shop when you collect it.")}
+                  </Text>
+                ) : null}
+                {showsSavedCopy ? (
+                  <Text style={styles.small}>{t("Showing the copy saved on this device.")}</Text>
+                ) : null}
+              </OrderHero>
 
-        {request.status === "QUOTED" && request.quote_price ? (
-          <Panel tone={quoteExpired ? "plain" : "answer"} title={t("The shop's quote")}>
-            <View>
-              <Text style={styles.price}>{formatMoney(request.quote_price, locale)}</Text>
-              {request.quote_expires_at ? (
-                <Text style={styles.label}>
-                  {quoteExpired
-                    ? t("This quote has expired")
-                    : t("Accept within {remaining}", {
-                        remaining: formatRemaining(request.quote_expires_at, now, t),
-                      })}
-                </Text>
+              {request.status === "QUOTED" && request.quote_price ? (
+                <Panel tone={quoteExpired ? "plain" : "answer"} title={t("The shop's quote")}>
+                  <View>
+                    <Text style={styles.price}>{formatMoney(request.quote_price, locale)}</Text>
+                    {request.quote_expires_at ? (
+                      <Text style={styles.label}>
+                        {quoteExpired
+                          ? t("This quote has expired")
+                          : t("Accept within {remaining}", {
+                              remaining: formatRemaining(request.quote_expires_at, now, t),
+                            })}
+                      </Text>
+                    ) : null}
+                  </View>
+                  {request.vendor_note ? <Text style={styles.body}>{request.vendor_note}</Text> : null}
+                  {canAccept && canAct ? (
+                    <PrimaryButton label={t("Accept this quote")} loading={acting} onPress={() => void accept()} />
+                  ) : null}
+                  <Text style={[styles.small, styles.onTone]}>
+                    {t("The final price can differ: your hold uses the card's shelf price when the shop reserves it.")}
+                  </Text>
+                </Panel>
               ) : null}
-            </View>
-            {request.vendor_note ? <Text style={styles.body}>{request.vendor_note}</Text> : null}
-            {canAccept && canAct ? (
-              <PrimaryButton label={t("Accept this quote")} loading={acting} onPress={() => void accept()} />
-            ) : null}
-            <Text style={[styles.small, styles.onTone]}>
-              {t("The final price can differ: your hold uses the card's shelf price when the shop reserves it.")}
-            </Text>
-          </Panel>
-        ) : null}
+            </>
+          }
+          right={
+            <>
+              <Panel title={t("What you asked for")}>
+                <View>
+                  <Text style={styles.label}>
+                    {request.quantity > 1 ? `${request.quantity} × ` : ""}
+                    {request.requested_name}
+                  </Text>
+                  <Text style={styles.small}>
+                    {[printText(request) || t("Any set"), copyText(request, t)].join(", ")}
+                  </Text>
+                </View>
+                {request.vendor_note && request.status !== "QUOTED" ? (
+                  <Notice title={t("Note from the shop")}>{request.vendor_note}</Notice>
+                ) : null}
+                <Facts
+                  rows={[
+                    request.target_price
+                      ? { label: t("Your target price"), value: formatMoney(request.target_price, locale) }
+                      : null,
+                    { label: t("Requested"), value: when(request.created_at) },
+                    { label: t("Updated"), value: when(request.updated_at) },
+                  ]}
+                />
+              </Panel>
 
-        <Panel title={t("What you asked for")}>
-          <View>
-            <Text style={styles.label}>
-              {request.quantity > 1 ? `${request.quantity} × ` : ""}
-              {request.requested_name}
-            </Text>
-            <Text style={styles.small}>
-              {[printText(request) || t("Any set"), copyText(request, t)].join(", ")}
-            </Text>
-          </View>
-          {request.vendor_note && request.status !== "QUOTED" ? (
-            <Notice title={t("Note from the shop")}>{request.vendor_note}</Notice>
-          ) : null}
-          <Facts
-            rows={[
-              request.target_price
-                ? { label: t("Your target price"), value: formatMoney(request.target_price, locale) }
-                : null,
-              { label: t("Requested"), value: when(request.created_at) },
-              { label: t("Updated"), value: when(request.updated_at) },
-            ]}
-          />
-        </Panel>
+              {actionError && !confirmingCancel ? <Notice tone="danger">{actionError}</Notice> : null}
 
-        {actionError && !confirmingCancel ? <Notice tone="danger">{actionError}</Notice> : null}
+              <View style={styles.actions}>
+                <PrimaryButton label={t("Share this code")} onPress={() => void share()} variant="secondary" />
+                {ACTIVE.has(request.status) ? null : (
+                  <PrimaryButton
+                    label={t("Browse this shop")}
+                    onPress={() => router.push(`/shop/${shopSlug}`)}
+                    variant="secondary"
+                  />
+                )}
+                {canCancel && canAct ? (
+                  <TextButton
+                    label={t("Cancel this request")}
+                    onPress={() => {
+                      setActionError(null);
+                      setConfirmingCancel(true);
+                    }}
+                    style={styles.centered}
+                    tone="danger"
+                  />
+                ) : null}
+              </View>
 
-        <View style={styles.actions}>
-          <PrimaryButton label={t("Share this code")} onPress={() => void share()} variant="secondary" />
-          {ACTIVE.has(request.status) ? null : (
-            <PrimaryButton
-              label={t("Browse this shop")}
-              onPress={() => router.push(`/shop/${shopSlug}`)}
-              variant="secondary"
-            />
-          )}
-          {canCancel && canAct ? (
-            <TextButton
-              label={t("Cancel this request")}
-              onPress={() => {
-                setActionError(null);
-                setConfirmingCancel(true);
-              }}
-              style={styles.centered}
-              tone="danger"
-            />
-          ) : null}
-        </View>
-
-        {canAct ? null : (
-          <Text style={[styles.small, styles.centeredText]}>
-            {t("This request was saved without a guest token, so live updates are unavailable.")}
-          </Text>
-        )}
+              {canAct ? null : (
+                <Text style={[styles.small, styles.centeredText]}>
+                  {t("This request was saved without a guest token, so live updates are unavailable.")}
+                </Text>
+              )}
+            </>
+          }
+        />
       </Page>
 
       <ConfirmDialog

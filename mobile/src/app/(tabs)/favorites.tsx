@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 
 import { useShops } from "../../api/queries";
+import { Grid } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
 import { ShopTile } from "../../components/HomeShopTiles";
 import { LinkRow } from "../../components/LinkRow";
@@ -38,21 +39,23 @@ export default function FavoritesScreen() {
         />
       ) : (
         <>
-          {favorites.map((shop) => {
-            const contact = shop.contact as { address?: unknown } | undefined;
-            return (
-              <ShopTile
-                key={shop.slug}
-                name={shop.brand_name || shop.name}
-                detail={typeof contact?.address === "string" ? contact.address : undefined}
-                hours={hoursOf(directory.data?.find((row) => row.slug === shop.slug))}
-                size="wide"
-                favorite
-                onPress={() => router.push(shopPath(shop.slug) as never)}
-                onToggleFavorite={() => removeShop(shop.slug)}
-              />
-            );
-          })}
+          <Grid>
+            {favorites.map((shop) => {
+              const contact = shop.contact as { address?: unknown } | undefined;
+              return (
+                <ShopTile
+                  key={shop.slug}
+                  name={shop.brand_name || shop.name}
+                  detail={typeof contact?.address === "string" ? contact.address : undefined}
+                  hours={hoursOf(directory.data?.find((row) => row.slug === shop.slug))}
+                  size="wide"
+                  favorite
+                  onPress={() => router.push(shopPath(shop.slug) as never)}
+                  onToggleFavorite={() => removeShop(shop.slug)}
+                />
+              );
+            })}
+          </Grid>
           <LinkRow
             icon={signedIn ? "notifications-outline" : "log-in-outline"}
             title={signedIn ? t("New-stock alerts are on") : t("Sign in for new-stock alerts")}

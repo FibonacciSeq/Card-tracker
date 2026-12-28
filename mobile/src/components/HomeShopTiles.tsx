@@ -264,7 +264,14 @@ export function ShopTile({
   );
 }
 
+/** Stands in for a missing last tile, so an odd one is as wide as the others. */
+export function EmptyShopTile() {
+  const { styles } = useTheme(createStyles);
+  return <View aria-hidden style={[styles.empty, styles.half]} />;
+}
+
 const createStyles = (colors: Colors) => StyleSheet.create({
+  empty: { paddingLeft: spacing.lg, paddingRight: 6 },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.82 },
   art: {
@@ -354,8 +361,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
 
   wide: { width: "100%", minHeight: 88 },
   medium: { flexGrow: 1, flexShrink: 1, flexBasis: "42%", minHeight: 80, paddingRight: spacing.lg },
-  // The limit keeps an odd last tile as wide as the others.
-  half: { flexGrow: 1, flexShrink: 1, flexBasis: "42%", maxWidth: "48.6%", minHeight: 76 },
+  half: { flexGrow: 1, flexShrink: 1, flexBasis: "42%", minHeight: 76 },
   row: { width: "100%", minHeight: 56 },
   wideName: { fontSize: 24, lineHeight: 29 },
   mediumName: { fontSize: 22, lineHeight: 26 },

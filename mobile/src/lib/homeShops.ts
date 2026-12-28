@@ -120,6 +120,31 @@ export function arrangeHome<S extends DirectoryShop>({
   };
 }
 
+export type WishlistPlace<S> = {
+  card: WishlistCard;
+  /** Every shop that has the card now, with the copy to open there. */
+  places: { shop: S; stockId: string }[];
+};
+
+/** Where each wishlist card can be found now; those in stock come first. */
+export function wishlistPlaces<S extends DirectoryShop>(
+  wishlist: WishlistCard[],
+  shops: S[],
+  matches: ShopCardMatches[],
+): WishlistPlace<S>[] {
+  const directory = new Map(shops.map((shop) => [shop.slug, shop]));
+  return wishlist
+    .map((card) => ({
+      card,
+      places: matches.flatMap((match) => {
+        const shop = directory.get(match.slug);
+        const copy = match.cards.find((entry) => entry.card_id === card.cardId);
+        return shop && copy ? [{ shop, stockId: copy.stock_id }] : [];
+      }),
+    }))
+    .sort((a, b) => Number(b.places.length > 0) - Number(a.places.length > 0));
+}
+
 /** Copies still to collect. */
 export function cardsToCollect(lines: Reservation["lines"]): number {
   return lines.reduce(

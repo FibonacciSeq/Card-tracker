@@ -5,7 +5,8 @@ import type { Money } from "../api/types";
 import { formatMoney } from "../lib/format";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
-import { pageWidth, radii, shadow, spacing, type, type Colors } from "../theme";
+import { usePageWidth, useWide } from "../state/wide";
+import { radii, shadow, spacing, type, type Colors } from "../theme";
 
 export function CartBar({
   count,
@@ -20,13 +21,15 @@ export function CartBar({
 }) {
   const { colors, styles } = useTheme(createStyles);
   const { t, locale } = useLocale();
+  const wide = useWide();
+  const maxWidth = usePageWidth();
   return (
-    <View style={[styles.wrap, { paddingBottom: bottomInset + spacing.sm }]}>
+    <View style={[styles.wrap, { maxWidth, paddingBottom: bottomInset + spacing.sm }]}>
       <Pressable
         accessibilityLabel={t("Review your hold, {count} {count|card|cards}", { count })}
         accessibilityRole="button"
         onPress={onPress}
-        style={({ pressed }) => [styles.bar, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.bar, wide && styles.barWide, pressed && styles.pressed]}
       >
         <View style={styles.left}>
           <View style={styles.count}>
@@ -48,7 +51,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     width: "100%",
-    maxWidth: pageWidth,
     alignSelf: "center",
     backgroundColor: colors.background,
   },
@@ -62,6 +64,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     justifyContent: "space-between",
     ...shadow.card,
   },
+  barWide: { width: 380, alignSelf: "flex-end" },
   pressed: { opacity: 0.88 },
   left: {
     flexDirection: "row",

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -10,6 +10,8 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -25,19 +27,20 @@ import { HeaderBack } from "../../../components/HeaderBack";
 import { CartBar } from "../../../components/CartBar";
 import { EmptyState } from "../../../components/EmptyState";
 import { ErrorState, LoadingState } from "../../../components/LoadingState";
-import { FilterSheet } from "../../../components/FilterSheet";
+import { FilterPanel, FilterSheet } from "../../../components/FilterSheet";
+import { MenuSearch } from "../../../components/MenuSearch";
 import { SearchField } from "../../../components/SearchField";
 import { SortBar } from "../../../components/SortBar";
-import { StockCard } from "../../../components/StockCard";
+import { StockCard, StockTile } from "../../../components/StockCard";
 import { countActiveFilters } from "../../../lib/stockFilters";
 import { useCart } from "../../../state/cart";
 import { useFavorites } from "../../../state/favorites";
-import { useBarInset } from "../../../state/barInset";
 import { useLocale } from "../../../state/locale";
 import { usePreferences } from "../../../state/preferences";
 import { useWishlist, wishlistCardFromStock } from "../../../state/wishlist";
 import { useTheme } from "../../../state/theme";
-import { look, pageWidth, radii, spacing, touch, type Colors } from "../../../theme";
+import { useBarInset, usePageWidth, useWide } from "../../../state/wide";
+import { look, menuHeight, radii, spacing, touch, type Colors } from "../../../theme";
 
 export default function ShopScreen() {
   const { colors, styles } = useTheme(createStyles);
@@ -45,6 +48,9 @@ export default function ShopScreen() {
   const router = useRouter();
   const barInset = useBarInset();
   const insets = useSafeAreaInsets();
+  const wide = useWide();
+  const pageWidth = usePageWidth();
+  const window = useWindowDimensions();
   const { t } = useLocale();
   const { preferences } = usePreferences();
   const [search, setSearch] = useState(typeof q === "string" ? q : "");
@@ -52,6 +58,8 @@ export default function ShopScreen() {
   const [availableOnlyOverride, setAvailableOnlyOverride] = useState<boolean | null>(null);
   const [filters, setFilters] = useState<StockFilters>({});
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Counts how often the page itself cleared the filters, to empty the panel too. */
+  const [clears, setClears] = useState(0);
   const sort = sortOverride ?? preferences.shopSortDefault;
   const availableOnly = availableOnlyOverride ?? preferences.shopAvailableOnlyDefault;
   const debouncedSearch = useDebouncedValue(search);
@@ -60,7 +68,9 @@ export default function ShopScreen() {
 
   const shopQuery = useShop(slug);
   const facetsQuery = useFacets(slug);
-  const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly, filters);
+  // The panel applies while someone types a price, so it waits for a pause.
+  const settledFilters = useDebouncedValue(filters);
+  const stockQuery = useStock(slug, debouncedSearch, sort, availableOnly, wide ? settledFilters : filters);
   const cart = useCart();
   const favorites = useFavorites();
   const wishlist = useWishlist();
@@ -72,13 +82,63 @@ export default function ShopScreen() {
   const cartCount = cart.countFor(slug);
   const cartTotal = cart.totalFor(slug);
 
+  // Beside the shop's column, tiles of at least 200 share the rest of the page.
+  const gridWidth = Math.min(window.width, pageWidth) - 2 * spacing.lg - SIDE_WIDTH - SIDE_GAP;
+  const columns = wide ? Math.max(1, Math.floor((gridWidth + TILE_GAP) / (200 + TILE_GAP))) : 1;
+  const tileWidth = (gridWidth - (columns - 1) * TILE_GAP) / columns;
+  const viewHeight = window.height - menuHeight;
+
   const title = shop?.brand_name || shop?.name || t("Shop");
+
+  const heartLabel = isFavorite ? t("Remove {name} from favorites", { name: title }) : t("Add {name} to favorites", { name: title });
+
+  const about = (
+    <>
+    {shop ? (
+        <ShopHero
+          shop={shop}
+          heart={
+            wide ? (
+              <HeartButton saved={isFavorite} label={heartLabel} onPress={() => favorites.toggleShop(shop)} />
+            ) : null
+          }
+        />
+      ) : shopQuery.isLoading ? <LoadingState label={t("Opening shop…")} /> : null}
+    {shopQuery.isError ? (
+      <ErrorState
+        message={t("We could not load this shop.")}
+        onRetry={() => void shopQuery.refetch()}
+      />
+    ) : null}
+    </>
+  );
+  const specialOrder = shop?.allow_backorders ? (
+      <TextButton
+        accessibilityHint={t("Opens the special-order request form for this shop")}
+        accessibilityLabel={t("Request a special order from {shopName}", { shopName: title })}
+        align="start"
+        icon="sparkles-outline"
+        label={t("Not here? Request a special order")}
+        onPress={() =>
+          router.push({
+            pathname: "/requests/new",
+            params: {
+              shopSlug: slug,
+              shopName: title,
+              ...(search.trim() ? { name: search.trim() } : {}),
+            },
+          })
+        }
+      />
+    ) : null;
 
   return (
     <>
       <Stack.Screen
         options={{
           title,
+          // In a wide window the menu is above, and the page has the heart itself.
+          headerShown: !wide,
           // The page shows the name itself, much larger.
           headerTitle: "",
           headerLeft: ({ tintColor }) => (
@@ -89,11 +149,7 @@ export default function ShopScreen() {
               {shop ? (
                 <HeartButton
                   saved={isFavorite}
-                  label={
-                    isFavorite
-                      ? t("Remove {name} from favorites", { name: title })
-                      : t("Add {name} to favorites", { name: title })
-                  }
+                  label={heartLabel}
                   onPress={() => favorites.toggleShop(shop)}
                 />
               ) : null}
@@ -111,9 +167,18 @@ export default function ShopScreen() {
       />
       <View style={styles.screen}>
         <FlatList
+          // A list cannot change its number of columns, only start over.
+          key={columns}
           data={items}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? styles.tileRow : undefined}
           keyExtractor={(item) => item.stock_id}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { maxWidth: pageWidth },
+            wide && [styles.contentWide, { minHeight: viewHeight }],
+          ]}
+          ListHeaderComponentStyle={wide ? styles.headerWide : undefined}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onEndReached={() => {
@@ -133,47 +198,43 @@ export default function ShopScreen() {
             />
           }
           ListHeaderComponent={
-            <View style={styles.top}>
-              {shop ? <ShopHero shop={shop} /> : shopQuery.isLoading ? <LoadingState label={t("Opening shop…")} /> : null}
-              {shopQuery.isError ? (
-                <ErrorState
-                  message={t("We could not load this shop.")}
-                  onRetry={() => void shopQuery.refetch()}
-                />
-              ) : null}
+            <View style={[styles.top, wide && styles.headerWide]}>
+              {wide ? (
+                <View style={styles.sideTrack}>
+                  <View
+                    style={[styles.side, STICKY, { maxHeight: viewHeight - (cartCount > 0 ? CART_BAR_HEIGHT : 0) }]}
+                  >
+                    {about}
+                    {specialOrder}
+                    <FilterPanel
+                      key={clears}
+                      facets={facetsQuery.data}
+                      filters={filters}
+                      currency={shop?.currency ?? ""}
+                      onApply={setFilters}
+                    />
+                  </View>
+                </View>
+              ) : (
+                about
+              )}
 
               <View style={styles.controls}>
-                <SearchField
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder={t("Search this shop")}
-                />
-                {shop?.allow_backorders ? (
-                  <TextButton
-                    accessibilityHint={t("Opens the special-order request form for this shop")}
-                    accessibilityLabel={t("Request a special order from {shopName}", { shopName: title })}
-                    align="start"
-                    icon="sparkles-outline"
-                    label={t("Not here? Request a special order")}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/requests/new",
-                        params: {
-                          shopSlug: slug,
-                          shopName: title,
-                          ...(search.trim() ? { name: search.trim() } : {}),
-                        },
-                      })
-                    }
+                <MenuSearch>
+                  <SearchField
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder={t("Search this shop")}
                   />
-                ) : null}
+                </MenuSearch>
+                {wide ? null : specialOrder}
                 <SortBar
                   value={sort}
                   onChange={setSortOverride}
                   availableOnly={availableOnly}
                   onToggleAvailable={() => setAvailableOnlyOverride(!availableOnly)}
                   activeFilterCount={activeFilterCount}
-                  onPressFilters={() => setSheetOpen(true)}
+                  onPressFilters={wide ? undefined : () => setSheetOpen(true)}
                 />
                 <View style={styles.resultRow}>
                   <Text style={styles.resultLabel}>
@@ -190,17 +251,18 @@ export default function ShopScreen() {
               </View>
             </View>
           }
-          renderItem={({ item }) => (
-            <StockCard
-              item={item}
-              quantity={cartLines.find((line) => line.stockId === item.stock_id)?.quantity ?? 0}
-              onPress={() => router.push(`/shop/${encodeURIComponent(slug)}/card/${item.stock_id}`)}
-              onAdd={() => cart.add(slug, item)}
-              onChangeQuantity={(quantity) => cart.setQuantity(slug, item.stock_id, quantity)}
-              wishlisted={wishlist.isSaved(item.card.id)}
-              onToggleWishlist={() => wishlist.toggleCard(wishlistCardFromStock(item))}
-            />
-          )}
+          renderItem={({ item }) => {
+            const card = {
+              item,
+              quantity: cartLines.find((line) => line.stockId === item.stock_id)?.quantity ?? 0,
+              onPress: () => router.push(`/shop/${encodeURIComponent(slug)}/card/${item.stock_id}`),
+              onAdd: () => cart.add(slug, item),
+              onChangeQuantity: (quantity: number) => cart.setQuantity(slug, item.stock_id, quantity),
+              wishlisted: wishlist.isSaved(item.card.id),
+              onToggleWishlist: () => wishlist.toggleCard(wishlistCardFromStock(item)),
+            };
+            return wide ? <StockTile {...card} width={tileWidth} /> : <StockCard {...card} />;
+          }}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             stockQuery.isLoading ? (
@@ -227,6 +289,7 @@ export default function ShopScreen() {
                 onAction={() => {
                   setSearch("");
                   setFilters({});
+                  setClears(clears + 1);
                   setAvailableOnlyOverride(false);
                 }}
               />
@@ -253,7 +316,7 @@ export default function ShopScreen() {
           />
         ) : null}
       </View>
-      {sheetOpen ? (
+      {sheetOpen && !wide ? (
         <FilterSheet
           facets={facetsQuery.data}
           filters={filters}
@@ -266,7 +329,13 @@ export default function ShopScreen() {
   );
 }
 
-function ShopHero({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data"]> }) {
+function ShopHero({
+  shop,
+  heart,
+}: {
+  shop: NonNullable<ReturnType<typeof useShop>["data"]>;
+  heart: ReactNode;
+}) {
   const { styles } = useTheme(createStyles);
   const contact = (shop.contact ?? {}) as { email?: string; phone?: string; address?: string };
   const name = shop.brand_name || shop.name;
@@ -277,6 +346,7 @@ function ShopHero({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data
           {name}
         </Text>
         {shop.logo_url ? <Image source={{ uri: shop.logo_url }} style={styles.logo} contentFit="cover" /> : null}
+        {heart}
       </View>
       <ShopHours shop={shop} />
       {contact.address ? <Contact icon="location-outline" text={contact.address} /> : null}
@@ -334,6 +404,14 @@ function Contact({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: s
   );
 }
 
+const SIDE_WIDTH = 270;
+const SIDE_GAP = 24;
+const TILE_GAP = 12;
+const CART_BAR_HEIGHT = 76;
+
+/** Browser only: the shop's column stays in view, and scrolls by itself if it is taller. */
+const STICKY = { position: "sticky", top: 0, overflowY: "auto", scrollbarWidth: "thin" } as unknown as ViewStyle;
+
 const createStyles = (colors: Colors) => {
   const ui = look(colors);
   return StyleSheet.create({
@@ -343,11 +421,16 @@ const createStyles = (colors: Colors) => {
     pressed: ui.pressed,
     content: {
       width: "100%",
-      maxWidth: pageWidth,
       alignSelf: "center",
       paddingHorizontal: spacing.lg,
       paddingBottom: spacing.xl,
     },
+    contentWide: { paddingTop: spacing.lg, paddingLeft: spacing.lg + SIDE_WIDTH + SIDE_GAP },
+    // Lets the shop's column measure itself against the whole list, not this header.
+    headerWide: { position: "static" },
+    sideTrack: { position: "absolute", top: 0, bottom: 0, left: 0, width: spacing.lg + SIDE_WIDTH + SIDE_GAP / 2 },
+    side: { gap: spacing.md, paddingLeft: spacing.lg, paddingRight: SIDE_GAP / 2, paddingVertical: spacing.lg },
+    tileRow: { gap: TILE_GAP, alignItems: "stretch" },
     top: { gap: spacing.lg, paddingBottom: spacing.sm },
     hero: { marginHorizontal: 4, gap: 2 },
     nameRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },

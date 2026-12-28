@@ -218,8 +218,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     const arrow = page.getByRole("button", { name: "Go back" }).first();
     await expect(arrow).toBeVisible();
     const [red] = await arrow
-      .locator("*")
-      .last()
+      // Until the icon font has loaded, an empty placeholder is in its place.
+      .locator('[style*="ionicons"]')
       .evaluate((node) => getComputedStyle(node).color.match(/\d+/g)!.map(Number));
     if (colorScheme === "light") expect(red).toBeLessThan(80);
     else expect(red).toBeGreaterThan(180);

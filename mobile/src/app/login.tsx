@@ -174,7 +174,7 @@ export default function LoginScreen() {
     resendIn > 0 ? `${t("sendNewCodeIn")} ${resendIn}s` : t("sendNewCode");
 
   return (
-    <Page topInset={insets.top + spacing.lg}>
+    <Page narrow topInset={insets.top + spacing.lg}>
       <PageIntro title={t("loginTitle")}>{t("loginSubtitle")}</PageIntro>
 
       {mode === "reset" ? (

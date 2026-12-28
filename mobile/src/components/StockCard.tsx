@@ -32,10 +32,9 @@ export function StockCard({
   onToggleWishlist,
 }: StockCardProps) {
   const { styles } = useTheme(createStyles);
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const [previewOpen, setPreviewOpen] = useState(false);
   const name = item.card.name;
-  const soldOut = item.available <= 0;
   const previewUri = item.card.image_normal ?? item.card.image_small;
   const art = <CardArt uri={item.card.image_small} width={76} />;
   return (
@@ -97,38 +96,123 @@ export function StockCard({
           />
         </View>
         <View style={styles.bottom}>
-          <View style={styles.offer}>
-            <Text style={styles.price}>{formatMoney(item.price, locale)}</Text>
-            <Text style={[styles.stock, soldOut && styles.soldOut]}>{stockText(item.available, t)}</Text>
-          </View>
-          {soldOut ? null : quantity > 0 ? (
-            <Stepper
-              addLabel={t("Add another {name}", { name })}
-              max={item.available}
-              onChange={onChangeQuantity}
-              removeLabel={t("Remove one {name}", { name })}
-              value={quantity}
-            />
-          ) : (
-            <Pressable
-              accessibilityLabel={t("Add {name} to your hold", { name })}
-              accessibilityRole="button"
-              onPress={onAdd}
-              style={({ pressed }) => [styles.add, pressed && styles.pressed]}
-            >
-              <Text style={styles.addLabel}>{t("Add")}</Text>
-            </Pressable>
-          )}
+          <Price item={item} />
+          <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} quantity={quantity} />
         </View>
       </View>
     </View>
   );
 }
 
+/** The same card in the grid of a wide window, where the picture leads. */
+export function StockTile({
+  item,
+  quantity,
+  onAdd,
+  onChangeQuantity,
+  onPress,
+  width,
+  wishlisted,
+  onToggleWishlist,
+}: StockCardProps & { width: number }) {
+  const { styles } = useTheme(createStyles);
+  const { t } = useLocale();
+  const name = item.card.name;
+  return (
+    <View style={[styles.tile, { width }]}>
+      <Pressable
+        accessibilityLabel={t("View details for {name}", { name })}
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [styles.tileOpen, pressed && styles.pressed]}
+      >
+        <CardArt uri={item.card.image_normal ?? item.card.image_small} width={width - 2 * TILE_PADDING} />
+        <View style={styles.tileText}>
+          <Text numberOfLines={2} style={styles.tileName}>
+            {name}
+          </Text>
+          <Text numberOfLines={1} style={styles.small}>
+            {printText(item.card)}
+          </Text>
+          <Text numberOfLines={1} style={styles.small}>
+            {copyText(item, t)}
+          </Text>
+        </View>
+      </Pressable>
+      <View style={styles.tileOffer}>
+        <Price item={item} />
+        <HeartButton
+          saved={wishlisted}
+          label={
+            wishlisted ? t("Remove {name} from wishlist", { name }) : t("Add {name} to wishlist", { name })
+          }
+          onPress={onToggleWishlist}
+        />
+      </View>
+      <HoldControl item={item} onAdd={onAdd} onChangeQuantity={onChangeQuantity} quantity={quantity} stretch />
+    </View>
+  );
+}
+
+function Price({ item }: { item: StockItem }) {
+  const { styles } = useTheme(createStyles);
+  const { t, locale } = useLocale();
+  return (
+    <View style={styles.offer}>
+      <Text style={styles.price}>{formatMoney(item.price, locale)}</Text>
+      <Text style={[styles.stock, item.available <= 0 && styles.soldOut]}>{stockText(item.available, t)}</Text>
+    </View>
+  );
+}
+
+/** Adds the card to the hold, and then changes how many. Nothing when it is sold out. */
+function HoldControl({
+  item,
+  quantity,
+  onAdd,
+  onChangeQuantity,
+  stretch = false,
+}: Pick<StockCardProps, "item" | "quantity" | "onAdd" | "onChangeQuantity"> & { stretch?: boolean }) {
+  const { styles } = useTheme(createStyles);
+  const { t } = useLocale();
+  const name = item.card.name;
+  if (item.available <= 0) return null;
+  if (quantity > 0) {
+    return (
+      <Stepper
+        addLabel={t("Add another {name}", { name })}
+        max={item.available}
+        onChange={onChangeQuantity}
+        removeLabel={t("Remove one {name}", { name })}
+        stretch={stretch}
+        value={quantity}
+      />
+    );
+  }
+  return (
+    <Pressable
+      accessibilityLabel={t("Add {name} to your hold", { name })}
+      accessibilityRole="button"
+      onPress={onAdd}
+      style={({ pressed }) => [styles.add, pressed && styles.pressed]}
+    >
+      <Text style={styles.addLabel}>{t("Add")}</Text>
+    </Pressable>
+  );
+}
+
+const TILE_PADDING = 12;
+
 const createStyles = (colors: Colors) => {
   const ui = look(colors);
   return StyleSheet.create({
     card: { ...ui.panel, flexDirection: "row", gap: 14, padding: 14, paddingRight: 6 },
+    tile: { ...ui.panel, gap: spacing.sm, padding: TILE_PADDING },
+    // Takes up the slack, so the prices and buttons of a row line up.
+    tileOpen: { flexGrow: 1, gap: spacing.md },
+    tileText: { paddingHorizontal: 2 },
+    tileName: ui.label,
+    tileOffer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 2 },
     body: { flex: 1, minWidth: 0, justifyContent: "space-between", gap: 6 },
     top: { flexDirection: "row", alignItems: "flex-start" },
     summary: { flex: 1, minWidth: 0 },

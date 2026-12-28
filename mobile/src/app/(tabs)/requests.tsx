@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 
 import { useMyCardRequests } from "../../api/queries";
+import { Grid } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
 import { Page, PageIntro } from "../../components/Page";
@@ -40,13 +41,15 @@ export default function RequestsScreen() {
           <PageIntro>
             {t("Cards you asked shops to find. Open a shop to ask for another one.")}
           </PageIntro>
-          {allRequests.map((request) => (
-            <RequestCard
-              key={request.id}
-              request={request}
-              onPress={() => router.push(`/requests/${request.id}`)}
-            />
-          ))}
+          <Grid>
+            {allRequests.map((request) => (
+              <RequestCard
+                key={request.id}
+                request={request}
+                onPress={() => router.push(`/requests/${request.id}`)}
+              />
+            ))}
+          </Grid>
         </>
       )}
     </Page>

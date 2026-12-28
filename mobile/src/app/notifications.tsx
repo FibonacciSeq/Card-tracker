@@ -3,6 +3,7 @@ import { RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { useMyNotifications, useMyPushTokens } from "../api/queries";
 import type { AccountNotification, PushToken } from "../api/types";
+import { Columns } from "../components/Columns";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Notice } from "../components/Notice";
@@ -112,94 +113,103 @@ export default function NotificationsScreen() {
     <Page refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       <PageIntro>{t("What we sent you, and whether it reached you.")}</PageIntro>
 
-      <Panel
-        title={t("Your devices")}
-        note={
-          pushUnavailable || devices.length > 0
-            ? undefined
-            : t("No device gets push notifications yet. Turn them on from your account on the phone you use.")
-        }
-      >
-        {pushUnavailable ? (
-          <Notice tone="danger">{t("Could not load push-device status.")}</Notice>
-        ) : (
-          devices.map((device) => (
-            <View key={device.id}>
-              <View style={styles.top}>
-                <Text style={styles.label}>{deviceLabel(device, t)}</Text>
-                <Text style={[styles.status, device.revoked_at ? styles.quiet : styles.good]}>
-                  {device.revoked_at ? t("Turned off") : t("Active")}
-                </Text>
-              </View>
-              <Text style={styles.small}>{t("Added {date}", { date: when(device.created_at) })}</Text>
-              {device.failure_count > 0 ? (
-                <Text style={styles.problem}>
-                  {t("{count} failed {count|attempt|attempts}", { count: device.failure_count })}
-                  {device.last_failure_at ? `, ${t("last {date}", { date: when(device.last_failure_at) })}` : ""}
-                </Text>
-              ) : null}
-            </View>
-          ))
-        )}
-        <PrimaryButton
-          label={activeDevices > 0 ? t("Manage push settings") : t("Enable push notifications")}
-          onPress={() => router.push("/account")}
-          variant="secondary"
-        />
-      </Panel>
-
-      {items.length === 0 ? (
-        <EmptyState
-          body={t("When a hold is ready, a special order is quoted, a restock alert is sent, or a favorite shop adds stock, its delivery status will appear here.")}
-          icon="notifications-outline"
-          title={t("No notification activity yet")}
-        />
-      ) : (
-        <>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {t("Recent notifications")}
-          </Text>
-          {items.map((item) => (
-            <Panel key={`${item.id}`}>
-              <View>
-                <View style={styles.top}>
-                  <Text numberOfLines={2} style={styles.label}>
-                    {item.title}
-                  </Text>
-                  <Text style={[styles.status, { color: statusColors(colors)[item.status] }]}>
-                    {statusLabels[item.status]}
-                  </Text>
-                </View>
-                <Text style={styles.small}>
-                  {shopName(item, t)}, {channelLabel(item.channel, t)}
-                </Text>
-                <Text style={styles.small}>
-                  {when(item.created_at)}
-                  {item.attempts > 1 ? `, ${t("{count} attempts", { count: item.attempts })}` : ""}
-                </Text>
-                {item.error && item.status !== "sent" ? (
-                  <Text style={styles.problem}>{t(item.error)}</Text>
-                ) : null}
-              </View>
+      <Columns rightShare={2}
+        left={
+          <>
+            <Panel
+              title={t("Your devices")}
+              note={
+                pushUnavailable || devices.length > 0
+                  ? undefined
+                  : t("No device gets push notifications yet. Turn them on from your account on the phone you use.")
+              }
+            >
+              {pushUnavailable ? (
+                <Notice tone="danger">{t("Could not load push-device status.")}</Notice>
+              ) : (
+                devices.map((device) => (
+                  <View key={device.id}>
+                    <View style={styles.top}>
+                      <Text style={styles.label}>{deviceLabel(device, t)}</Text>
+                      <Text style={[styles.status, device.revoked_at ? styles.quiet : styles.good]}>
+                        {device.revoked_at ? t("Turned off") : t("Active")}
+                      </Text>
+                    </View>
+                    <Text style={styles.small}>{t("Added {date}", { date: when(device.created_at) })}</Text>
+                    {device.failure_count > 0 ? (
+                      <Text style={styles.problem}>
+                        {t("{count} failed {count|attempt|attempts}", { count: device.failure_count })}
+                        {device.last_failure_at ? `, ${t("last {date}", { date: when(device.last_failure_at) })}` : ""}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))
+              )}
+              <PrimaryButton
+                label={activeDevices > 0 ? t("Manage push settings") : t("Enable push notifications")}
+                onPress={() => router.push("/account")}
+                variant="secondary"
+              />
             </Panel>
-          ))}
-        </>
-      )}
+          </>
+        }
+        right={
+          <>
+            {items.length === 0 ? (
+              <EmptyState
+                body={t("When a hold is ready, a special order is quoted, a restock alert is sent, or a favorite shop adds stock, its delivery status will appear here.")}
+                icon="notifications-outline"
+                title={t("No notification activity yet")}
+              />
+            ) : (
+              <>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  {t("Recent notifications")}
+                </Text>
+                {items.map((item) => (
+                  <Panel key={`${item.id}`}>
+                    <View>
+                      <View style={styles.top}>
+                        <Text numberOfLines={2} style={styles.label}>
+                          {item.title}
+                        </Text>
+                        <Text style={[styles.status, { color: statusColors(colors)[item.status] }]}>
+                          {statusLabels[item.status]}
+                        </Text>
+                      </View>
+                      <Text style={styles.small}>
+                        {shopName(item, t)}, {channelLabel(item.channel, t)}
+                      </Text>
+                      <Text style={styles.small}>
+                        {when(item.created_at)}
+                        {item.attempts > 1 ? `, ${t("{count} attempts", { count: item.attempts })}` : ""}
+                      </Text>
+                      {item.error && item.status !== "sent" ? (
+                        <Text style={styles.problem}>{t(item.error)}</Text>
+                      ) : null}
+                    </View>
+                  </Panel>
+                ))}
+              </>
+            )}
 
-      {notifications.hasNextPage ? (
-        <PrimaryButton
-          label={t("Load older notifications")}
-          loading={notifications.isFetchingNextPage}
-          onPress={() => void notifications.fetchNextPage()}
-          variant="secondary"
-        />
-      ) : null}
+            {notifications.hasNextPage ? (
+              <PrimaryButton
+                label={t("Load older notifications")}
+                loading={notifications.isFetchingNextPage}
+                onPress={() => void notifications.fetchNextPage()}
+                variant="secondary"
+              />
+            ) : null}
 
-      {items.some((item) => item.status === "skipped") ? (
-        <Text style={styles.footnote}>
-          {t("Skipped means notifications were off for your account or device at that time.")}
-        </Text>
-      ) : null}
+            {items.some((item) => item.status === "skipped") ? (
+              <Text style={styles.footnote}>
+                {t("Skipped means notifications were off for your account or device at that time.")}
+              </Text>
+            ) : null}
+          </>
+        }
+      />
     </Page>
   );
 }

@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { accountKeys, useMyCardRequests, useMyReservations, useMyRestockAlerts } from "../../api/queries";
 import type { ClaimedCounts, CustomerAccount, CustomerProfileUpdate } from "../../api/types";
 import { Chip, ChipRow } from "../../components/Chip";
+import { Columns } from "../../components/Columns";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { HeaderBack } from "../../components/HeaderBack";
 import { Field } from "../../components/Field";
@@ -30,12 +31,14 @@ import { usePreferences } from "../../state/preferences";
 import { useAuth } from "../../state/auth";
 import { usePush, type PushStatus } from "../../state/push";
 import { useTheme } from "../../state/theme";
+import { useWide } from "../../state/wide";
 import { look, radii, spacing, touch, type Colors } from "../../theme";
 
 type EmailChangeStep = "idle" | "code";
 type AccountAction = "delete" | "sign-out" | "sign-out-all" | null;
 
 export default function AccountScreen() {
+  const wide = useWide();
   const { styles } = useTheme(createStyles);
   const queryClient = useQueryClient();
   const { t, locale } = useLocale();
@@ -246,173 +249,182 @@ export default function AccountScreen() {
       <>
         <Tabs.Screen
           options={{
-            headerLeft: ({ tintColor }) => (
-            <HeaderBack onPress={() => router.navigate("/")} tintColor={tintColor} />
-          ),
+            headerLeft: wide
+              ? undefined
+              : ({ tintColor }) => <HeaderBack onPress={() => router.navigate("/")} tintColor={tintColor} />,
           }}
         />
         <Page>
-          <Panel tone="soft">
-            <View style={styles.identity}>
-              <Text accessibilityRole="header" style={styles.email}>
-                {customer.email}
-              </Text>
-              <Text style={styles.body}>{t("signedInBody")}</Text>
-            </View>
-          </Panel>
-
-          {notice ? <Notice tone="success">{notice}</Notice> : null}
-          {error ? <Notice tone="danger">{error}</Notice> : null}
-          {linkedCount > 0 ? (
-            <Notice>
-              {t("Linked {count} earlier {count|item|items} with this email.", { count: linkedCount })}
-            </Notice>
-          ) : null}
-
-          <Panel>
-            <Facts
-              rows={[
-                { label: t("holds"), value: String(counts.reservations) },
-                { label: t("requests"), value: String(counts.requests) },
-                { label: t("alerts"), value: String(counts.alerts) },
-                customer.created_at
-                  ? {
-                      label: t("Account created"),
-                      value: formatDateTime(customer.created_at, { locale, timeFormat: preferences.timeFormat }),
-                    }
-                  : null,
-              ]}
-            />
-          </Panel>
-
-          <ProfileCard customer={customer} onSave={saveProfile} />
-
-          <AppPreferencesCard />
-
-          <Panel title={t("turnOnPush")} note={pushMessage(push.status, t)}>
-            {push.error ? <Notice tone="danger">{t(push.error)}</Notice> : null}
-            {push.status === "enabled" ? (
-              <PrimaryButton
-                label={t("Turn off push notifications")}
-                onPress={() => void push.disable()}
-                variant="secondary"
-              />
-            ) : push.status === "denied" || push.status === "unsupported" ? null : (
-              <PrimaryButton
-                disabled={push.status === "enabling"}
-                label={t("Enable push notifications")}
-                loading={push.status === "enabling"}
-                onPress={() => void push.enable()}
-                variant="secondary"
-              />
-            )}
-          </Panel>
-
-          <LinkRow
-            icon="list-outline"
-            title={t("View notification log")}
-            body={t("See which updates were sent to you, and to which device.")}
-            onPress={() => router.push("/notifications")}
-          />
-
-          <PasswordCard hasPassword={customer.has_password ?? false} onSave={savePassword} />
-
-          <Panel
-            title={t("Email address")}
-            note={t("Changing your email signs out other devices and links guest items that use the new address. We send a confirmation code before applying the change.")}
-          >
-            {emailStep === "idle" ? (
+          <Columns
+            left={
               <>
-                <Field
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  keyboardType="email-address"
-                  label={t("New email")}
-                  onChangeText={setNewEmail}
-                  placeholder={t("new@example.com")}
-                  textContentType="emailAddress"
-                  value={newEmail}
-                />
-                <PrimaryButton
-                  disabled={
-                    changingEmail ||
-                    newEmail.trim().length === 0 ||
-                    newEmail.trim().toLowerCase() === customer.email.toLowerCase()
-                  }
-                  label={t("Send confirmation code")}
-                  loading={changingEmail}
-                  onPress={() => void sendEmailChangeCode()}
-                  variant="secondary"
-                />
-              </>
-            ) : (
-              <>
-                <Text style={styles.note}>
-                  {t("Enter the 6-digit code sent to {email}.", { email: newEmail.trim().toLowerCase() })}
-                </Text>
-                <Field
-                  autoCapitalize="none"
-                  keyboardType="number-pad"
-                  label={t("Confirmation code")}
-                  maxLength={6}
-                  onChangeText={(value) => setEmailCode(value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder={t("000000")}
-                  returnKeyType="done"
-                  textContentType="oneTimeCode"
-                  value={emailCode}
-                />
-                <PrimaryButton
-                  disabled={changingEmail || emailCode.length !== 6}
-                  label={t("Confirm new email")}
-                  loading={changingEmail}
-                  onPress={() => void confirmEmailChange()}
-                />
-                <TextButton
-                  disabled={changingEmail || emailResendIn > 0}
-                  label={
-                    emailResendIn > 0
-                      ? t("Send a new code in {count}s", { count: emailResendIn })
-                      : t("Send a new code")
-                  }
-                  onPress={() => void sendEmailChangeCode()}
-                />
-                {__DEV__ && emailDebugCode ? (
-                  <Notice title={t("Development code")}>{emailDebugCode}</Notice>
+                <Panel tone="soft">
+                  <View style={styles.identity}>
+                    <Text accessibilityRole="header" style={styles.email}>
+                      {customer.email}
+                    </Text>
+                    <Text style={styles.body}>{t("signedInBody")}</Text>
+                  </View>
+                </Panel>
+
+                {notice ? <Notice tone="success">{notice}</Notice> : null}
+                {error ? <Notice tone="danger">{error}</Notice> : null}
+                {linkedCount > 0 ? (
+                  <Notice>
+                    {t("Linked {count} earlier {count|item|items} with this email.", { count: linkedCount })}
+                  </Notice>
                 ) : null}
-                <TextButton
-                  disabled={changingEmail}
-                  label={t("Cancel email change")}
-                  onPress={cancelEmailChange}
-                />
-              </>
-            )}
-          </Panel>
 
-          <Panel
-            title={t("This account")}
-            note={t("Guest holds saved on this device stay here after you sign out or delete the account.")}
-          >
-            <PrimaryButton
-              label={t("Refresh account data")}
-              loading={refreshing}
-              onPress={() => void refresh()}
-              variant="secondary"
-            />
-            <PrimaryButton
-              label={t("Sign out")}
-              onPress={() => openAccountAction("sign-out")}
-              variant="secondary"
-            />
-            <TextButton
-              label={t("Sign out all devices")}
-              onPress={() => openAccountAction("sign-out-all")}
-            />
-            <TextButton
-              label={t("Delete account")}
-              onPress={() => openAccountAction("delete")}
-              tone="danger"
-            />
-          </Panel>
+                <Panel>
+                  <Facts
+                    rows={[
+                      { label: t("holds"), value: String(counts.reservations) },
+                      { label: t("requests"), value: String(counts.requests) },
+                      { label: t("alerts"), value: String(counts.alerts) },
+                      customer.created_at
+                        ? {
+                            label: t("Account created"),
+                            value: formatDateTime(customer.created_at, { locale, timeFormat: preferences.timeFormat }),
+                          }
+                        : null,
+                    ]}
+                  />
+                </Panel>
+
+                <ProfileCard customer={customer} onSave={saveProfile} />
+              </>
+            }
+            right={
+              <>
+                <AppPreferencesCard />
+
+                <Panel title={t("turnOnPush")} note={pushMessage(push.status, t)}>
+                  {push.error ? <Notice tone="danger">{t(push.error)}</Notice> : null}
+                  {push.status === "enabled" ? (
+                    <PrimaryButton
+                      label={t("Turn off push notifications")}
+                      onPress={() => void push.disable()}
+                      variant="secondary"
+                    />
+                  ) : push.status === "denied" || push.status === "unsupported" ? null : (
+                    <PrimaryButton
+                      disabled={push.status === "enabling"}
+                      label={t("Enable push notifications")}
+                      loading={push.status === "enabling"}
+                      onPress={() => void push.enable()}
+                      variant="secondary"
+                    />
+                  )}
+                </Panel>
+
+                <LinkRow
+                  icon="list-outline"
+                  title={t("View notification log")}
+                  body={t("See which updates were sent to you, and to which device.")}
+                  onPress={() => router.push("/notifications")}
+                />
+
+                <PasswordCard hasPassword={customer.has_password ?? false} onSave={savePassword} />
+
+                <Panel
+                  title={t("Email address")}
+                  note={t("Changing your email signs out other devices and links guest items that use the new address. We send a confirmation code before applying the change.")}
+                >
+                  {emailStep === "idle" ? (
+                    <>
+                      <Field
+                        autoCapitalize="none"
+                        autoComplete="email"
+                        keyboardType="email-address"
+                        label={t("New email")}
+                        onChangeText={setNewEmail}
+                        placeholder={t("new@example.com")}
+                        textContentType="emailAddress"
+                        value={newEmail}
+                      />
+                      <PrimaryButton
+                        disabled={
+                          changingEmail ||
+                          newEmail.trim().length === 0 ||
+                          newEmail.trim().toLowerCase() === customer.email.toLowerCase()
+                        }
+                        label={t("Send confirmation code")}
+                        loading={changingEmail}
+                        onPress={() => void sendEmailChangeCode()}
+                        variant="secondary"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.note}>
+                        {t("Enter the 6-digit code sent to {email}.", { email: newEmail.trim().toLowerCase() })}
+                      </Text>
+                      <Field
+                        autoCapitalize="none"
+                        keyboardType="number-pad"
+                        label={t("Confirmation code")}
+                        maxLength={6}
+                        onChangeText={(value) => setEmailCode(value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder={t("000000")}
+                        returnKeyType="done"
+                        textContentType="oneTimeCode"
+                        value={emailCode}
+                      />
+                      <PrimaryButton
+                        disabled={changingEmail || emailCode.length !== 6}
+                        label={t("Confirm new email")}
+                        loading={changingEmail}
+                        onPress={() => void confirmEmailChange()}
+                      />
+                      <TextButton
+                        disabled={changingEmail || emailResendIn > 0}
+                        label={
+                          emailResendIn > 0
+                            ? t("Send a new code in {count}s", { count: emailResendIn })
+                            : t("Send a new code")
+                        }
+                        onPress={() => void sendEmailChangeCode()}
+                      />
+                      {__DEV__ && emailDebugCode ? (
+                        <Notice title={t("Development code")}>{emailDebugCode}</Notice>
+                      ) : null}
+                      <TextButton
+                        disabled={changingEmail}
+                        label={t("Cancel email change")}
+                        onPress={cancelEmailChange}
+                      />
+                    </>
+                  )}
+                </Panel>
+
+                <Panel
+                  title={t("This account")}
+                  note={t("Guest holds saved on this device stay here after you sign out or delete the account.")}
+                >
+                  <PrimaryButton
+                    label={t("Refresh account data")}
+                    loading={refreshing}
+                    onPress={() => void refresh()}
+                    variant="secondary"
+                  />
+                  <PrimaryButton
+                    label={t("Sign out")}
+                    onPress={() => openAccountAction("sign-out")}
+                    variant="secondary"
+                  />
+                  <TextButton
+                    label={t("Sign out all devices")}
+                    onPress={() => openAccountAction("sign-out-all")}
+                  />
+                  <TextButton
+                    label={t("Delete account")}
+                    onPress={() => openAccountAction("delete")}
+                    tone="danger"
+                  />
+                </Panel>
+              </>
+            }
+          />
         </Page>
         <ConfirmDialog
           visible={accountAction !== null}

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, StyleSheet, type ColorValue } from "react-native";
 
-import { useBarInset } from "../state/barInset";
+import { useBarInset } from "../state/wide";
 import { useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
 import { spacing, touch } from "../theme";

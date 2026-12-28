@@ -10,10 +10,12 @@ type SearchFieldProps = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder: string;
+  /** Called on Enter. */
+  onSubmit?: () => void;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-export function SearchField({ value, onChangeText, placeholder, inputRef }: SearchFieldProps) {
+export function SearchField({ value, onChangeText, placeholder, onSubmit, inputRef }: SearchFieldProps) {
   const { colors, styles } = useTheme(createStyles);
   const { t } = useLocale();
   const [focused, setFocused] = useState(false);
@@ -27,6 +29,7 @@ export function SearchField({ value, onChangeText, placeholder, inputRef }: Sear
         autoCorrect={false}
         onBlur={() => setFocused(false)}
         onChangeText={onChangeText}
+        onSubmitEditing={onSubmit}
         onFocus={() => setFocused(true)}
         placeholder={placeholder}
         placeholderTextColor={colors.inkMuted}
