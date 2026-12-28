@@ -7,12 +7,15 @@ import { radii, touch, type, type Colors } from "../theme";
 export function Stepper({
   value,
   max,
+  stretch = false,
   removeLabel,
   addLabel,
   onChange,
 }: {
   value: number;
   max: number;
+  /** As wide as the button it replaces. */
+  stretch?: boolean;
   removeLabel: string;
   addLabel: string;
   onChange: (value: number) => void;
@@ -20,7 +23,7 @@ export function Stepper({
   const { colors, styles } = useTheme(createStyles);
   const full = value >= max;
   return (
-    <View style={styles.stepper}>
+    <View style={[styles.stepper, stretch && styles.stretch]}>
       <Pressable
         accessibilityLabel={removeLabel}
         accessibilityRole="button"
@@ -53,6 +56,7 @@ const createStyles = (colors: Colors) =>
       borderRadius: radii.pill,
       backgroundColor: colors.surfaceMuted,
     },
+    stretch: { alignSelf: "stretch", justifyContent: "space-between" },
     button: { width: touch, height: touch, alignItems: "center", justifyContent: "center" },
     pressed: { opacity: 0.6 },
     off: { opacity: 0.35 },

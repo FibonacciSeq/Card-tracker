@@ -14,7 +14,7 @@ test("web shell fills the visible viewport without clipping the bottom", async (
   for (const size of [
     { width: 390, height: 844 },
     { width: 375, height: 667 },
-    { width: 1280, height: 720 },
+    { width: 900, height: 720 },
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
@@ -81,7 +81,7 @@ test("compact footer keeps its labels just inside the bottom edge under Windows 
   browser,
 }) => {
   for (const options of [
-    { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1.25 },
+    { viewport: { width: 960, height: 768 }, deviceScaleFactor: 1.25 },
     {
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 3,
@@ -114,7 +114,7 @@ test("tab labels are tall enough to show their whole text", async ({ page }) => 
   for (const size of [
     { width: 390, height: 844 },
     { width: 844, height: 390 },
-    { width: 1280, height: 720 },
+    { width: 900, height: 720 },
   ]) {
     await page.setViewportSize(size);
     await page.goto("/");
@@ -138,11 +138,11 @@ test("tab labels are tall enough to show their whole text", async ({ page }) => 
   }
 });
 
-test("title and footer line up with the page in a wide window", async ({ page }) => {
+test("title and footer line up with the page in a narrow window", async ({ page }) => {
   await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
 
   for (const { width, left, right, footer } of [
-    { width: 1280, left: 298, right: 982, footer: [298, 982] },
+    { width: 900, left: 108, right: 792, footer: [108, 792] },
     { width: 390, left: 18, right: 372, footer: [0, 390] },
   ]) {
     await page.setViewportSize({ width, height: 800 });

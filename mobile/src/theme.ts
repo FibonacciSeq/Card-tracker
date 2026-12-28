@@ -105,8 +105,12 @@ export const shadow = {
  */
 export const touch = 44;
 
-/** Pages, and the bars above and below them, never get wider than this. */
+/** Pages with one column, and the bars above and below them, never get wider than this. */
 export const pageWidth = 720;
+/** In a browser window from this width, pages use two columns and a menu on top. */
+export const widePageFrom = 1000;
+export const widePageWidth = 1200;
+export const menuHeight = 72;
 
 export const look = (colors: Colors) =>
   ({

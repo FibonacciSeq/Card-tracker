@@ -7,6 +7,7 @@ import { createReservation } from "../../../api/client";
 import { accountKeys, useShop } from "../../../api/queries";
 import type { ReservationCreate } from "../../../api/types";
 import { CardArt } from "../../../components/CardArt";
+import { Columns } from "../../../components/Columns";
 import { HeaderBack } from "../../../components/HeaderBack";
 import { EmptyState } from "../../../components/EmptyState";
 import { Field } from "../../../components/Field";
@@ -26,6 +27,7 @@ import { useLocale } from "../../../state/locale";
 import { useCart } from "../../../state/cart";
 import { useReservations } from "../../../state/reservations";
 import { useTheme } from "../../../state/theme";
+import { useWide } from "../../../state/wide";
 import { look, spacing, type Colors } from "../../../theme";
 
 type Errors = {
@@ -37,6 +39,7 @@ type Errors = {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function CartScreen() {
+  const wide = useWide();
   const { styles } = useTheme(createStyles);
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
@@ -136,6 +139,23 @@ export default function CartScreen() {
 
   const shopName = shop?.brand_name || shop?.name || t("this shop");
   const cardCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const whatNext = (
+    <Panel title={t("What happens next")} tone="soft">
+      <Text style={styles.policy}>
+        {t("The shop holds your cards for {count} {count|hour|hours} after it confirms your request.", { count: shop?.hold_hours ?? 24 })}
+        {shop?.hours
+          ? ` ${t("If that time ends while it is closed, you have until closing time on the next open day.")}`
+          : null}
+      </Text>
+      <Text style={styles.policy}>
+        {t("If it does not confirm within {count} days, the request ends and the cards are released.", { count: REQUEST_ANSWER_DAYS })}
+      </Text>
+      <Text style={styles.policy}>
+        {t("You can cancel here until the shop confirms. After that, contact the shop.")}
+      </Text>
+      <Text style={styles.policy}>{t("You pay the shop directly. No payment is taken in the app.")}</Text>
+    </Panel>
+  );
   return (
     <Page>
       <Stack.Screen
@@ -145,107 +165,103 @@ export default function CartScreen() {
           ),
         }}
       />
-      <Panel title={t("{count} {count|card|cards} from {shopName}", { count: cardCount, shopName })}>
-        {lines.map((line) => (
-          <View key={line.stockId} style={styles.line}>
-            <CardArt uri={line.item.card.image_small} width={56} />
-            <View style={styles.lineBody}>
-              <Text numberOfLines={2} style={styles.lineName}>
-                {line.item.card.name}
-              </Text>
-              <Text style={styles.small}>
-                {[printText(line.item.card), copyText(line.item, t)].filter(Boolean).join(", ")}
-              </Text>
-              <View style={styles.lineBottom}>
-                <Text style={styles.price}>
-                  {line.quantity > 1
-                    ? t("{price} each", { price: formatMoney(line.item.price, locale) })
-                    : formatMoney(line.item.price, locale)}
-                </Text>
-                <Stepper
-                  addLabel={t("Add one {cardName}", { cardName: line.item.card.name })}
-                  max={line.item.available}
-                  onChange={(quantity) => cart.setQuantity(slug, line.stockId, quantity)}
-                  removeLabel={t("Remove one {cardName}", { cardName: line.item.card.name })}
-                  value={line.quantity}
-                />
+      <Columns
+        left={
+          <>
+            <Panel title={t("{count} {count|card|cards} from {shopName}", { count: cardCount, shopName })}>
+              {lines.map((line) => (
+                <View key={line.stockId} style={styles.line}>
+                  <CardArt uri={line.item.card.image_small} width={56} />
+                  <View style={styles.lineBody}>
+                    <Text numberOfLines={2} style={styles.lineName}>
+                      {line.item.card.name}
+                    </Text>
+                    <Text style={styles.small}>
+                      {[printText(line.item.card), copyText(line.item, t)].filter(Boolean).join(", ")}
+                    </Text>
+                    <View style={styles.lineBottom}>
+                      <Text style={styles.price}>
+                        {line.quantity > 1
+                          ? t("{price} each", { price: formatMoney(line.item.price, locale) })
+                          : formatMoney(line.item.price, locale)}
+                      </Text>
+                      <Stepper
+                        addLabel={t("Add one {cardName}", { cardName: line.item.card.name })}
+                        max={line.item.available}
+                        onChange={(quantity) => cart.setQuantity(slug, line.stockId, quantity)}
+                        removeLabel={t("Remove one {cardName}", { cardName: line.item.card.name })}
+                        value={line.quantity}
+                      />
+                    </View>
+                  </View>
+                </View>
+              ))}
+              <View style={styles.total}>
+                <Text style={styles.totalLabel}>{t("Total")}</Text>
+                <Text style={styles.totalValue}>{formatMoney(total, locale)}</Text>
               </View>
-            </View>
-          </View>
-        ))}
-        <View style={styles.total}>
-          <Text style={styles.totalLabel}>{t("Total")}</Text>
-          <Text style={styles.totalValue}>{formatMoney(total, locale)}</Text>
-        </View>
-      </Panel>
+            </Panel>
+            {wide ? whatNext : null}
+          </>
+        }
+        right={
+          <>
+            <Panel title={t("Your contact details")} note={t("The shop uses these to prepare and hold your cards.")}>
+              <Field
+                autoCapitalize="words"
+                autoComplete="name"
+                error={errors.name}
+                label={t("Name")}
+                onChangeText={setName}
+                placeholder={t("Your name")}
+                returnKeyType="next"
+                textContentType="name"
+                value={name}
+              />
+              <Field
+                autoCapitalize="none"
+                autoComplete="email"
+                editable={!token}
+                error={token ? null : errors.email}
+                keyboardType="email-address"
+                label={t("Email")}
+                onChangeText={setEmail}
+                placeholder={t("you@example.com")}
+                returnKeyType="next"
+                textContentType="emailAddress"
+                value={token ? (customer?.email ?? "") : email}
+              />
+              <Field
+                autoCapitalize="none"
+                autoComplete="tel"
+                error={errors.phone}
+                keyboardType="phone-pad"
+                label={t("Phone")}
+                onChangeText={setPhone}
+                placeholder={t("For pickup questions")}
+                returnKeyType="next"
+                textContentType="telephoneNumber"
+                value={phone}
+              />
+              <Field
+                label={t("Note (optional)")}
+                maxLength={2000}
+                multiline
+                numberOfLines={3}
+                onChangeText={setNote}
+                placeholder={t("Anything the shop should know?")}
+                value={note}
+              />
+            </Panel>
 
-      <Panel title={t("Your contact details")} note={t("The shop uses these to prepare and hold your cards.")}>
-        <Field
-          autoCapitalize="words"
-          autoComplete="name"
-          error={errors.name}
-          label={t("Name")}
-          onChangeText={setName}
-          placeholder={t("Your name")}
-          returnKeyType="next"
-          textContentType="name"
-          value={name}
-        />
-        <Field
-          autoCapitalize="none"
-          autoComplete="email"
-          editable={!token}
-          error={token ? null : errors.email}
-          keyboardType="email-address"
-          label={t("Email")}
-          onChangeText={setEmail}
-          placeholder={t("you@example.com")}
-          returnKeyType="next"
-          textContentType="emailAddress"
-          value={token ? (customer?.email ?? "") : email}
-        />
-        <Field
-          autoCapitalize="none"
-          autoComplete="tel"
-          error={errors.phone}
-          keyboardType="phone-pad"
-          label={t("Phone")}
-          onChangeText={setPhone}
-          placeholder={t("For pickup questions")}
-          returnKeyType="next"
-          textContentType="telephoneNumber"
-          value={phone}
-        />
-        <Field
-          label={t("Note (optional)")}
-          maxLength={2000}
-          multiline
-          numberOfLines={3}
-          onChangeText={setNote}
-          placeholder={t("Anything the shop should know?")}
-          value={note}
-        />
-      </Panel>
+            {wide ? null : whatNext}
 
-      <Panel title={t("What happens next")} tone="soft">
-        <Text style={styles.policy}>
-          {t("The shop holds your cards for {count} {count|hour|hours} after it confirms your request.", { count: shop?.hold_hours ?? 24 })}
-          {shop?.hours
-            ? ` ${t("If that time ends while it is closed, you have until closing time on the next open day.")}`
-            : null}
-        </Text>
-        <Text style={styles.policy}>
-          {t("If it does not confirm within {count} days, the request ends and the cards are released.", { count: REQUEST_ANSWER_DAYS })}
-        </Text>
-        <Text style={styles.policy}>
-          {t("You can cancel here until the shop confirms. After that, contact the shop.")}
-        </Text>
-        <Text style={styles.policy}>{t("You pay the shop directly. No payment is taken in the app.")}</Text>
-      </Panel>
+            {apiError ? <Notice tone="danger">{apiError}</Notice> : null}
 
-      {apiError ? <Notice tone="danger">{apiError}</Notice> : null}
-
-      <PrimaryButton label={t("Request this hold")} loading={submitting} onPress={() => void submit()} />
+            <PrimaryButton label={t("Request this hold")} loading={submitting} onPress={() => void submit()} />
+          </>
+        }
+      />
     </Page>
   );
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState, type ComponentRef } from "react";
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
 import {
   RefreshControl,
   Pressable,
@@ -23,17 +23,27 @@ import {
   useShops,
 } from "../../api/queries";
 import type { ShopSearch } from "../../api/types";
+import { Columns } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
 import { HoldCard } from "../../components/HoldCard";
-import { HeldShopTile, ShopTile, WantedShopTile, type ShopTileSize } from "../../components/HomeShopTiles";
+import {
+  EmptyShopTile,
+  HeldShopTile,
+  ShopTile,
+  WantedShopTile,
+  type ShopTileSize,
+} from "../../components/HomeShopTiles";
+import { LinkRow } from "../../components/LinkRow";
 import { ErrorState, LoadingState } from "../../components/LoadingState";
+import { MenuSearch } from "../../components/MenuSearch";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { RequestCard } from "../../components/RequestCard";
 import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
+import { WishlistPanel } from "../../components/WishlistPanel";
 import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../../lib/config";
-import { arrangeHome, shopName } from "../../lib/homeShops";
+import { arrangeHome, shopName, wishlistPlaces } from "../../lib/homeShops";
 import { isDoneForToday, shopStatus } from "../../lib/openingHours";
 import { useNow } from "../../lib/useNow";
 import { useFavorites } from "../../state/favorites";
@@ -43,11 +53,13 @@ import { useReservations } from "../../state/reservations";
 import { useShopHours } from "../../state/shopHours";
 import { useSpecialOrders } from "../../state/specialOrders";
 import { useTheme } from "../../state/theme";
+import { usePageWidth, useWide } from "../../state/wide";
 import { useWishlist } from "../../state/wishlist";
-import { pageWidth, radii, spacing, type, type Colors } from "../../theme";
+import { radii, spacing, type, type Colors } from "../../theme";
 
 /** Rows shown before "Show all". */
 const PREVIEW = 3;
+const WISHLIST_PREVIEW = 4;
 
 function shopAddress(shop: ShopSearch): string | undefined {
   const address = (shop.contact as { address?: unknown } | undefined)?.address;
@@ -60,6 +72,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { t } = useLocale();
+  const wide = useWide();
+  const maxWidth = usePageWidth();
   const now = useNow();
   const hoursOf = useShopHours();
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -70,7 +84,25 @@ export default function HomeScreen() {
   const [showPast, setShowPast] = useState(false);
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const search = searchEdit?.routeSearch === routeSearch ? searchEdit.value : routeSearch;
-  const setSearch = (value: string) => setSearchEdit({ value, routeSearch });
+  const typed = useRef<string | null>(null);
+  const setSearch = (value: string) => {
+    typed.current = value;
+    setSearchEdit({ value, routeSearch });
+  };
+  const navigation = useNavigation();
+  // The address takes over what was typed, so that a search started on another
+  // page always shows here, even when it is the same as the one before.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (typed.current === null) return;
+        navigation.setParams({ q: typed.current || undefined } as never);
+        typed.current = null;
+        setSearchEdit(null);
+      },
+      [navigation],
+    ),
+  );
   const debouncedSearch = useDebouncedValue(search);
   const searching = Boolean(debouncedSearch.trim());
   const shops = useShops(debouncedSearch);
@@ -115,6 +147,8 @@ export default function HomeScreen() {
   // A failed request is not proof that the customer is new.
   const firstVisit = home.firstVisit && !accountReservations.isError;
   const hasYours = home.held.length + home.wanted.length + home.close.length > 0;
+  // Rows as wide as the page would be mostly empty in a wide window.
+  const othersSize = hasYours && !firstVisit && !wide ? "row" : "half";
   const nothingWantedInStock = wishlist.items.length > 0 && matches.isSuccess && home.wanted.length === 0;
 
   async function refresh() {
@@ -125,6 +159,8 @@ export default function HomeScreen() {
   }
 
   const openHold = (id: string) => router.push(`/reservation/${id}`);
+  const openCard = (slug: string, stockId: string) =>
+    router.push({ pathname: "/shop/[slug]/card/[stockId]", params: { slug, stockId } });
   const openShop = (slug: string) => router.push(shopPath(slug) as never);
   const tile = (shop: ShopSearch, size: ShopTileSize, detail?: string) => (
     <ShopTile
@@ -145,7 +181,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + spacing.xxl },
+          { maxWidth, paddingTop: insets.top + 20, paddingBottom: insets.bottom + spacing.xxl },
         ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -156,15 +192,17 @@ export default function HomeScreen() {
           />
         }
       >
-        <View>
+        <View style={wide && styles.inMenu}>
           <View style={styles.searchRow}>
             <View style={styles.flex}>
-              <SearchField
-                inputRef={searchInput}
-                value={search}
-                onChangeText={setSearch}
-                placeholder={t("Find a card")}
-              />
+              <MenuSearch>
+                <SearchField
+                  inputRef={searchInput}
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder={t("Find a card")}
+                />
+              </MenuSearch>
             </View>
             <Pressable
               accessibilityHint={t("Opens the camera to scan a QR code at a shop")}
@@ -187,190 +225,229 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {searching ? (
-          <SearchResults
-            search={debouncedSearch}
-            shops={shops}
-            hint={
-              wishlist.hydrated && wishlist.items.length === 0
-                ? t("Open a shop and tap the heart on the card to add it to your wishlist.")
-                : undefined
-            }
-            onClear={() => setSearch("")}
-          />
-        ) : (
-          <>
-            {accountReady && !firstVisit && home.held.length > 0 ? (
-              <View style={styles.tiles}>
-                <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
-                {home.held.map((held) => (
-                  <HeldShopTile
-                    key={held.key}
-                    held={held}
-                    hours={hoursOf(shops.data?.find((shop) => shop.slug === held.slug))}
-                    savedLines={guestReservations.find((row) => row.id === held.holds[0].id)?.lines}
-                    onOpenHold={openHold}
-                    onBrowse={held.slug ? () => openShop(held.slug) : undefined}
-                  />
-                ))}
-              </View>
-            ) : null}
-
-            {shopsReady && firstVisit ? (
-              <View style={styles.welcome}>
-                <Text accessibilityRole="header" style={styles.welcomeTitle}>
-                  {t("Looking for certain cards?")}
-                </Text>
-                <Text style={styles.welcomeBody}>
-                  {t("Add them to your wishlist. Shops that have them will move to the top.")}
-                </Text>
-                <PrimaryButton
-                  label={t("Start a wishlist")}
-                  onPress={() => searchInput.current?.focus()}
-                  style={styles.welcomeButton}
-                />
-              </View>
-            ) : null}
-
-            {!shopsReady ? <LoadingState label={t("Finding shops…")} /> : null}
-
-            {shopsReady && shops.isError && !shops.data ? (
-              <ErrorState
-                message={
-                  t("We could not reach the shop directory. Check that the API is running and try again.")
+        <Columns
+          gap={spacing.xl}
+          leftShare={2}
+          left={
+            searching ? (
+              <SearchResults
+                search={debouncedSearch}
+                shops={shops}
+                hint={
+                  wishlist.hydrated && wishlist.items.length === 0
+                    ? t("Open a shop and tap the heart on the card to add it to your wishlist.")
+                    : undefined
                 }
-                onRetry={() => void shops.refetch()}
+                onClear={() => setSearch("")}
               />
-            ) : null}
-
-            {shopsReady && shops.data?.length === 0 && home.held.length === 0 ? (
-              <EmptyState
-                icon="storefront-outline"
-                title={t("No shops yet")}
-                body={t("Start the demo API and seed a shop, then pull to refresh.")}
-                actionLabel={t("Try again")}
-                onAction={() => void shops.refetch()}
-              />
-            ) : null}
-
-            {shopsReady && home.wanted.length + home.close.length > 0 && !firstVisit ? (
-              <View style={[styles.tiles, home.held.length > 0 && styles.tilesJoined]}>
-                {home.held.length === 0 ? (
-                  <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
+            ) : (
+              <>
+                {accountReady && !firstVisit && home.held.length > 0 ? (
+                  <View style={styles.tiles}>
+                    <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
+                    {home.held.map((held) => (
+                      <HeldShopTile
+                        key={held.key}
+                        held={held}
+                        hours={hoursOf(shops.data?.find((shop) => shop.slug === held.slug))}
+                        savedLines={guestReservations.find((row) => row.id === held.holds[0].id)?.lines}
+                        onOpenHold={openHold}
+                        onBrowse={held.slug ? () => openShop(held.slug) : undefined}
+                      />
+                    ))}
+                  </View>
                 ) : null}
-                {home.wanted.map(({ shop, cards }) => (
-                  <WantedShopTile
-                    key={shop.slug}
-                    name={shopName(shop)}
-                    hours={hoursOf(shop)}
-                    cards={cards}
-                    onOpenCard={(stockId) =>
-                      router.push({
-                        pathname: "/shop/[slug]/card/[stockId]",
-                        params: { slug: shop.slug, stockId },
-                      })
+
+                {shopsReady && firstVisit ? (
+                  <View style={styles.welcome}>
+                    <Text accessibilityRole="header" style={styles.welcomeTitle}>
+                      {t("Looking for certain cards?")}
+                    </Text>
+                    <Text style={styles.welcomeBody}>
+                      {t("Add them to your wishlist. Shops that have them will move to the top.")}
+                    </Text>
+                    <PrimaryButton
+                      label={t("Start a wishlist")}
+                      onPress={() => searchInput.current?.focus()}
+                      style={styles.welcomeButton}
+                    />
+                  </View>
+                ) : null}
+
+                {!shopsReady ? <LoadingState label={t("Finding shops…")} /> : null}
+
+                {shopsReady && shops.isError && !shops.data ? (
+                  <ErrorState
+                    message={
+                      t("We could not reach the shop directory. Check that the API is running and try again.")
                     }
-                    onBrowse={() => openShop(shop.slug)}
+                    onRetry={() => void shops.refetch()}
                   />
-                ))}
-                <View style={styles.grid}>
-                  {home.close.map(({ shop, reason }) =>
-                    tile(
-                      shop,
-                      "medium",
-                      reason === "favorite" ? t("In your favorites") : t("You've reserved here"),
-                    ),
-                  )}
-                </View>
-              </View>
-            ) : null}
-
-            {shopsReady && (home.others.length > 0 || (firstVisit && home.close.length > 0)) ? (
-              <View style={styles.tiles}>
-                <View>
-                  <Text accessibilityRole="header" style={styles.heading}>
-                    {hasYours && !firstVisit ? t("More shops") : t("All shops")}
-                  </Text>
-                  {nothingWantedInStock ? (
-                    <Text style={styles.headingNote}>
-                      {t("None of your wishlist cards are in stock right now.")}
-                    </Text>
-                  ) : favorites.favorites.length === 0 ? (
-                    <Text style={styles.headingNote}>{t("Tap the heart to keep a shop close.")}</Text>
-                  ) : null}
-                </View>
-                <View style={styles.grid}>
-                  {firstVisit
-                    ? home.close.map(({ shop }) => tile(shop, "wide", t("In your favorites")))
-                    : null}
-                  {home.others.map((shop) => tile(shop, hasYours && !firstVisit ? "row" : "half", shopAddress(shop)))}
-                </View>
-              </View>
-            ) : null}
-
-            {accountReady && allRequests.length > 0 ? (
-              <View style={styles.tiles}>
-                <Text accessibilityRole="header" style={styles.heading}>{t("Your special orders")}</Text>
-                {allRequests.slice(0, PREVIEW).map((request) => (
-                  <RequestCard
-                    key={request.id}
-                    request={request}
-                    onPress={() => router.push(`/requests/${request.id}`)}
-                  />
-                ))}
-                {allRequests.length > PREVIEW ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => router.push("/requests")}
-                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                  >
-                    <Text style={styles.linkLabel}>
-                      {t("See all {count} requests", { count: allRequests.length })}
-                    </Text>
-                  </Pressable>
                 ) : null}
-              </View>
-            ) : null}
 
-            {accountReady && home.pastHolds.length > 0 ? (
-              <View style={styles.tiles}>
-                <Text accessibilityRole="header" style={styles.heading}>{t("Past holds")}</Text>
-                {(showPast ? home.pastHolds : home.pastHolds.slice(0, PREVIEW)).map((reservation) => (
-                  <HoldCard
-                    key={reservation.id}
-                    reservation={reservation}
-                    onPress={() => openHold(reservation.id)}
+                {shopsReady && shops.data?.length === 0 && home.held.length === 0 ? (
+                  <EmptyState
+                    icon="storefront-outline"
+                    title={t("No shops yet")}
+                    body={t("Start the demo API and seed a shop, then pull to refresh.")}
+                    actionLabel={t("Try again")}
+                    onAction={() => void shops.refetch()}
                   />
-                ))}
-                {home.pastHolds.length > PREVIEW ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: showPast }}
-                    onPress={() => setShowPast(!showPast)}
-                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
-                  >
-                    <Text style={styles.linkLabel}>
-                      {showPast
-                        ? t("Show fewer")
-                        : t("Show all {count} past holds", { count: home.pastHolds.length })}
-                    </Text>
-                  </Pressable>
                 ) : null}
-              </View>
-            ) : null}
 
-            {shopsReady && firstVisit ? (
-              <View style={styles.howItWorks}>
-                <Text accessibilityRole="header" style={styles.howTitle}>{t("How holds work")}</Text>
-                <View style={styles.steps}>
-                  <Step icon="search-outline" label={t("Find your card")} />
-                  <Step icon="bag-handle-outline" label={t("Request a hold")} />
-                  <Step icon="storefront-outline" label={t("Pick up in store")} />
-                </View>
-              </View>
-            ) : null}
-          </>
-        )}
+                {shopsReady && home.wanted.length + home.close.length > 0 && !firstVisit ? (
+                  <View style={[styles.tiles, home.held.length > 0 && styles.tilesJoined]}>
+                    {home.held.length === 0 ? (
+                      <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
+                    ) : null}
+                    {home.wanted.map(({ shop, cards }) => (
+                      <WantedShopTile
+                        key={shop.slug}
+                        name={shopName(shop)}
+                        hours={hoursOf(shop)}
+                        cards={cards}
+                        onOpenCard={(stockId) => openCard(shop.slug, stockId)}
+                        onBrowse={() => openShop(shop.slug)}
+                      />
+                    ))}
+                    <View style={styles.grid}>
+                      {home.close.map(({ shop, reason }) =>
+                        tile(
+                          shop,
+                          "medium",
+                          reason === "favorite" ? t("In your favorites") : t("You've reserved here"),
+                        ),
+                      )}
+                    </View>
+                  </View>
+                ) : null}
+
+                {shopsReady && (home.others.length > 0 || (firstVisit && home.close.length > 0)) ? (
+                  <View style={styles.tiles}>
+                    <View>
+                      <Text accessibilityRole="header" style={styles.heading}>
+                        {hasYours && !firstVisit ? t("More shops") : t("All shops")}
+                      </Text>
+                      {nothingWantedInStock ? (
+                        <Text style={styles.headingNote}>
+                          {t("None of your wishlist cards are in stock right now.")}
+                        </Text>
+                      ) : favorites.favorites.length === 0 ? (
+                        <Text style={styles.headingNote}>{t("Tap the heart to keep a shop close.")}</Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.grid}>
+                      {firstVisit
+                        ? home.close.map(({ shop }) => tile(shop, "wide", t("In your favorites")))
+                        : null}
+                      {home.others.map((shop) => tile(shop, othersSize, shopAddress(shop)))}
+                      {othersSize === "half" && home.others.length % 2 === 1 ? <EmptyShopTile /> : null}
+                    </View>
+                  </View>
+                ) : null}
+
+              </>
+            )
+          }
+          right={
+            searching && !wide ? null : (
+              <>
+                {wide && wishlist.items.length > 0 ? (
+                  <View style={styles.tiles}>
+                    <Text accessibilityRole="header" style={styles.heading}>{t("Your wishlist")}</Text>
+                    <WishlistPanel
+                      rows={wishlistPlaces(wishlist.items, shops.data ?? [], matches.data ?? []).slice(0, WISHLIST_PREVIEW)}
+                      onOpenCard={openCard}
+                      onFindCard={setSearch}
+                    />
+                    {wishlist.items.length > WISHLIST_PREVIEW ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => router.navigate("/wishlist")}
+                        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.linkLabel}>
+                          {t("See all {count} wishlist cards", { count: wishlist.items.length })}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {accountReady && allRequests.length > 0 ? (
+                  <View style={styles.tiles}>
+                    <Text accessibilityRole="header" style={styles.heading}>{t("Your special orders")}</Text>
+                    {allRequests.slice(0, PREVIEW).map((request) => (
+                      <RequestCard
+                        key={request.id}
+                        request={request}
+                        onPress={() => router.push(`/requests/${request.id}`)}
+                      />
+                    ))}
+                    {allRequests.length > PREVIEW ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => router.push("/requests")}
+                        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.linkLabel}>
+                          {t("See all {count} requests", { count: allRequests.length })}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {wide ? (
+                  <LinkRow
+                    icon="list-outline"
+                    title={t("Search by list")}
+                    body={t("Paste your cards and see which shops have them.")}
+                    onPress={() => router.push("/want-list" as never)}
+                  />
+                ) : null}
+
+                {accountReady && home.pastHolds.length > 0 ? (
+                  <View style={styles.tiles}>
+                    <Text accessibilityRole="header" style={styles.heading}>{t("Past holds")}</Text>
+                    {(showPast ? home.pastHolds : home.pastHolds.slice(0, PREVIEW)).map((reservation) => (
+                      <HoldCard
+                        key={reservation.id}
+                        reservation={reservation}
+                        onPress={() => openHold(reservation.id)}
+                      />
+                    ))}
+                    {home.pastHolds.length > PREVIEW ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: showPast }}
+                        onPress={() => setShowPast(!showPast)}
+                        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.linkLabel}>
+                          {showPast
+                            ? t("Show fewer")
+                            : t("Show all {count} past holds", { count: home.pastHolds.length })}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {shopsReady && firstVisit ? (
+                  <View style={styles.howItWorks}>
+                    <Text accessibilityRole="header" style={styles.howTitle}>{t("How holds work")}</Text>
+                    <View style={styles.steps}>
+                      <Step icon="search-outline" label={t("Find your card")} />
+                      <Step icon="bag-handle-outline" label={t("Request a hold")} />
+                      <Step icon="storefront-outline" label={t("Pick up in store")} />
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            )
+          }
+        />
 
         {__DEV__ ? <Text style={styles.devHint}>{t("API:")} {API_BASE_URL}</Text> : null}
       </ScrollView>
@@ -456,11 +533,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   pressed: { opacity: 0.82 },
   content: {
     width: "100%",
-    maxWidth: pageWidth,
     alignSelf: "center",
     paddingHorizontal: spacing.lg,
     gap: spacing.xl,
   },
+  /** The field shows in the top menu, which has the scan button too. */
+  inMenu: { display: "none" },
   searchRow: { flexDirection: "row", gap: 10 },
   scanButton: {
     width: 52,

@@ -27,7 +27,8 @@ export function SortBar({
   availableOnly: boolean;
   onToggleAvailable: () => void;
   activeFilterCount: number;
-  onPressFilters: () => void;
+  /** Left out where the filters are on the page already. */
+  onPressFilters?: () => void;
 }) {
   const { styles } = useTheme(createStyles);
   const { t } = useLocale();
@@ -38,13 +39,15 @@ export function SortBar({
       contentContainerStyle={styles.content}
       style={styles.bar}
     >
-      <Chip
-        accessibilityLabel={t("Filters")}
-        icon="options-outline"
-        label={activeFilterCount > 0 ? t("Filters ({count})", { count: activeFilterCount }) : t("Filters")}
-        onPress={onPressFilters}
-        selected={activeFilterCount > 0}
-      />
+      {onPressFilters ? (
+        <Chip
+          accessibilityLabel={t("Filters")}
+          icon="options-outline"
+          label={activeFilterCount > 0 ? t("Filters ({count})", { count: activeFilterCount }) : t("Filters")}
+          onPress={onPressFilters}
+          selected={activeFilterCount > 0}
+        />
+      ) : null}
       <Chip
         icon={availableOnly ? "checkmark" : undefined}
         label={t("In stock only")}

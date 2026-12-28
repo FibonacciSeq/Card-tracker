@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { deleteMyRestockAlert, unsubscribeRestockAlert } from "../../api/client";
 import { accountKeys, useMyRestockAlerts } from "../../api/queries";
+import { Grid } from "../../components/Columns";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
@@ -80,49 +81,51 @@ export default function AlertsScreen() {
         ) : (
           <>
             <PageIntro>{t("We'll tell you once when each of these cards is back at its shop.")}</PageIntro>
-            {allAlerts.map((alert) => (
-              <View key={alert.id} style={styles.card}>
-                <Pressable
-                  accessibilityHint={t("Opens the card in the shop")}
-                  accessibilityRole="button"
-                  onPress={() =>
-                    router.push(
-                      alert.stockId
-                        ? `/shop/${alert.shopSlug}/card/${alert.stockId}`
-                        : `/shop/${alert.shopSlug}`,
-                    )
-                  }
-                  style={({ pressed }) => [styles.open, pressed && styles.pressed]}
-                >
-                  <View style={styles.text}>
-                    <Text numberOfLines={2} style={styles.name}>
-                      {alert.cardName}
-                    </Text>
-                    <Text style={styles.small}>{alert.shopName}</Text>
-                    <Text style={styles.small}>{copyText(alert, t)}</Text>
-                    {/* A guest can use a different email for every alert. */}
-                    {alert.source === "account" ? null : <Text style={styles.small}>{alert.email}</Text>}
-                    <Text style={styles.small}>
-                      {t("Added {date}", {
-                        date: formatDateTime(alert.createdAt, { locale, timeFormat: preferences.timeFormat }),
-                      })}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-                </Pressable>
-                <TextButton
-                  accessibilityLabel={t("Remove restock alert for {card}", { card: alert.cardName })}
-                  align="start"
-                  label={t("Remove alert")}
-                  onPress={() => {
-                    setError(null);
-                    setConfirming(alert);
-                  }}
-                  style={styles.remove}
-                  tone="danger"
-                />
-              </View>
-            ))}
+            <Grid>
+              {allAlerts.map((alert) => (
+                <View key={alert.id} style={styles.card}>
+                  <Pressable
+                    accessibilityHint={t("Opens the card in the shop")}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push(
+                        alert.stockId
+                          ? `/shop/${alert.shopSlug}/card/${alert.stockId}`
+                          : `/shop/${alert.shopSlug}`,
+                      )
+                    }
+                    style={({ pressed }) => [styles.open, pressed && styles.pressed]}
+                  >
+                    <View style={styles.text}>
+                      <Text numberOfLines={2} style={styles.name}>
+                        {alert.cardName}
+                      </Text>
+                      <Text style={styles.small}>{alert.shopName}</Text>
+                      <Text style={styles.small}>{copyText(alert, t)}</Text>
+                      {/* A guest can use a different email for every alert. */}
+                      {alert.source === "account" ? null : <Text style={styles.small}>{alert.email}</Text>}
+                      <Text style={styles.small}>
+                        {t("Added {date}", {
+                          date: formatDateTime(alert.createdAt, { locale, timeFormat: preferences.timeFormat }),
+                        })}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+                  </Pressable>
+                  <TextButton
+                    accessibilityLabel={t("Remove restock alert for {card}", { card: alert.cardName })}
+                    align="start"
+                    label={t("Remove alert")}
+                    onPress={() => {
+                      setError(null);
+                      setConfirming(alert);
+                    }}
+                    style={styles.remove}
+                    tone="danger"
+                  />
+                </View>
+              ))}
+            </Grid>
           </>
         )}
       </Page>

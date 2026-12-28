@@ -14,6 +14,7 @@ import { createCardRequest, searchCards } from "../../api/client";
 import { accountKeys } from "../../api/queries";
 import type { Card, CardRequestCreate, Condition, Finish } from "../../api/types";
 import { Chip, ChipRow } from "../../components/Chip";
+import { Columns } from "../../components/Columns";
 import { HeaderBack, type HeaderTint } from "../../components/HeaderBack";
 import { EmptyState } from "../../components/EmptyState";
 import { Field } from "../../components/Field";
@@ -369,246 +370,255 @@ export default function NewRequestScreen() {
         {t("No account needed. The shop sends you a quote first, and nothing is reserved until you accept it.")}
       </PageIntro>
 
-      <Panel title={t("The card")}>
-        <Field
-          autoCapitalize="words"
-          error={errors.cardName}
-          label={t("Card name")}
-          onChangeText={(value) => {
-            setCardName(value);
-            setShowNameSuggestions(true);
-            if (value.trim().toLowerCase() !== selectedNameRef.current) {
-              setSelectedCardId(null);
-              setSetCode("");
-              setCollectorNumber("");
-              setPrintings([]);
-            }
-          }}
-          onFocus={() => setShowNameSuggestions(true)}
-          onBlur={() => {
-            setTimeout(() => setShowNameSuggestions(false), 150);
-            const trimmed = cardName.trim();
-            if (trimmed && trimmed.toLowerCase() !== selectedNameRef.current) {
-              selectedNameRef.current = trimmed.toLowerCase();
-              setSelectedCardId(null);
-              setSetCode("");
-              setCollectorNumber("");
-              void loadPrintings(trimmed);
-            }
-          }}
-          placeholder={t("e.g. Lightning Bolt")}
-          value={cardName}
-        />
-        {showNameSuggestions && (nameLoading || nameSuggestions.length > 0) ? (
-          <View style={styles.suggestions}>
-            {nameLoading ? (
-              <View style={styles.suggestionLoading}>
-                <ActivityIndicator color={colors.primary} size="small" />
-                <Text style={styles.suggestionMeta}>{t("Searching cards…")}</Text>
-              </View>
-            ) : null}
-            {nameSuggestions.map((card) => (
-              <Pressable
-                key={card.id}
-                accessibilityRole="button"
-                onPress={() => selectCardName(card.name)}
-                style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
-              >
-                <Text style={styles.suggestionName}>{card.name}</Text>
-                <Text numberOfLines={1} style={styles.suggestionMeta}>
-                  {card.set_name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+      <Columns
+        left={
+          <>
+            <Panel title={t("The card")}>
+              <Field
+                autoCapitalize="words"
+                error={errors.cardName}
+                label={t("Card name")}
+                onChangeText={(value) => {
+                  setCardName(value);
+                  setShowNameSuggestions(true);
+                  if (value.trim().toLowerCase() !== selectedNameRef.current) {
+                    setSelectedCardId(null);
+                    setSetCode("");
+                    setCollectorNumber("");
+                    setPrintings([]);
+                  }
+                }}
+                onFocus={() => setShowNameSuggestions(true)}
+                onBlur={() => {
+                  setTimeout(() => setShowNameSuggestions(false), 150);
+                  const trimmed = cardName.trim();
+                  if (trimmed && trimmed.toLowerCase() !== selectedNameRef.current) {
+                    selectedNameRef.current = trimmed.toLowerCase();
+                    setSelectedCardId(null);
+                    setSetCode("");
+                    setCollectorNumber("");
+                    void loadPrintings(trimmed);
+                  }
+                }}
+                placeholder={t("e.g. Lightning Bolt")}
+                value={cardName}
+              />
+              {showNameSuggestions && (nameLoading || nameSuggestions.length > 0) ? (
+                <View style={styles.suggestions}>
+                  {nameLoading ? (
+                    <View style={styles.suggestionLoading}>
+                      <ActivityIndicator color={colors.primary} size="small" />
+                      <Text style={styles.suggestionMeta}>{t("Searching cards…")}</Text>
+                    </View>
+                  ) : null}
+                  {nameSuggestions.map((card) => (
+                    <Pressable
+                      key={card.id}
+                      accessibilityRole="button"
+                      onPress={() => selectCardName(card.name)}
+                      style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                    >
+                      <Text style={styles.suggestionName}>{card.name}</Text>
+                      <Text numberOfLines={1} style={styles.suggestionMeta}>
+                        {card.set_name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
-        <View style={[styles.row, styles.bottomAligned]}>
-          <View style={styles.half}>
-            {setOptions.length > 0 ? (
-              <>
-                <Text style={styles.choiceLabel}>{t("Set (optional)")}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setShowSetOptions((v) => !v)}
-                  style={styles.selectField}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.selectValue, !setCode && styles.placeholder]}
-                  >
-                    {setCode
-                      ? setOptions.find((o) => o.code === setCode.toUpperCase())?.label ?? setCode.toUpperCase()
-                      : t("Select a set")}
-                  </Text>
-                  {printingsLoading ? (
-                    <ActivityIndicator color={colors.primary} size="small" />
+              <View style={[styles.row, styles.bottomAligned]}>
+                <View style={styles.half}>
+                  {setOptions.length > 0 ? (
+                    <>
+                      <Text style={styles.choiceLabel}>{t("Set (optional)")}</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setShowSetOptions((v) => !v)}
+                        style={styles.selectField}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.selectValue, !setCode && styles.placeholder]}
+                        >
+                          {setCode
+                            ? setOptions.find((o) => o.code === setCode.toUpperCase())?.label ?? setCode.toUpperCase()
+                            : t("Select a set")}
+                        </Text>
+                        {printingsLoading ? (
+                          <ActivityIndicator color={colors.primary} size="small" />
+                        ) : (
+                          <Ionicons
+                            name={showSetOptions ? "chevron-up" : "chevron-down"}
+                            size={18}
+                            color={colors.inkMuted}
+                          />
+                        )}
+                      </Pressable>
+                      {showSetOptions ? (
+                        <View style={styles.suggestions}>
+                          {setOptions.map((option) => (
+                            <Pressable
+                              key={option.code}
+                              accessibilityRole="button"
+                              onPress={() => selectSet(option.code)}
+                              style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                            >
+                              <Text style={styles.suggestionName}>{option.label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </>
                   ) : (
+                    <Field
+                      autoCapitalize="characters"
+                      label={t("Set (optional)")}
+                      onChangeText={(value) => {
+                        setSetCode(value);
+                        setCollectorNumber("");
+                        setSelectedCardId(null);
+                      }}
+                      placeholder={printingsLoading ? t("Loading sets…") : t("Any set")}
+                      value={setCode}
+                    />
+                  )}
+                </View>
+                <View style={styles.half}>
+                  <Field
+                    autoCapitalize="none"
+                    editable={false}
+                    label={t("Collector # (optional)")}
+                    onChangeText={setCollectorNumber}
+                    placeholder={t("Auto")}
+                    value={collectorNumber}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.row}>
+                <View style={styles.half}>
+                  <Field
+                    keyboardType="number-pad"
+                    label={t("Quantity")}
+                    onChangeText={setQuantity}
+                    value={quantity}
+                  />
+                </View>
+                <View style={styles.half}>
+                  <Text style={styles.choiceLabel}>{t("Language")}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setShowLanguageOptions((v) => !v)}
+                    style={styles.selectField}
+                  >
+                    <Text style={styles.selectValue}>
+                      {languageOptions.find((o) => o.value === language)?.label ?? language.toUpperCase()}
+                    </Text>
                     <Ionicons
-                      name={showSetOptions ? "chevron-up" : "chevron-down"}
+                      name={showLanguageOptions ? "chevron-up" : "chevron-down"}
                       size={18}
                       color={colors.inkMuted}
                     />
-                  )}
-                </Pressable>
-                {showSetOptions ? (
-                  <View style={styles.suggestions}>
-                    {setOptions.map((option) => (
-                      <Pressable
-                        key={option.code}
-                        accessibilityRole="button"
-                        onPress={() => selectSet(option.code)}
-                        style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
-                      >
-                        <Text style={styles.suggestionName}>{option.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </>
-            ) : (
-              <Field
-                autoCapitalize="characters"
-                label={t("Set (optional)")}
-                onChangeText={(value) => {
-                  setSetCode(value);
-                  setCollectorNumber("");
-                  setSelectedCardId(null);
-                }}
-                placeholder={printingsLoading ? t("Loading sets…") : t("Any set")}
-                value={setCode}
-              />
-            )}
-          </View>
-          <View style={styles.half}>
-            <Field
-              autoCapitalize="none"
-              editable={false}
-              label={t("Collector # (optional)")}
-              onChangeText={setCollectorNumber}
-              placeholder={t("Auto")}
-              value={collectorNumber}
-            />
-          </View>
-        </View>
-
-        <View style={styles.row}>
-          <View style={styles.half}>
-            <Field
-              keyboardType="number-pad"
-              label={t("Quantity")}
-              onChangeText={setQuantity}
-              value={quantity}
-            />
-          </View>
-          <View style={styles.half}>
-            <Text style={styles.choiceLabel}>{t("Language")}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowLanguageOptions((v) => !v)}
-              style={styles.selectField}
-            >
-              <Text style={styles.selectValue}>
-                {languageOptions.find((o) => o.value === language)?.label ?? language.toUpperCase()}
-              </Text>
-              <Ionicons
-                name={showLanguageOptions ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={colors.inkMuted}
-              />
-            </Pressable>
-            {showLanguageOptions ? (
-              <View style={styles.suggestions}>
-                {languageOptions.map((option) => (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setLanguage(option.value);
-                      setShowLanguageOptions(false);
-                    }}
-                    style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
-                  >
-                    <Text style={styles.suggestionName}>{option.label}</Text>
                   </Pressable>
-                ))}
+                  {showLanguageOptions ? (
+                    <View style={styles.suggestions}>
+                      {languageOptions.map((option) => (
+                        <Pressable
+                          key={option.value}
+                          accessibilityRole="button"
+                          onPress={() => {
+                            setLanguage(option.value);
+                            setShowLanguageOptions(false);
+                          }}
+                          style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                        >
+                          <Text style={styles.suggestionName}>{option.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
               </View>
-            ) : null}
-          </View>
-        </View>
-        <Choice
-          label={t("Finish")}
-          onChange={setFinish}
-          options={finishes.filter((f) => availableFinishes.includes(f.value))}
-          value={effectiveFinish}
-        />
-        <Choice
-          label={t("Condition")}
-          onChange={setCondition}
-          options={conditions}
-          value={condition}
-        />
-        <Field
-          label={t("Note (optional)")}
-          maxLength={2000}
-          multiline
-          numberOfLines={3}
-          onChangeText={setNote}
-          placeholder={t("Edition, art, or anything else that matters")}
-          value={note}
-        />
-      </Panel>
-
-      <Panel title={t("Your contact details")}>
-        <Field
-          autoCapitalize="words"
-          autoComplete="name"
-          error={errors.customerName}
-          label={t("Name")}
-          onChangeText={setCustomerName}
-          placeholder={t("Your name")}
-          textContentType="name"
-          value={customerName}
-        />
-        <Field
-          autoCapitalize="none"
-          autoComplete="email"
-          editable={!token}
-          error={token ? null : errors.email}
-          keyboardType="email-address"
-          label={t("Email")}
-          onChangeText={setEmail}
-          placeholder={t("you@example.com")}
-          textContentType="emailAddress"
-          value={token ? (customer?.email ?? "") : email}
-        />
-        <Field
-          autoCapitalize="none"
-          autoComplete="tel"
-          error={errors.phone}
-          keyboardType="phone-pad"
-          label={t("Phone")}
-          onChangeText={setPhone}
-          placeholder={t("For quote questions")}
-          textContentType="telephoneNumber"
-          value={phone}
-        />
-      </Panel>
-
-      {apiError ? <Notice tone="danger">{apiError}</Notice> : null}
-
-      <PrimaryButton
-        label={
-          shopName === t("the shop")
-            ? t("Send request")
-            : t("Send request to {shopName}", { shopName })
+              <Choice
+                label={t("Finish")}
+                onChange={setFinish}
+                options={finishes.filter((f) => availableFinishes.includes(f.value))}
+                value={effectiveFinish}
+              />
+              <Choice
+                label={t("Condition")}
+                onChange={setCondition}
+                options={conditions}
+                value={condition}
+              />
+              <Field
+                label={t("Note (optional)")}
+                maxLength={2000}
+                multiline
+                numberOfLines={3}
+                onChangeText={setNote}
+                placeholder={t("Edition, art, or anything else that matters")}
+                value={note}
+              />
+            </Panel>
+          </>
         }
-        loading={submitting || !hydrated}
-        onPress={() => void submit()}
+        right={
+          <>
+            <Panel title={t("Your contact details")}>
+              <Field
+                autoCapitalize="words"
+                autoComplete="name"
+                error={errors.customerName}
+                label={t("Name")}
+                onChangeText={setCustomerName}
+                placeholder={t("Your name")}
+                textContentType="name"
+                value={customerName}
+              />
+              <Field
+                autoCapitalize="none"
+                autoComplete="email"
+                editable={!token}
+                error={token ? null : errors.email}
+                keyboardType="email-address"
+                label={t("Email")}
+                onChangeText={setEmail}
+                placeholder={t("you@example.com")}
+                textContentType="emailAddress"
+                value={token ? (customer?.email ?? "") : email}
+              />
+              <Field
+                autoCapitalize="none"
+                autoComplete="tel"
+                error={errors.phone}
+                keyboardType="phone-pad"
+                label={t("Phone")}
+                onChangeText={setPhone}
+                placeholder={t("For quote questions")}
+                textContentType="telephoneNumber"
+                value={phone}
+              />
+            </Panel>
+
+            {apiError ? <Notice tone="danger">{apiError}</Notice> : null}
+
+            <PrimaryButton
+              label={
+                shopName === t("the shop")
+                  ? t("Send request")
+                  : t("Send request to {shopName}", { shopName })
+              }
+              loading={submitting || !hydrated}
+              onPress={() => void submit()}
+            />
+            <Text style={styles.disclaimer}>
+              {t("No payment is taken. The shop may decline if it cannot source the card.")}
+            </Text>
+          </>
+        }
       />
-      <Text style={styles.disclaimer}>
-        {t("No payment is taken. The shop may decline if it cannot source the card.")}
-      </Text>
     </Page>
   );
 }

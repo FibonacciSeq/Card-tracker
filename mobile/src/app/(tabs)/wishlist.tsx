@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 
+import { Grid } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
 import { LinkRow } from "../../components/LinkRow";
 import { LoadingState } from "../../components/LoadingState";
@@ -33,14 +34,16 @@ export default function WishlistScreen() {
         />
       ) : (
         <>
-          {items.map((item) => (
-            <WishlistCard
-              key={item.cardId}
-              item={item}
-              onPress={() => router.push({ pathname: "/", params: { q: item.name } })}
-              onRemove={() => removeCard(item.cardId)}
-            />
-          ))}
+          <Grid>
+            {items.map((item) => (
+              <WishlistCard
+                key={item.cardId}
+                item={item}
+                onPress={() => router.push({ pathname: "/", params: { q: item.name } })}
+                onRemove={() => removeCard(item.cardId)}
+              />
+            ))}
+          </Grid>
           <LinkRow
             icon={signedIn ? "notifications-outline" : "log-in-outline"}
             title={signedIn ? t("In-stock alerts are on") : t("Sign in for in-stock alerts")}

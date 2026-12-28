@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Reservation, ShopCardMatches } from "../api/types";
 import type { WishlistCard } from "../state/wishlist";
 import type { ReservationListItem } from "./accountMerge";
-import { arrangeHome, cardsToCollect, holdHeadline, shopName } from "./homeShops";
+import { arrangeHome, cardsToCollect, holdHeadline, shopName, wishlistPlaces } from "./homeShops";
 
 const NOW = Date.parse("2026-12-28T12:00:00Z");
 const shop = (slug: string, brand_name: string | null = null) => ({ slug, name: slug.toUpperCase(), brand_name });
@@ -111,6 +111,19 @@ describe("home shops", () => {
       ["cedar", "CEDAR", ["asked"]],
     ]);
     expect(home.pastHolds.map((row) => row.id)).toEqual(["lapsed"]);
+  });
+
+  it("says where each wishlist card is, with those in stock first", () => {
+    const places = wishlistPlaces(
+      [card("c1"), card("c2"), card("c3")],
+      SHOPS,
+      [match("alfa", "c2"), match("bolt", "c2", "c3"), match("unlisted", "c1")],
+    );
+    expect(places.map((row) => [row.card.cardId, row.places.map((place) => place.shop.slug)])).toEqual([
+      ["c2", ["alfa", "bolt"]],
+      ["c3", ["bolt"]],
+      ["c1", []],
+    ]);
   });
 
   it("uses the shop's brand name when it has one", () => {

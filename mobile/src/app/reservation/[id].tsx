@@ -25,6 +25,7 @@ import {
   useShop,
 } from "../../api/queries";
 import type { CancellationReason, Reservation, SavedReservation } from "../../api/types";
+import { Columns } from "../../components/Columns";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { LoadingState } from "../../components/LoadingState";
@@ -246,115 +247,124 @@ export default function ReservationScreen() {
     <>
       <Stack.Screen options={{ title: t("Your hold") }} />
       <Page>
-        <OrderHero
-          message={expiryText}
-          reference={reservation.public_ref}
-          shopName={info?.name ?? t("Shop")}
-          status={reservation.status}
-        >
-          {reservation.status === "READY" && active ? (
-            <Text style={styles.body}>{t("Your cards are ready. Show this code at the shop.")}</Text>
-          ) : active ? (
-            <Text style={styles.body}>{t("Show this code at the shop when you collect.")}</Text>
-          ) : null}
-          {showsSavedCopy ? (
-            <Text style={styles.small}>{t("Showing the copy saved on this device.")}</Text>
-          ) : null}
-        </OrderHero>
+        <Columns
+          left={
+            <>
+              <OrderHero
+                message={expiryText}
+                reference={reservation.public_ref}
+                shopName={info?.name ?? t("Shop")}
+                status={reservation.status}
+              >
+                {reservation.status === "READY" && active ? (
+                  <Text style={styles.body}>{t("Your cards are ready. Show this code at the shop.")}</Text>
+                ) : active ? (
+                  <Text style={styles.body}>{t("Show this code at the shop when you collect.")}</Text>
+                ) : null}
+                {showsSavedCopy ? (
+                  <Text style={styles.small}>{t("Showing the copy saved on this device.")}</Text>
+                ) : null}
+              </OrderHero>
 
-        {reservation.status === "CANCELLED" && (reservation.cancel_reason_code || reservation.cancel_note) ? (
-          <Notice title={t("Cancellation reason")}>
-            {[cancellationReasonLabel(reservation.cancel_reason_code, t), reservation.cancel_note]
-              .filter(Boolean)
-              .join(": ")}
-          </Notice>
-        ) : null}
+              {reservation.status === "CANCELLED" && (reservation.cancel_reason_code || reservation.cancel_note) ? (
+                <Notice title={t("Cancellation reason")}>
+                  {[cancellationReasonLabel(reservation.cancel_reason_code, t), reservation.cancel_note]
+                    .filter(Boolean)
+                    .join(": ")}
+                </Notice>
+              ) : null}
+            </>
+          }
+          right={
+            <>
+              <Panel title={t("Your cards")}>
+                {reservation.lines.map((line) => (
+                  <View key={line.line_id} style={styles.line}>
+                    <View style={styles.lineBody}>
+                      <Text style={styles.label}>
+                        {line.quantity > 1 ? `${line.quantity} × ` : ""}
+                        {line.name}
+                      </Text>
+                      <Text style={styles.small}>
+                        {[printText(line), copyText(line, t)].filter(Boolean).join(", ")}
+                      </Text>
+                    </View>
+                    <Text style={styles.body}>
+                      {formatMoney(
+                        {
+                          amount_minor: line.unit_price.amount_minor * line.quantity,
+                          currency: line.unit_price.currency,
+                        },
+                        locale,
+                      )}
+                    </Text>
+                  </View>
+                ))}
+                <View style={styles.total}>
+                  <Text style={styles.note}>{t("Total")}</Text>
+                  <Text style={styles.totalValue}>{formatMoney(reservation.total, locale)}</Text>
+                </View>
+                {payment ? <Text style={styles.note}>{payment}</Text> : null}
+              </Panel>
 
-        <Panel title={t("Your cards")}>
-          {reservation.lines.map((line) => (
-            <View key={line.line_id} style={styles.line}>
-              <View style={styles.lineBody}>
-                <Text style={styles.label}>
-                  {line.quantity > 1 ? `${line.quantity} × ` : ""}
-                  {line.name}
-                </Text>
-                <Text style={styles.small}>
-                  {[printText(line), copyText(line, t)].filter(Boolean).join(", ")}
-                </Text>
+              <Panel>
+                <Facts
+                  rows={[
+                    { label: t("Placed"), value: when(reservation.created_at) },
+                    active && reservation.confirm_by
+                      ? { label: t("Waiting until"), value: when(reservation.confirm_by) }
+                      : null,
+                    active && end ? { label: t("Expires"), value: when(end) } : null,
+                  ]}
+                />
+              </Panel>
+
+              {active && !canCancel ? (
+                <Notice title={t("Already confirmed")}>
+                  {t("The shop has seen this order. Contact the shop to cancel it.")}
+                </Notice>
+              ) : null}
+
+              {actionError && !confirmingCancel ? <Notice tone="danger">{actionError}</Notice> : null}
+
+              <View style={styles.actions}>
+                <PrimaryButton label={t("Share this code")} onPress={() => void share()} variant="secondary" />
+                <PrimaryButton
+                  label={t("Browse this shop")}
+                  onPress={() => router.push(`/shop/${info?.slug ?? ""}`)}
+                  variant="secondary"
+                />
+                {canCancel ? (
+                  <TextButton
+                    label={t("Cancel this hold")}
+                    onPress={() => {
+                      setCancelReason("");
+                      setCancelNote("");
+                      setActionError(null);
+                      setConfirmingCancel(true);
+                    }}
+                    style={styles.centered}
+                    tone="danger"
+                  />
+                ) : terminal ? (
+                  <TextButton
+                    disabled={deleting}
+                    label={t("Delete this hold")}
+                    onPress={() => setConfirmingDelete(true)}
+                    style={styles.centered}
+                    tone="danger"
+                  />
+                ) : null}
               </View>
-              <Text style={styles.body}>
-                {formatMoney(
-                  {
-                    amount_minor: line.unit_price.amount_minor * line.quantity,
-                    currency: line.unit_price.currency,
-                  },
-                  locale,
-                )}
-              </Text>
-            </View>
-          ))}
-          <View style={styles.total}>
-            <Text style={styles.note}>{t("Total")}</Text>
-            <Text style={styles.totalValue}>{formatMoney(reservation.total, locale)}</Text>
-          </View>
-          {payment ? <Text style={styles.note}>{payment}</Text> : null}
-        </Panel>
 
-        <Panel>
-          <Facts
-            rows={[
-              { label: t("Placed"), value: when(reservation.created_at) },
-              active && reservation.confirm_by
-                ? { label: t("Waiting until"), value: when(reservation.confirm_by) }
-                : null,
-              active && end ? { label: t("Expires"), value: when(end) } : null,
-            ]}
-          />
-        </Panel>
-
-        {active && !canCancel ? (
-          <Notice title={t("Already confirmed")}>
-            {t("The shop has seen this order. Contact the shop to cancel it.")}
-          </Notice>
-        ) : null}
-
-        {actionError && !confirmingCancel ? <Notice tone="danger">{actionError}</Notice> : null}
-
-        <View style={styles.actions}>
-          <PrimaryButton label={t("Share this code")} onPress={() => void share()} variant="secondary" />
-          <PrimaryButton
-            label={t("Browse this shop")}
-            onPress={() => router.push(`/shop/${info?.slug ?? ""}`)}
-            variant="secondary"
-          />
-          {canCancel ? (
-            <TextButton
-              label={t("Cancel this hold")}
-              onPress={() => {
-                setCancelReason("");
-                setCancelNote("");
-                setActionError(null);
-                setConfirmingCancel(true);
-              }}
-              style={styles.centered}
-              tone="danger"
-            />
-          ) : terminal ? (
-            <TextButton
-              disabled={deleting}
-              label={t("Delete this hold")}
-              onPress={() => setConfirmingDelete(true)}
-              style={styles.centered}
-              tone="danger"
-            />
-          ) : null}
-        </View>
-
-        {!accountReservation && !token && !reservationQuery.isError ? (
-          <Text style={[styles.small, styles.centeredText]}>
-            {t("This hold was saved without a guest token, so live updates are unavailable.")}
-          </Text>
-        ) : null}
+              {!accountReservation && !token && !reservationQuery.isError ? (
+                <Text style={[styles.small, styles.centeredText]}>
+                  {t("This hold was saved without a guest token, so live updates are unavailable.")}
+                </Text>
+              ) : null}
+            </>
+          }
+        />
       </Page>
 
       <ConfirmDialog

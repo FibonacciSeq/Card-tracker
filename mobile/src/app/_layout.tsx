@@ -2,10 +2,11 @@ import { DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, type Href }
 import { StatusBar } from "expo-status-bar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, type ReactNode } from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { HeaderBack, type HeaderTint } from "../components/HeaderBack";
+import { TopMenu } from "../components/TopMenu";
 import { goBackOrHome } from "../lib/navigation";
 import { hydrateQueryClient, persistQueryCache } from "../lib/queryCache";
 import { syncViewportHeight } from "../lib/viewportHeight";
@@ -15,11 +16,13 @@ import { AuthProvider, useAuth } from "../state/auth";
 import { CartProvider } from "../state/cart";
 import { FavoritesProvider } from "../state/favorites";
 import { LocaleProvider, useLocale } from "../state/locale";
+import { MenuSearchProvider } from "../state/menuSearch";
 import { PreferencesProvider } from "../state/preferences";
 import { PushProvider } from "../state/push";
 import { ReservationsProvider } from "../state/reservations";
 import { RestockAlertsProvider } from "../state/restockAlerts";
 import { SpecialOrdersProvider } from "../state/specialOrders";
+import { useWide } from "../state/wide";
 import { WishlistProvider } from "../state/wishlist";
 
 const queryClient = new QueryClient({
@@ -59,7 +62,9 @@ export default function RootLayout() {
                           <SpecialOrdersProvider>
                             <ThemedStatusBar />
                             <NavigationTheme>
-                              <RootNavigator />
+                              <MenuSearchProvider>
+                                <Frame />
+                              </MenuSearchProvider>
                             </NavigationTheme>
                           </SpecialOrdersProvider>
                         </RestockAlertsProvider>
@@ -73,6 +78,19 @@ export default function RootLayout() {
         </PreferencesProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** The navigator, below a menu that stays in place in a wide browser window. */
+function Frame() {
+  const wide = useWide();
+  return (
+    <View style={styles.frame}>
+      {wide ? <TopMenu /> : null}
+      <View style={styles.frame}>
+        <RootNavigator />
+      </View>
+    </View>
   );
 }
 
@@ -161,3 +179,5 @@ function RootNavigator() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({ frame: { flex: 1, minHeight: 0 } });
