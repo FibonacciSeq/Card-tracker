@@ -212,15 +212,12 @@ def refresh_stock_market_prices(
     Returns ``(cards_refreshed, cards_unavailable)``; cards that are not in the
     Scryfall catalog or no longer report prices count as unavailable.
     """
-    cards = db.scalars(
-        select(models.Card)
-        .join(models.Stock, models.Stock.card_id == models.Card.id)
-        .where(
-            models.Stock.tenant_id == tenant.id,
-            models.Stock.archived_at.is_(None),
-        )
-        .distinct()
-    ).all()
+    # Not a join with DISTINCT: PostgreSQL cannot compare the JSON columns of a card.
+    stocked = select(models.Stock.card_id).where(
+        models.Stock.tenant_id == tenant.id,
+        models.Stock.archived_at.is_(None),
+    )
+    cards = db.scalars(select(models.Card).where(models.Card.id.in_(stocked))).all()
     refreshable = [row for row in cards if row.provider == "scryfall" and row.provider_card_id]
     unavailable = len(cards) - len(refreshable)
     refreshed = 0
