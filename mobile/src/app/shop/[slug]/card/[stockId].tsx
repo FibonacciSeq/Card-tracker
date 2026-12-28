@@ -22,6 +22,7 @@ import { copyText, printText, stockText } from "../../../../lib/stockText";
 import { formatDateTime, formatMoney, titleCase } from "../../../../lib/format";
 import { shopPath } from "../../../../lib/config";
 import { goBackOrHome } from "../../../../lib/navigation";
+import { isAlwaysOpen } from "../../../../lib/openingHours";
 import { useAuth } from "../../../../state/auth";
 import { useCart } from "../../../../state/cart";
 import { useLocale } from "../../../../state/locale";
@@ -168,7 +169,7 @@ export default function CardDetailScreen() {
                   {soldOut
                     ? t("This card is not on the shelf at {shopName} right now.", { shopName })
                     : t(
-                        shop?.hours
+                        shop && !isAlwaysOpen(shop)
                           ? "Reserve it now and collect it at {shopName}. The shop keeps it aside for at least {count} {count|hour|hours} after it confirms."
                           : "Reserve it now and collect it at {shopName}. The shop keeps it aside for {count} {count|hour|hours} after it confirms.",
                         { shopName, count: shop?.hold_hours ?? 24 },

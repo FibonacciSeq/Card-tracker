@@ -43,7 +43,7 @@ export function SettingsPage() {
       {
         id: "hours",
         title: t("Opening hours"),
-        hint: describeShopStatus(shop.hours, shop.timezone, now, clock, t) ?? t("Not set yet"),
+        hint: shop.hours ? describeShopStatus(shop.hours, shop.timezone, now, clock, t) : t("Not set yet"),
         body: <HoursTopic shop={shop} />,
       },
       {

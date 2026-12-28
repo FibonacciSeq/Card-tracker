@@ -8,14 +8,17 @@ const interpolate = (key: string, params?: Record<string, string | number>) => g
 const day = { open: "10:00", close: "20:00" };
 const week = { mon: day, tue: day, wed: day, thu: day, fri: { open: "18:00", close: "02:00" }, sat: null, sun: null };
 const closed = { mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null };
+const wholeDay = { open: "00:00", close: "24:00" };
+const always = { mon: wholeDay, tue: wholeDay, wed: wholeDay, thu: wholeDay, fri: wholeDay, sat: wholeDay, sun: wholeDay };
 const clock = (time: string) => time;
 const status = (iso: string, hours: Parameters<typeof describeShopStatus>[0] = week, zone = "UTC") =>
   describeShopStatus(hours, zone, Date.parse(iso), clock, interpolate);
 
 // 26 October 2026 is a Monday.
 describe("describeShopStatus", () => {
-  it("says nothing without hours", () => {
-    expect(status("2026-10-26T12:00:00Z", null)).toBeNull();
+  it("reads open 24/7 when the shop says so or has no hours", () => {
+    expect(status("2026-10-26T03:00:00Z", null)).toBe("Open 24/7");
+    expect(status("2026-10-26T03:00:00Z", always)).toBe("Open 24/7");
   });
 
   it("says until when the shop is open", () => {
@@ -49,6 +52,8 @@ describe("weekRows", () => {
     expect(rows).toHaveLength(7);
     expect(rows[0]).toEqual({ day: "Monday", text: "10:00 to 20:00" });
     expect(rows[6]).toEqual({ day: "Sunday", text: "Closed" });
-    expect(weekRows(null, clock, interpolate)).toEqual([]);
+    for (const hours of [always, null]) {
+      expect(weekRows(hours, clock, interpolate)[6]).toEqual({ day: "Sunday", text: "Open 24 hours" });
+    }
   });
 });

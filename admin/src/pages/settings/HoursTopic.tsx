@@ -53,23 +53,26 @@ export function HoursTopic({ shop }: { shop: StaffShop }) {
           <p className="muted">
             {t("Customers see these times on your shop page. A hold never ends while you are closed.")}
           </p>
+          {shop.hours ? null : (
+            <p className="muted">{t("Every shop needs opening hours. Until you save yours, customers see “Open 24/7”.")}</p>
+          )}
         </header>
         <fieldset className="form plain" disabled={settings.locked}>
           <label className="switch">
             <input
               type="checkbox"
-              checked={form.shown}
-              onChange={(event) => edit({ ...form, shown: event.target.checked })}
+              checked={form.alwaysOpen}
+              onChange={(event) => edit({ ...form, alwaysOpen: event.target.checked })}
             />
-            {t("Show opening hours to customers")}
+            {t("Open 24/7")}
           </label>
-          {form.shown ? (
+          {form.alwaysOpen ? null : (
             <ul className="hours rule">
               {DAYS.map((day) => (
                 <DayRow key={day} day={day} value={form.days[day]} onChange={(next) => editDay(day, next)} />
               ))}
             </ul>
-          ) : null}
+          )}
         </fieldset>
         <SaveBar
           label={t("Save hours")}
@@ -78,7 +81,7 @@ export function HoursTopic({ shop }: { shop: StaffShop }) {
           saved={settings.saved ? t("Saved.") : null}
           error={settings.error}
         >
-          {form.shown && copyFrom && !settings.locked ? (
+          {!form.alwaysOpen && copyFrom && !settings.locked ? (
             <button type="button" className="btn btn--plain" onClick={() => edit(copyToOpenDays(form, copyFrom))}>
               {t("Copy {day} to all open days", { day: t(DAY_LABELS[copyFrom]) })}
             </button>
@@ -156,23 +159,17 @@ function Preview({ shop, form }: { shop: StaffShop; form: HoursForm }) {
     <aside className="quiet-box stack" aria-label={t("What customers see")} data-testid="hours-preview">
       <p className="muted small">{t("What customers see")}</p>
       <h3 className="lead">{shop.brand_name ?? shop.name}</h3>
-      {status ? (
-        <>
-          <p className="row">
-            <Icon name="clock" size={18} />
-            <strong>{status}</strong>
-          </p>
-          <ul className="muted small">
-            {weekRows(hours, clock, t).map((row) => (
-              <li key={row.day}>
-                {row.day}, {row.text}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="muted">{t("Nothing about opening hours.")}</p>
-      )}
+      <p className="row">
+        <Icon name="clock" size={18} />
+        <strong>{status}</strong>
+      </p>
+      <ul className="muted small">
+        {weekRows(hours, clock, t).map((row) => (
+          <li key={row.day}>
+            {row.day}, {row.text}
+          </li>
+        ))}
+      </ul>
     </aside>
   );
 }

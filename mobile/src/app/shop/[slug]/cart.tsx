@@ -21,6 +21,7 @@ import { REQUEST_ANSWER_DAYS } from "../../../lib/holdTime";
 import { newIdempotencyKey } from "../../../lib/idempotency";
 import { isValidPhone } from "../../../lib/phone";
 import { goBackOrHome } from "../../../lib/navigation";
+import { isAlwaysOpen } from "../../../lib/openingHours";
 import { copyText, printText } from "../../../lib/stockText";
 import { useAuth } from "../../../state/auth";
 import { useLocale } from "../../../state/locale";
@@ -143,7 +144,7 @@ export default function CartScreen() {
     <Panel title={t("What happens next")} tone="soft">
       <Text style={styles.policy}>
         {t("The shop holds your cards for {count} {count|hour|hours} after it confirms your request.", { count: shop?.hold_hours ?? 24 })}
-        {shop?.hours
+        {shop && !isAlwaysOpen(shop)
           ? ` ${t("If that time ends while it is closed, you have until closing time on the next open day.")}`
           : null}
       </Text>

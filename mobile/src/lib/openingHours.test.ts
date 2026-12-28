@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getText } from "./locale";
-import { describeStatus, isDoneForToday, shopStatus, weekRows } from "./openingHours";
+import { describeStatus, isAlwaysOpen, isDoneForToday, shopStatus, weekRows } from "./openingHours";
 
 const day = (open: string, close: string) => ({ open, close });
 const HOURS = {
@@ -18,18 +18,23 @@ const t = (key: string, params?: Record<string, string | number>) => getText("en
 const clock = (time: string) => time;
 // 2026-12-28 is a Monday; Belgrade is one hour ahead of UTC in winter.
 const at = (value: string) => Date.parse(`2026-${value}+01:00`);
-const say = (value: string, shop: Parameters<typeof shopStatus>[0] = SHOP) => {
-  const status = shopStatus(shop, at(value));
-  return status && describeStatus(status, clock, t);
-};
+const say = (value: string, shop: Parameters<typeof shopStatus>[0] = SHOP) =>
+  describeStatus(shopStatus(shop, at(value)), clock, t);
 
 describe("opening hours", () => {
-  it("says nothing for a shop that has not set them", () => {
-    for (const hours of [null, undefined, {}]) {
-      expect(shopStatus({ ...SHOP, hours }, 0)).toBeNull();
-      expect(weekRows({ ...SHOP, hours }, 0, clock, t)).toEqual([]);
+  it("reads the same for a shop open 24/7 and one that has not set them", () => {
+    const wholeDay = day("00:00", "24:00");
+    const always = Object.fromEntries(Object.keys(HOURS).map((key) => [key, wholeDay]));
+    for (const hours of [always, null, undefined, {}]) {
+      const shop = { ...SHOP, hours };
+      expect(isAlwaysOpen(shop)).toBe(true);
+      expect(say("12-28T03:00", shop)).toBe("Open 24/7");
+      expect(isDoneForToday(shopStatus(shop, at("12-28T03:00")))).toBe(false);
+      const rows = weekRows(shop, at("12-28T03:00"), clock, t);
+      expect(rows).toHaveLength(7);
+      expect(rows[0]).toEqual({ day: "Monday", text: "Open 24 hours", today: true });
     }
-    expect(isDoneForToday(null)).toBe(false);
+    expect(isAlwaysOpen(SHOP)).toBe(false);
   });
 
   it("follows the week", () => {
@@ -54,7 +59,7 @@ describe("opening hours", () => {
     const now = Date.parse("2026-12-28T10:30:00Z");
     expect(shopStatus({ ...SHOP, timezone: "America/New_York" }, now)).toMatchObject({ open: false });
     expect(shopStatus(SHOP, now)).toEqual({ open: true, until: "20:00" });
-    expect(shopStatus({ ...SHOP, timezone: "Nowhere/Else" }, now)).not.toBeNull();
+    expect(shopStatus({ ...SHOP, timezone: "Nowhere/Else" }, now)).toHaveProperty("open");
   });
 
   it("knows which shops are done for today", () => {

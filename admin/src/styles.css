@@ -1075,6 +1075,19 @@ input[type="file"] {
   overflow-wrap: anywhere;
 }
 
+.reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.reminder > span {
+  flex: 1 1 260px;
+}
+
 .alert--error {
   background: var(--red-soft);
   color: var(--red);

@@ -4,14 +4,14 @@ import { useNow } from "../lib/useNow";
 import { useLocale } from "./locale";
 import { usePreferences } from "./preferences";
 
-/** "Open till 20:00" for a shop, or nothing when it has not set its hours. */
+/** "Open till 20:00" or "Open 24/7" for a shop, or nothing while the shop is not known. */
 export function useShopHours() {
   const now = useNow();
   const { t, locale } = useLocale();
   const { preferences } = usePreferences();
   return (shop?: Parameters<typeof shopStatus>[0]) => {
-    const status = shop && shopStatus(shop, now);
+    if (!shop) return undefined;
     const clock = (time: string) => formatClock(time, { locale, timeFormat: preferences.timeFormat });
-    return status ? describeStatus(status, clock, t) : undefined;
+    return describeStatus(shopStatus(shop, now), clock, t);
   };
 }

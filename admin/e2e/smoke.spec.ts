@@ -410,20 +410,23 @@ test("prints the shop code", async ({ page }) => {
   expect(picture.suggestedFilename()).toBe("bolt-shop-cardtracker-qr.png");
 });
 
-test("sets opening hours that customers can see", async ({ page, request }) => {
+test("asks for opening hours until they are set, and shows them to customers", async ({ page, request }) => {
   const publicHours = async () => (await (await request.get(`${E2E.apiUrl}/v1/shops/${E2E.slug}`)).json()).hours;
   const saved = page.getByTestId("settings-saved");
+  const reminder = page.getByTestId("hours-reminder");
   await signIn(page);
-  await nav(page, "Settings").click();
-  await topic(page, "Opening hours").click();
+  expect(await publicHours()).toBeNull();
+  await expect(reminder).toContainText("customers see your shop as open 24/7");
+  await nav(page, "Stock").click();
+  await expect(reminder).toBeVisible();
+  await reminder.getByRole("link", { name: "Set hours" }).click();
+  await expect(reminder).toBeHidden();
   const hours = page.getByTestId("opening-hours");
   const preview = page.getByTestId("hours-preview");
   const save = hours.getByRole("button", { name: "Save hours" });
-  const shown = hours.getByLabel("Show opening hours to customers");
+  const always = hours.getByLabel("Open 24/7");
 
-  await expect(shown).not.toBeChecked();
-  await expect(preview).toContainText("Nothing about opening hours.");
-  await shown.check();
+  await expect(always).not.toBeChecked();
   // Nothing is filled in for the owner, and half a day cannot be saved.
   await expect(save).toBeDisabled();
   await hours.getByLabel("Monday opens at").fill("10:00");
@@ -444,10 +447,17 @@ test("sets opening hours that customers can see", async ({ page, request }) => {
   await expect(hours.getByLabel("Friday closes at")).toHaveValue("01:00");
   await expect(hours.getByLabel("Sunday", { exact: true })).not.toBeChecked();
 
-  await shown.uncheck();
+  await nav(page, "Stock").click();
+  await expect(page.getByTestId("stock-more")).toBeVisible();
+  await expect(reminder).toBeHidden();
+
+  await nav(page, "Settings").click();
+  await topic(page, "Opening hours").click();
+  await always.check();
+  await expect(preview).toContainText("Open 24/7");
   await save.click();
   await expect(saved).toHaveText(/\S/);
-  expect(await publicHours()).toBeNull();
+  expect((await publicHours()).sun).toEqual({ open: "00:00", close: "24:00" });
 });
 
 test("exports the stock list and imports a checked change", async ({ page }) => {

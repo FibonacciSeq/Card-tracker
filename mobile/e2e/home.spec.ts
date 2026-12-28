@@ -179,6 +179,8 @@ test("shops show their hours, and those done for today come last", async ({ page
   }));
   await open(page, {}, shops);
   await expect(shopButton(page, /^Bolt Shop, .*Open till /)).toBeVisible();
+  // A shop that has not set its hours looks like the others.
+  await expect(shopButton(page, /^Echo Cards, .*Open 24\/7$/)).toBeVisible();
   const [closed, last] = await Promise.all([
     shopButton(page, /^Alfa Cards, .*Closed for now$/).boundingBox(),
     shopButton(page, /^Echo Cards, /).boundingBox(),
@@ -192,4 +194,12 @@ test("shops show their hours, and those done for today come last", async ({ page
   await expect(page.getByText("Wednesday")).toBeHidden();
   await hours.click();
   await expect(page.getByText("Wednesday")).toBeVisible();
+
+  await page.route("**/v1/shops/echo", (route) =>
+    route.fulfill({ json: shops.find((shop) => shop.slug === "echo") }),
+  );
+  await page.route("**/v1/shops/echo/stock*", (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+  await page.goto("/shop/echo");
+  await page.getByRole("button", { name: "Open 24/7" }).click();
+  await expect(page.getByText("Open 24 hours")).toHaveCount(7);
 });

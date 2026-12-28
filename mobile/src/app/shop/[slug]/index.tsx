@@ -365,7 +365,6 @@ function ShopHours({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["dat
   const now = useNow();
   const [showWeek, setShowWeek] = useState(false);
   const status = shopStatus(shop, now);
-  if (!status) return null;
   const clock = (time: string) => formatClock(time, { locale, timeFormat: preferences.timeFormat });
   return (
     <View>

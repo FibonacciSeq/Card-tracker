@@ -20,6 +20,8 @@ WEEK = {
     "sun": None,
 }
 
+ALWAYS_OPEN = dict.fromkeys(WEEK, {"open": "00:00", "close": "24:00"})
+
 
 def _save(client, auth, hours):
     return client.patch("/v1/staff/settings", headers=auth, json={"hours": hours})
@@ -31,7 +33,7 @@ def _public(client, tenant):
     return listed["hours"]
 
 
-def test_owner_sets_and_removes_hours(client, db, auth, tenant):
+def test_owner_sets_hours_that_can_change_but_not_go(client, auth, tenant):
     assert _public(client, tenant) is None
 
     saved = _save(client, auth, WEEK)
@@ -43,10 +45,14 @@ def test_owner_sets_and_removes_hours(client, db, auth, tenant):
     assert client.patch("/v1/staff/settings", headers=auth, json={"hold_hours": 48}).json()["hours"] == WEEK
     assert _save(client, auth, {"mon": WEEK["mon"]}).json()["hours"] == {**dict.fromkeys(WEEK), "mon": WEEK["mon"]}
 
-    assert _save(client, auth, None).json()["hours"] is None
-    assert _public(client, tenant) is None
-    db.expire_all()
-    assert db.get(models.TenantSettings, tenant.id).hours == {}
+    assert _save(client, auth, WEEK).status_code == 200
+    assert _save(client, auth, None).status_code == 422
+    assert _public(client, tenant) == WEEK
+
+
+def test_shop_open_around_the_clock(client, auth, tenant):
+    assert _save(client, auth, ALWAYS_OPEN).json()["hours"] == ALWAYS_OPEN
+    assert _public(client, tenant) == ALWAYS_OPEN
 
 
 @pytest.mark.parametrize(
@@ -56,7 +62,10 @@ def test_owner_sets_and_removes_hours(client, db, auth, tenant):
         {"mon": {"open": "10:00"}},
         {"mon": {"open": "10:00", "close": "10:00"}},
         {"mon": {"open": "9:00", "close": "20:00"}},
-        {"mon": {"open": "10:00", "close": "24:00"}},
+        # 24:00 is only for a shop that never closes.
+        {"mon": {"open": "00:00", "close": "24:00"}},
+        {**ALWAYS_OPEN, "sun": {"open": "10:00", "close": "24:00"}},
+        {**ALWAYS_OPEN, "sun": None},
         {"mon": {"open": "10:00", "close": "20:00", "note": "x"}},
         {"mon": "10-20"},
     ],
@@ -102,7 +111,9 @@ SHOP_WEEK = {
         ({"mon": TEN_TO_EIGHT}, "2026-12-28T20:01", "2027-01-04T20:00"),
         # The clocks go forward on 2027-03-28; closing time stays local.
         ({"mon": TEN_TO_EIGHT}, "2027-03-27T12:00", "2027-03-29T20:00"),
-        # No hours, no open day, or an old format: the plain duration.
+        # Open 24/7, no hours, no open day, or an old format: the plain duration.
+        (ALWAYS_OPEN, "2026-12-29T00:00", "2026-12-29T00:00"),
+        (ALWAYS_OPEN, "2026-12-29T03:00", "2026-12-29T03:00"),
         ({}, "2026-12-29T03:00", "2026-12-29T03:00"),
         ({"mon": None}, "2026-12-29T03:00", "2026-12-29T03:00"),
         ({"monday": "10-20"}, "2026-12-29T03:00", "2026-12-29T03:00"),

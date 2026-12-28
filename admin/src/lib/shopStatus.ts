@@ -1,5 +1,5 @@
 import type { StaffShop } from "../api/types";
-import { DAYS, DAY_LABELS } from "./openingHours";
+import { DAYS, DAY_LABELS, isAlwaysOpen } from "./openingHours";
 
 type Hours = StaffShop["hours"];
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -28,15 +28,15 @@ function shopClock(now: number, timeZone: string): { day: number; time: string }
   };
 }
 
-/** The same words customers read, or null when the shop has not set its hours. */
+/** The same words customers read. Null hours read as open 24/7. */
 export function describeShopStatus(
   hours: Hours,
   timeZone: string,
   now: number,
   clock: Clock,
   t: Translate,
-): string | null {
-  if (!hours) return null;
+): string {
+  if (!hours || isAlwaysOpen(hours)) return t("Open 24/7");
   const { day, time } = shopClock(now, timeZone);
   const at = (inDays: number) => DAYS[(day + inDays + 7) % 7]!;
   const openTill = (close: string) => t("Open till {time}", { time: clock(close) });
@@ -59,12 +59,12 @@ export function describeShopStatus(
 
 /** The usual week, Monday first. */
 export function weekRows(hours: Hours, clock: Clock, t: Translate): { day: string; text: string }[] {
-  if (!hours) return [];
+  const always = isAlwaysOpen(hours);
   return DAYS.map((key) => {
-    const day = hours[key];
+    const day = hours?.[key];
     return {
       day: t(DAY_LABELS[key]),
-      text: day ? t("{open} to {close}", { open: clock(day.open), close: clock(day.close) }) : t("Closed"),
+      text: always ? t("Open 24 hours") : day ? t("{open} to {close}", { open: clock(day.open), close: clock(day.close) }) : t("Closed"),
     };
   });
 }

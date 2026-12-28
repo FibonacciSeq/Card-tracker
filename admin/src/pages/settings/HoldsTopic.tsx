@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StaffShop } from "../../api/types";
 import { SaveBar } from "../../components/SaveBar";
+import { isAlwaysOpen } from "../../lib/openingHours";
 import { wholeNumber } from "../../lib/wholeNumber";
 import { useLocale } from "../../state/localeContext";
 import { useSaveSettings } from "../../state/useSaveSettings";
@@ -52,7 +53,7 @@ export function HoldsTopic({ shop }: { shop: StaffShop }) {
           </div>
           <p className="hint">
             {t("The time starts when you confirm the hold. A request without an answer is released after 3 days.")}{" "}
-            {shop.hours
+            {!isAlwaysOpen(shop.hours)
               ? t("A hold that would end while you are closed lasts until closing time on your next open day.")
               : null}
           </p>

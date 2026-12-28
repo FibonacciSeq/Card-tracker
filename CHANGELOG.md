@@ -605,6 +605,17 @@ public HTTPS domain are configured but not yet validated in production.
   lasts until closing time on the next day the shop opens. Holds confirmed
   earlier, and shops without hours, keep the plain hold duration.
 
+### Every shop has opening hours — 2026-12-28
+
+- Shop owners see a reminder on every page until they set their opening hours.
+  Hours can then be changed but no longer hidden: `PATCH /v1/staff/settings`
+  refuses `"hours": null`.
+- Owners can choose "Open 24/7" instead of times. It is saved as 00:00 to 24:00
+  on every day; 24:00 is refused in any other week.
+- Customers see hours for every shop, in the same place and style. A shop that
+  has not set them reads "Open 24/7". `hours` stays `null` for it in responses.
+- Holds at a shop open 24/7 keep the plain hold duration.
+
 ### Hold time starts on confirmation — 2026-12-28
 
 - The hold time starts when the shop confirms a request. Until then the cards

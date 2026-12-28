@@ -144,7 +144,7 @@ function ShopToday() {
   const { data: shop } = useSettings();
   const { data } = useDashboard();
   if (!shop || !data) return null;
-  const status = describeShopStatus(shop.hours, shop.timezone, now, clock, t);
+  const status = shop.hours ? describeShopStatus(shop.hours, shop.timezone, now, clock, t) : null;
 
   return (
     <section aria-labelledby="shop-today" className="stack">
