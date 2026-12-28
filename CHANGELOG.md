@@ -772,6 +772,14 @@ public HTTPS domain are configured but not yet validated in production.
 - A new password, by reset or from the Team page, ends every staff sign-in made
   with the old one. Everyone signs in once more after this version is published.
 
+### Android app for customers — 2026-12-28
+
+- GitHub can build the signed Android app for the live site, as an APK and as a
+  bundle for Google Play. Every build gets a higher version code.
+- `mobile/scripts/create-signing-key.sh` makes the signing key once and gives
+  GitHub its copy, see "Android customer app" in
+  [`mobile/README.md`](mobile/README.md).
+
 ### Android app — 2026-12-28
 
 - GitHub builds an installable Android test app. It has its own icon,
