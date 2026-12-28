@@ -103,9 +103,9 @@ export function StockPage() {
         showView(true);
         setArchiveNotice(
           result.reserved > 0
-            ? `${t("Archived {count} stock items.", { count: result.archived })} ` +
-                t("{count} reserved copies are still held for customers.", { count: result.reserved })
-            : t("Archived {count} stock items.", { count: result.archived }),
+            ? `${t("Archived {count} stock {count|item|items}.", { count: result.archived })} ` +
+                t("{count} reserved {count|copy is|copies are} still held for customers.", { count: result.reserved })
+            : t("Archived {count} stock {count|item|items}.", { count: result.archived }),
         );
       },
     });
@@ -118,7 +118,7 @@ export function StockPage() {
         setConfirmStaleNotice(
           result.confirmed === 0
             ? t("No stale cards to confirm.")
-            : t("Confirmed {count} stale cards.", { count: result.confirmed }),
+            : t("Confirmed {count} stale {count|card|cards}.", { count: result.confirmed }),
         );
       },
     });
@@ -133,9 +133,9 @@ export function StockPage() {
           result.deleted === 0 && result.kept === 0
             ? t("There was no archived stock to delete.")
             : result.kept > 0
-              ? `${t("Permanently deleted {count} archived items.", { count: result.deleted })} ` +
-                  t("{count} items were kept because customers still have holds on them.", { count: result.kept })
-              : t("Permanently deleted {count} archived items.", { count: result.deleted }),
+              ? `${t("Permanently deleted {count} archived {count|item|items}.", { count: result.deleted })} ` +
+                  t("{count} {count|item was|items were} kept because customers still have holds on them.", { count: result.kept })
+              : t("Permanently deleted {count} archived {count|item|items}.", { count: result.deleted }),
         );
       },
     });
@@ -223,10 +223,10 @@ export function StockPage() {
           {isPending
             ? t("Loading…")
             : archivedView
-              ? t("{count} archived cards", { count: shown })
+              ? t("{count} archived {count|card|cards}", { count: shown })
               : staleOnly
-                ? t("{count} stale cards", { count: shown })
-                : t("{count} cards", { count: shown })}
+                ? t("{count} stale {count|card|cards}", { count: shown })
+                : t("{count} {count|card|cards}", { count: shown })}
         </span>
         <div className="toolbar__actions">
           <button type="button" className="btn btn--small" onClick={() => void downloadCsv()} disabled={exporting}>
@@ -739,7 +739,7 @@ function StockEditor({ item, onClose }: { item: StaffStock; onClose: () => void 
           </div>
           <p className="hint">
             {t(
-              "Cannot drop below the {count} reserved copies. Use an adjustment for deliveries or shelf recounts so the ledger stays correct.",
+              "Cannot drop below the {count} reserved {count|copy|copies}. Use an adjustment for deliveries or shelf recounts so the ledger stays correct.",
               { count: item.reserved },
             )}
           </p>
@@ -994,7 +994,7 @@ function StockImport({ onClose }: { onClose: () => void }) {
         <div aria-live="polite" data-testid="import-report">
           <p>
             <strong>{report.dry_run ? t("Check only — nothing changed.") : t("Import applied.")}</strong>{" "}
-            {t("{rows} rows: {created} new, {updated} updated, {unchanged} unchanged, {errors} problems.", {
+            {t("{rows} {rows|row|rows}: {created} new, {updated} updated, {unchanged} unchanged, {errors} {errors|problem|problems}.", {
               rows: report.rows,
               created: report.created,
               updated: report.updated,

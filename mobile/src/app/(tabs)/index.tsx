@@ -226,7 +226,7 @@ export default function HomeScreen() {
             {debouncedSearch && shops.isSuccess && searchResults.length > 0 ? (
               <Text style={styles.resultSummary}>
                 {searchResults.length === 1
-                  ? t("{count} shop carry this card", { count: searchResults.length })
+                  ? t("{count} shop carries this card", { count: searchResults.length })
                   : t("{count} shops carry this card", { count: searchResults.length })}
                 {" · "}
                 {t("{count} in stock", { count: inStockCount })}

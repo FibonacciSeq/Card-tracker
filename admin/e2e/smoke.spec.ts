@@ -244,7 +244,7 @@ test("exports the stock template and imports a checked change", async ({ page })
 
   const report = page.getByTestId("import-report");
   await expect(report).toContainText("Check only");
-  await expect(report).toContainText("1 updated");
+  await expect(report).toContainText("1 row: 0 new, 1 updated, 0 unchanged, 0 problems.");
   await expect(page.getByTestId("import-apply")).toBeEnabled();
 
   await page.getByTestId("import-apply").click();

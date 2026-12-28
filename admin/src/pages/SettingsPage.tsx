@@ -537,7 +537,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
             </button>
             <span aria-live="polite" className="small tone--available" data-testid="audit-cleanup-result">
               {cleanupAuditLog.data
-                ? t("Removed {count} old activity entries.", { count: cleanupAuditLog.data.deleted })
+                ? t("Removed {count} old activity {count|entry|entries}.", { count: cleanupAuditLog.data.deleted })
                 : null}
             </span>
           </div>
@@ -622,7 +622,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
             <span aria-live="polite" className="small tone--available" data-testid="scryfall-refresh-result">
               {refreshScryfall.data
                 ? t(
-                    "Fetched current Scryfall prices for {count} cards ({unavailable} unavailable). Updated {repriced} stock prices; {withoutPrice} rows had no market price and were left unchanged.",
+                    "Fetched current Scryfall prices for {count} {count|card|cards} ({unavailable} unavailable). Updated {repriced} stock {repriced|price|prices}; {withoutPrice} {withoutPrice|row|rows} had no market price and {withoutPrice|was|were} left unchanged.",
                     {
                       count: refreshScryfall.data.cards_refreshed,
                       unavailable: refreshScryfall.data.cards_unavailable,
@@ -742,7 +742,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
             {saved
               ? update.data?.repriced_stock !== null && update.data?.repriced_stock !== undefined
                 ? t(
-                    "Settings saved. Updated {repriced} stock prices; {withoutPrice} rows had no Scryfall price and were left unchanged.",
+                    "Settings saved. Updated {repriced} stock {repriced|price|prices}; {withoutPrice} {withoutPrice|row|rows} had no Scryfall price and {withoutPrice|was|were} left unchanged.",
                     {
                       repriced: update.data.repriced_stock,
                       withoutPrice: update.data.stock_without_scryfall_prices ?? 0,

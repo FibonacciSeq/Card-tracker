@@ -23,7 +23,7 @@ export function CartBar({
   return (
     <View style={[styles.wrap, { paddingBottom: bottomInset + spacing.sm }]}>
       <Pressable
-        accessibilityLabel={t("Review your hold, {count} cards", { count })}
+        accessibilityLabel={t("Review your hold, {count} {count|card|cards}", { count })}
         accessibilityRole="button"
         onPress={onPress}
         style={({ pressed }) => [styles.bar, pressed && styles.pressed]}

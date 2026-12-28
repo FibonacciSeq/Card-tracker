@@ -179,7 +179,7 @@ export default function CardDetailScreen() {
             <Text style={styles.addBody}>
               {soldOut
                 ? t("This variant is not on the shelf right now.")
-                : t("Reserve it now and collect it at {shopName}. The shop keeps it aside for {count} hours.", {
+                : t("Reserve it now and collect it at {shopName}. The shop keeps it aside for {count} {count|hour|hours}.", {
                     shopName,
                     count: shop?.hold_hours ?? 24,
                   })}
