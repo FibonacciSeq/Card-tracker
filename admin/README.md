@@ -35,8 +35,10 @@ cancellation from any active state. A request needs an answer for every card:
 found or missing. Missing copies are released first with
 `POST …/complete`, then the hold is confirmed. That call takes a line that is
 left out as handed over in full, so the admin always sends every open line
-(`src/lib/holds.ts`). Cancelling needs a reason, which the customer sees. The
-30-day collection summary is only for the team.
+(`src/lib/holds.ts`). Cancelling needs a reason, which the customer sees. Above
+the cards, **Risk of cancelling** (low, medium, high, or not known yet) and its
+counts sum up the customer's last 30 days in this shop. Only the team sees it. It
+needs a customer account, because a guest's email is not verified.
 
 **Counts.** Presses on − and + are saved together shortly after the last one,
 with the count the server last had (`expected_quantity`). If a sale changed it

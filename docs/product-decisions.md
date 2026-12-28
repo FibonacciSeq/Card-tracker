@@ -139,7 +139,7 @@ control of any later cancellation.
 | Owner opt-in | `allow_customer_cancel_after_confirm` (default off) restores cancellation for `CONFIRMED`/`READY` holds |
 | Client flag | `reservation_out.can_cancel` is the only source of truth for showing the customer button |
 | Reliability | Internal 30-day summary derived from reservation history, never a rating or customer-visible score |
-| Labels | `NEW`, `RELIABLE`, `SOME_CANCELLATIONS`, `FREQUENT_CANCELLATIONS`, always alongside raw counts |
+| Labels | `NEW`, `RELIABLE`, `SOME_CANCELLATIONS`, `FREQUENT_CANCELLATIONS`, always alongside raw counts. The shop sees them as "Risk of cancelling": not known yet, low, medium, high |
 | Exclusions | Expiries before confirmation and staff cancellations never count against the customer |
 | Visibility | `GET /v1/staff/reservations/{id}/customer-reliability` is staff-only and tenant-scoped |
 

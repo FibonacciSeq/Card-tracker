@@ -59,9 +59,27 @@ function openLines(
     });
 }
 
+function finishedHolds(summary: CustomerReliability): number {
+  return summary.completed + summary.customer_cancelled + summary.confirmed_then_expired;
+}
+
+const RISKS: Record<string, { label: string; tone: "good" | "plain" | "risk" }> = {
+  RELIABLE: { label: "Low", tone: "good" },
+  SOME_CANCELLATIONS: { label: "Medium", tone: "plain" },
+  FREQUENT_CANCELLATIONS: { label: "High", tone: "risk" },
+};
+
+/** How likely a hold ends without a sale, from the server's label. Always shown with the counts. */
+export function cancelRisk(summary: CustomerReliability): { label: string; tone: "good" | "plain" | "risk" } {
+  const known = finishedHolds(summary) > 0 ? RISKS[summary.label] : undefined;
+  return known ?? { label: "Not known yet", tone: "plain" };
+}
+
 /** One plain sentence or two about earlier holds here. Only ever shown to the team. */
 export function describeReliability(summary: CustomerReliability, name: string, t: Translate): string {
-  const past = summary.completed + summary.customer_cancelled + summary.confirmed_then_expired;
+  // This hold itself is counted too, unless nobody proved to be its customer.
+  if (summary.total === 0) return t("{name} has no account, so earlier holds can’t be shown.", { name });
+  const past = finishedHolds(summary);
   if (past === 0) return t("{name} has no finished holds here in the last 30 days.", { name });
   const parts = [
     t("In the last 30 days {name} collected {completed} of {past} finished {past|hold|holds}.", {
