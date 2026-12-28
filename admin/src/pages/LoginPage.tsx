@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/context";
+import { Icon } from "../components/Icon";
 import { PasswordInput } from "../components/PasswordInput";
 import { useLocale } from "../state/localeContext";
 
@@ -293,24 +294,19 @@ export function LoginPage() {
   return (
     <div className="login">
       <section className="login__panel" aria-labelledby="login-title">
-        <div className="brand brand--large">
-          <span className="brand__mark" aria-hidden="true">
-            CT
-          </span>
-          <span className="brand__text">
-            <strong>Card Tracker</strong>
-            <small>{t("Shop admin")}</small>
-          </span>
-        </div>
+        <p className="login__brand">
+          {t("Card Tracker")} <span className="muted">{t("for shops")}</span>
+        </p>
 
         {mode === "reset" ? (
           <button
             type="button"
-            className="login__switch"
+            className="back"
             data-testid="login-go-signin"
             onClick={() => switchMode("signin")}
           >
-            {t("← Back to sign in")}
+            <Icon name="back" />
+            {t("Back to sign in")}
           </button>
         ) : (
           <div className="login__tabs" role="tablist" aria-label={t("Account access")}>
@@ -318,7 +314,7 @@ export function LoginPage() {
               type="button"
               role="tab"
               aria-selected={mode === "signin"}
-              className={`login__tab${mode === "signin" ? " login__tab--active" : ""}`}
+              className="chip"
               data-testid="login-tab-signin"
               onClick={() => switchMode("signin")}
             >
@@ -328,11 +324,11 @@ export function LoginPage() {
               type="button"
               role="tab"
               aria-selected={mode === "signup"}
-              className={`login__tab${mode === "signup" ? " login__tab--active" : ""}`}
+              className="chip"
               data-testid="login-tab-signup"
               onClick={() => switchMode("signup")}
             >
-              {t("Create shop account")}
+              {t("New shop")}
             </button>
           </div>
         )}
@@ -346,15 +342,15 @@ export function LoginPage() {
         </h1>
         <p className="muted">
           {mode === "signin"
-            ? t("Manage live stock, reservations, and shop settings. Customers reserve through the mobile app.")
+            ? t("Answer customers, keep your stock right and change your shop page.")
             : mode === "signup"
-              ? t("Set up your shop as its owner. You can add staff accounts later from the Team page.")
+              ? t("You become its owner. You can add your team later in Settings.")
               : t("Enter your shop address and email to get a reset code.")}
         </p>
 
         {notice ? (
           <p
-            className="alert alert--success"
+            className="alert"
             role="status"
             data-testid={mode === "signin" ? "login-notice" : `${mode}-notice`}
           >
@@ -482,7 +478,7 @@ export function LoginPage() {
 
           <button
             type="submit"
-            className="btn btn--primary btn--block"
+            className="btn btn--primary btn--large"
             disabled={pending || (codeSent && code.length !== 6)}
             data-testid={
               mode === "signin"
@@ -586,15 +582,13 @@ export function LoginPage() {
         </p>
       </section>
 
-      <aside className="login__aside" aria-hidden="true">
-        <div className="login__aside-inner">
-          <h2>{t("Live stock, honest holds.")}</h2>
-          <ul>
-            <li>{t("Reservations hold stock the moment a customer submits them.")}</li>
-            <li>{t("Cancellations and expiries release stock automatically.")}</li>
-            <li>{t("Completed reservations become sales with a full ledger.")}</li>
-          </ul>
-        </div>
+      <aside className="login__aside">
+        <h2>{t("Customers hold cards. You see who comes first.")}</h2>
+        <ul>
+          <li>{t("Cards are set aside the moment a customer asks.")}</li>
+          <li>{t("Cancelled and late holds go back to your stock by themselves.")}</li>
+          <li>{t("Collected cards leave your stock and count as sold.")}</li>
+        </ul>
       </aside>
     </div>
   );

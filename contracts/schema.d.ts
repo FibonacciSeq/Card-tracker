@@ -1240,6 +1240,26 @@ export interface paths {
         patch: operations["update_stock_v1_staff_stock__stock_id__patch"];
         trace?: never;
     };
+    "/v1/staff/stock/{stock_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive One Stock
+         * @description Hide one row from the active stock and the customer app; holds on it stay valid.
+         */
+        post: operations["archive_one_stock_v1_staff_stock__stock_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/stock/{stock_id}/restore": {
         parameters: {
             query?: never;
@@ -2614,38 +2634,6 @@ export interface components {
             /** Ready At */
             ready_at?: string | null;
         };
-        /** ReservationSummaryOut */
-        ReservationSummaryOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Public Ref */
-            public_ref: string;
-            /** Customer Name */
-            customer_name: string;
-            /** Status */
-            status: string;
-            /**
-             * Expires At
-             * @description When the hold ends. Null until the shop confirms the request.
-             */
-            expires_at?: string | null;
-            /**
-             * Confirm By
-             * @description When a waiting request is released. Null once the shop has answered.
-             */
-            confirm_by?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            total: components["schemas"]["Money"];
-            /** Line Count */
-            line_count: number;
-        };
         /** RestockAlertCreateIn */
         RestockAlertCreateIn: {
             /**
@@ -3158,6 +3146,43 @@ export interface components {
             customer_phone: string;
             /** Note */
             note: string;
+        };
+        /** StaffReservationSummaryOut */
+        StaffReservationSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Public Ref */
+            public_ref: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Status */
+            status: string;
+            /**
+             * Expires At
+             * @description When the hold ends. Null until the shop confirms the request.
+             */
+            expires_at?: string | null;
+            /**
+             * Confirm By
+             * @description When a waiting request is released. Null once the shop has answered.
+             */
+            confirm_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            total: components["schemas"]["Money"];
+            /** Line Count */
+            line_count: number;
+            /**
+             * Copy Count
+             * @description Copies in the reservation, without the cancelled ones.
+             */
+            copy_count: number;
         };
         /**
          * StaffShopOut
@@ -6306,6 +6331,37 @@ export interface operations {
             };
         };
     };
+    archive_one_stock_v1_staff_stock__stock_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stock_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffStockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     restore_stock_v1_staff_stock__stock_id__restore_post: {
         parameters: {
             query?: never;
@@ -6482,7 +6538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReservationSummaryOut"][];
+                    "application/json": components["schemas"]["StaffReservationSummaryOut"][];
                 };
             };
             /** @description Validation Error */

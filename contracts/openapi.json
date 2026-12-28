@@ -4210,6 +4210,55 @@
         }
       }
     },
+    "/v1/staff/stock/{stock_id}/archive": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Archive One Stock",
+        "description": "Hide one row from the active stock and the customer app; holds on it stay valid.",
+        "operationId": "archive_one_stock_v1_staff_stock__stock_id__archive_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "stock_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stock Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffStockOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/staff/stock/{stock_id}/restore": {
       "post": {
         "tags": [
@@ -4547,7 +4596,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/ReservationSummaryOut"
+                    "$ref": "#/components/schemas/StaffReservationSummaryOut"
                   },
                   "title": "Response List Reservations V1 Staff Reservations Get"
                 }
@@ -7841,76 +7890,6 @@
         ],
         "title": "ReservationOut"
       },
-      "ReservationSummaryOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "public_ref": {
-            "type": "string",
-            "title": "Public Ref"
-          },
-          "customer_name": {
-            "type": "string",
-            "title": "Customer Name"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At",
-            "description": "When the hold ends. Null until the shop confirms the request."
-          },
-          "confirm_by": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirm By",
-            "description": "When a waiting request is released. Null once the shop has answered."
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "total": {
-            "$ref": "#/components/schemas/Money"
-          },
-          "line_count": {
-            "type": "integer",
-            "title": "Line Count"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "public_ref",
-          "customer_name",
-          "status",
-          "created_at",
-          "total",
-          "line_count"
-        ],
-        "title": "ReservationSummaryOut"
-      },
       "RestockAlertCreateIn": {
         "properties": {
           "email": {
@@ -9197,6 +9176,82 @@
         ],
         "title": "StaffReservationOut",
         "description": "Staff view: adds the contact details and note needed to act on a hold."
+      },
+      "StaffReservationSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "public_ref": {
+            "type": "string",
+            "title": "Public Ref"
+          },
+          "customer_name": {
+            "type": "string",
+            "title": "Customer Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the hold ends. Null until the shop confirms the request."
+          },
+          "confirm_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm By",
+            "description": "When a waiting request is released. Null once the shop has answered."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "line_count": {
+            "type": "integer",
+            "title": "Line Count"
+          },
+          "copy_count": {
+            "type": "integer",
+            "title": "Copy Count",
+            "description": "Copies in the reservation, without the cancelled ones."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "public_ref",
+          "customer_name",
+          "status",
+          "created_at",
+          "total",
+          "line_count",
+          "copy_count"
+        ],
+        "title": "StaffReservationSummaryOut"
       },
       "StaffShopOut": {
         "properties": {

@@ -119,6 +119,10 @@ CARD_REQUEST_STATUSES: tuple[CardRequestStatus, ...] = (
 )
 CARD_REQUEST_ACTIVE_STATUSES: tuple[CardRequestStatus, ...] = ("REQUESTED", "QUOTED", "ACCEPTED")
 
+# Staff lists can ask for one status, or for a group of them by these names.
+STATUS_GROUP_OPEN = "OPEN"
+STATUS_GROUP_FINISHED = "FINISHED"
+
 
 # --- Stock ledger -----------------------------------------------------------
 

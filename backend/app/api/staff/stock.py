@@ -516,6 +516,32 @@ def create_stock(
     return serializers.staff_stock_out(stock)
 
 
+@router.post("/stock/{stock_id}/archive", response_model=schemas.StaffStockOut)
+def archive_one_stock(
+    stock_id: uuid.UUID,
+    user: models.User = Depends(get_current_staff),
+    db: Session = Depends(get_db),
+):
+    """Hide one row from the active stock and the customer app; holds on it stay valid."""
+    stock = _get_stock(db, _staff_tenant(user), stock_id)
+    now = models.utcnow()
+    stock.archived_at = now
+    stock.updated_at = now
+    audit.record(
+        db,
+        tenant_id=_staff_tenant(user),
+        actor_id=user.id,
+        action="stock.archive",
+        entity_type="stock",
+        entity_id=stock.id,
+        summary=f"Archived {stock.card.name} ({stock.finish}/{stock.condition})",
+        data={"quantity": stock.quantity, "reserved": stock.reserved},
+    )
+    db.commit()
+    db.refresh(stock)
+    return serializers.staff_stock_out(stock)
+
+
 @router.post("/stock/{stock_id}/restore", response_model=schemas.StaffStockOut)
 def restore_stock(
     stock_id: uuid.UUID,

@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session, selectinload
 from app import models, schemas, serializers
 from app.api.staff.common import (
     _staff_tenant,
+    _status_filter,
     _tenant,
 )
 from app.constants import (
+    RESERVATION_ACTIVE_STATUSES,
     STAFF_MAX_OFFSET,
     STAFF_RESERVATION_MAX_PAGE_SIZE,
     STAFF_RESERVATION_PAGE_SIZE,
@@ -30,8 +32,11 @@ from app.services.opening_hours import hold_end
 
 router = APIRouter()
 
+# How the activity list describes a hold's new status.
+STATUS_WORDS = {"CONFIRMED": "confirmed", "READY": "is ready to collect", "CANCELLED": "cancelled"}
 
-@router.get("/reservations", response_model=list[schemas.ReservationSummaryOut])
+
+@router.get("/reservations", response_model=list[schemas.StaffReservationSummaryOut])
 def list_reservations(
     status_filter: str | None = Query(default=None, alias="status", max_length=20),
     query: str | None = Query(default=None, max_length=200),
@@ -49,7 +54,7 @@ def list_reservations(
         .offset(offset)
     )
     if status_filter:
-        stmt = stmt.where(models.Reservation.status == status_filter.upper())
+        stmt = stmt.where(_status_filter(models.Reservation.status, status_filter, RESERVATION_ACTIVE_STATUSES))
     if query:
         needle = f"%{query.lower()}%"
         stmt = stmt.where(
@@ -59,7 +64,7 @@ def list_reservations(
                 func.lower(models.Reservation.email).like(needle),
             )
         )
-    return [serializers.reservation_summary_out(res) for res in db.scalars(stmt).all()]
+    return [serializers.staff_reservation_summary_out(res) for res in db.scalars(stmt).all()]
 
 
 @router.get("/reservations/{reservation_id}", response_model=schemas.StaffReservationOut)
@@ -125,7 +130,7 @@ def update_reservation_status(
         action="reservation.status",
         entity_type="reservation",
         entity_id=reservation.id,
-        summary=f"Reservation {reservation.public_ref}: {reservation.status} -> {payload.status}",
+        summary=f"Hold {reservation.public_ref} {STATUS_WORDS[payload.status]}",
         data={
             "from": reservation.status,
             "to": payload.status,
@@ -199,14 +204,20 @@ def complete_reservation(
     if reservation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
 
+    # Nothing was handed over: the shop only released cards it could not find.
+    only_missing = bool(payload.lines) and all(line.complete_quantity == 0 for line in payload.lines or [])
     audit.record(
         db,
         tenant_id=_staff_tenant(user),
         actor_id=user.id,
-        action="reservation.complete",
+        action="reservation.missing" if only_missing else "reservation.complete",
         entity_type="reservation",
         entity_id=reservation.id,
-        summary=f"Completed reservation {reservation.public_ref}",
+        summary=(
+            f"Marked cards in hold {reservation.public_ref} as missing"
+            if only_missing
+            else f"Completed hold {reservation.public_ref}"
+        ),
         data={"lines": [line.model_dump(mode="json") for line in payload.lines] if payload.lines else None},
     )
     reservation = reservation_service.complete_reservation(

@@ -14,7 +14,7 @@ export type StaffStockList = Schemas["StaffStockListOut"];
 export type StockArchiveResult = Schemas["StockArchiveResultOut"];
 export type StockDeleteResult = Schemas["StockDeleteResultOut"];
 export type StockConfirmStaleResult = Schemas["StockConfirmStaleResultOut"];
-export type ReservationSummary = Schemas["ReservationSummaryOut"];
+export type ReservationSummary = Schemas["StaffReservationSummaryOut"];
 export type Reservation = Schemas["ReservationOut"];
 export type StaffReservation = Schemas["StaffReservationOut"];
 export type CustomerReliability = Schemas["CustomerReliabilityOut"];
@@ -27,7 +27,6 @@ export type CancellationReason = NonNullable<StatusUpdate["reason_code"]>;
 export type CompleteIn = Schemas["CompleteIn"];
 export type CompleteLine = Schemas["CompleteLineIn"];
 export type StockUpdate = Schemas["StockUpdateIn"];
-export type StockAdjust = Schemas["StockAdjustIn"];
 export type StockSell = Schemas["StockSellIn"];
 export type LoginInput = Schemas["StaffLoginIn"];
 export type StaffSignupRequest = Schemas["StaffSignupRequestIn"];
@@ -56,16 +55,3 @@ export type NotificationReadResult = Schemas["NotificationReadResultOut"];
 export type StockCreate = Schemas["StockCreateIn"];
 export type Finish = Schemas["StockCreateIn"]["finish"];
 export type Condition = Schemas["StockCreateIn"]["condition"];
-
-/**
- * Statuses that still hold stock. UI-only copy of the backend
- * RESERVATION_ACTIVE_STATUSES tuple; the API serializes status as a string.
- */
-export const ACTIVE_STATUSES = ["REQUESTED", "CONFIRMED", "READY"] as const;
-
-/** Transitions a vendor may make from the queue. Mirrors the staff API. */
-export const NEXT_STATUS: Record<string, StatusUpdate["status"][]> = {
-  REQUESTED: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["READY", "CANCELLED"],
-  READY: ["CANCELLED"],
-};

@@ -6,8 +6,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload
 
 from app import models, schemas
 from app.config import settings
@@ -15,6 +15,8 @@ from app.constants import (
     MAX_STOCK_IMPORT_BYTES,
     SALE_MOVEMENT_KINDS,
     STAFF_ROLES,
+    STATUS_GROUP_FINISHED,
+    STATUS_GROUP_OPEN,
 )
 from app.services import (
     notifications,
@@ -42,6 +44,20 @@ def _tenant(db: Session, account: models.User) -> models.Tenant:
     return tenant
 
 
+def _status_filter(
+    column: InstrumentedAttribute[str],
+    requested: str,
+    open_statuses: tuple[str, ...],
+) -> ColumnElement[bool]:
+    """Match one status, or every open or finished one."""
+    wanted = requested.upper()
+    if wanted == STATUS_GROUP_OPEN:
+        return column.in_(open_statuses)
+    if wanted == STATUS_GROUP_FINISHED:
+        return column.not_in(open_statuses)
+    return column == wanted
+
+
 def _staff_notification_out(
     row: models.Notification,
     tenant: models.Tenant,
@@ -52,7 +68,7 @@ def _staff_notification_out(
         kind=row.kind,
         title=title,
         body=body,
-        link=notifications.staff_link(row.kind),
+        link=notifications.staff_link(row.kind, (row.payload or {}).get("public_ref", "")),
         read_at=row.read_at,
         created_at=row.created_at,
     )

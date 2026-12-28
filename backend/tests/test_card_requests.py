@@ -455,3 +455,16 @@ def test_free_text_requests_do_not_need_a_catalog_card(client, tenant):
     assert response.json()["card_id"] is None
     assert response.json()["image_small"] is None
     assert response.json()["image_normal"] is None
+
+
+def test_staff_queue_can_show_open_or_finished_requests(client, auth, tenant, card):
+    waiting = _create(client, tenant, card)["id"]
+    declined = _create(client, tenant, card, card_id=None, requested_name="Black Lotus")["id"]
+    assert client.post(f"/v1/staff/card-requests/{declined}/decline", headers=auth, json={}).status_code == 200
+
+    def listed(status):
+        response = client.get(f"/v1/staff/card-requests?status={status}", headers=auth)
+        return [row["id"] for row in response.json()]
+
+    assert listed("OPEN") == [waiting]
+    assert listed("FINISHED") == [declined]

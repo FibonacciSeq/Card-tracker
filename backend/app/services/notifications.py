@@ -458,12 +458,12 @@ def render(row: models.Notification, tenant: models.Tenant) -> tuple[str, str]:
     return f"{shop}: {kind}", str(payload)
 
 
-def staff_link(kind: str) -> str:
+def staff_link(kind: str, public_ref: str = "") -> str:
     """Admin page that lets staff act on a queued notification."""
     if kind == RESERVATION_REMINDER:
         return "/reservations?status=REQUESTED"
     if kind.startswith("RESERVATION_"):
-        return "/reservations"
+        return f"/reservations?find={public_ref}" if public_ref else "/reservations"
     if kind.startswith("CARD_REQUEST_"):
         return "/requests"
     return "/"
@@ -481,10 +481,10 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
     kind = row.kind
 
     if kind == RESERVATION_CREATED:
-        title = f"New reservation {ref}"
+        title = f"New hold {ref}"
         body = (
-            f"{payload.get('customer_name', 'A customer')} is holding "
-            f"{payload.get('line_count', 0)} card line(s) worth "
+            f"{payload.get('customer_name', 'A customer')} wants "
+            f"{payload.get('line_count', 0)} {'card' if payload.get('line_count') == 1 else 'different cards'} worth "
             f"{_money(payload.get('total_minor'), payload.get('currency'))}.\n"
             f"Confirm it to start the hold time."
         )
@@ -500,7 +500,7 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
         return f"{count} requests are waiting for you", body
 
     if kind == RESERVATION_CANCELLED:
-        title = f"Reservation {ref} cancelled"
+        title = f"Hold {ref} cancelled"
         reason = payload.get("reason")
         body = f"{payload.get('customer_name', 'The customer')} cancelled the hold. The cards are back in stock."
         if reason:
@@ -515,7 +515,7 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
                 f"The cards are back in stock."
             )
             return title, body
-        title = f"Reservation {ref} expired"
+        title = f"Hold {ref} expired"
         body = f"The hold for {payload.get('customer_name', 'a customer')} expired and the cards are back in stock."
         return title, body
 
@@ -533,7 +533,7 @@ def render_staff(row: models.Notification, tenant: models.Tenant) -> tuple[str, 
         body = (
             f"{payload.get('customer_name', 'The customer')} accepted the quote for "
             f"{payload.get('requested_name', 'a card')}.\n"
-            f"Source the card, add it to stock, then convert the request."
+            f"Once the card is in stock, put it on hold for them."
         )
         return title, body
 

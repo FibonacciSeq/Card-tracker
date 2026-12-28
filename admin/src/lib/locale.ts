@@ -9,20 +9,6 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
   en: {
     english: "English",
     language: "Language",
-    "Skip to content": "Skip to content",
-    "Shop admin": "Shop admin",
-    Main: "Main",
-    Dashboard: "Dashboard",
-    Notifications: "Notifications",
-    Stock: "Stock",
-    Reservations: "Reservations",
-    "Special orders": "Special orders",
-    Team: "Team",
-    Activity: "Activity",
-    Settings: "Settings",
-    "Sign out": "Sign out",
-    "One unread notification": "One unread notification",
-    "{count} unread notifications": "{count} unread notifications",
   },
 };
 

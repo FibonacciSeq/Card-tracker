@@ -321,6 +321,10 @@ class ReservationSummaryOut(BaseModel):
     line_count: int
 
 
+class StaffReservationSummaryOut(ReservationSummaryOut):
+    copy_count: int = Field(description="Copies in the reservation, without the cancelled ones.")
+
+
 class StaffLoginIn(BaseModel):
     tenant_slug: str
     email: EmailStr

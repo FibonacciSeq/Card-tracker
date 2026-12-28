@@ -12,7 +12,6 @@ describe("admin locale (English only)", () => {
   });
 
   it("returns English text or the key itself", () => {
-    expect(getText("en", "Dashboard")).toBe("Dashboard");
     expect(getText("en", "language")).toBe("Language");
     expect(getText("en", "not-a-real-key")).toBe("not-a-real-key");
   });

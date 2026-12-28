@@ -1,15 +1,13 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
-import { ActivityPage } from "./pages/ActivityPage";
-import { DashboardPage } from "./pages/DashboardPage";
+import { HoldsPage } from "./pages/HoldsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { RequestsPage } from "./pages/RequestsPage";
-import { ReservationsPage } from "./pages/ReservationsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { StockPage } from "./pages/StockPage";
-import { TeamPage } from "./pages/TeamPage";
+import { TodayPage } from "./pages/TodayPage";
 
 export function App() {
   return (
@@ -17,13 +15,13 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
-          <Route index element={<DashboardPage />} />
+          <Route index element={<TodayPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="stock" element={<StockPage />} />
-          <Route path="reservations" element={<ReservationsPage />} />
+          <Route path="reservations" element={<HoldsPage />} />
           <Route path="requests" element={<RequestsPage />} />
-          <Route path="team" element={<TeamPage />} />
-          <Route path="activity" element={<ActivityPage />} />
+          <Route path="team" element={<Navigate to="/settings?topic=team" replace />} />
+          <Route path="activity" element={<Navigate to="/settings?topic=activity" replace />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>

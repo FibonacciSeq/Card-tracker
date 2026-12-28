@@ -250,6 +250,13 @@ def reservation_summary_out(
     )
 
 
+def staff_reservation_summary_out(reservation: models.Reservation) -> schemas.StaffReservationSummaryOut:
+    return schemas.StaffReservationSummaryOut(
+        **reservation_summary_out(reservation).model_dump(),
+        copy_count=sum(line.quantity - line.cancelled_quantity for line in reservation.lines),
+    )
+
+
 def card_request_out(
     row: models.CardRequest,
     tenant: models.Tenant,
