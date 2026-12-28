@@ -40,6 +40,11 @@ the cards, **Risk of cancelling** (low, medium, high, or not known yet) and its
 counts sum up the customer's last 30 days in this shop. Only the team sees it. It
 needs a customer account, because a guest's email is not verified.
 
+**Card pictures.** `Thumb` enlarges every card picture: beside it while the mouse
+rests on it, and over the whole page after a click or tap. A picture inside a
+list button opens large without opening the item; from the keyboard, enlarge the
+picture on the opened item.
+
 **Counts.** Presses on − and + are saved together shortly after the last one,
 with the count the server last had (`expected_quantity`). If a sale changed it
 meanwhile, the save is refused and the new count is shown. A card that is

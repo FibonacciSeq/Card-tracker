@@ -22,7 +22,7 @@ function CardTop({ item }: { item: StaffStock }) {
   const { t } = useLocale();
   return (
     <div className="card-top">
-      <Thumb src={item.card.image_normal ?? item.card.image_small} width={148} />
+      <Thumb name={item.card.name} src={item.card.image_normal ?? item.card.image_small} width={148} />
       <div className="stack">
         <header>
           <h2>{item.card.name}</h2>

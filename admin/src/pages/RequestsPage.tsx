@@ -61,7 +61,13 @@ export function RequestsPage() {
                   onClick={() => setOpen(order.id)}
                   data-testid={`order-${order.public_ref}`}
                 >
-                  <Thumb src={order.image_small} width={44} />
+                  <Thumb
+                    name={order.requested_name}
+                    src={order.image_small}
+                    large={order.image_normal}
+                    width={44}
+                    inButton
+                  />
                   <span className="grow">
                     <span className="item__name">{order.requested_name}</span>
                     <span>
