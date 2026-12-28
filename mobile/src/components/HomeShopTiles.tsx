@@ -40,7 +40,7 @@ export function HeldShopTile({
   onBrowse,
 }: {
   held: HeldShop;
-  /** "Open till 20:00", when the shop has set its hours. */
+  /** "Open till 20:00" or "Open 24/7", once the shop is loaded. */
   hours?: string;
   /** A guest's hold is saved whole on the device; an account's is loaded here. */
   savedLines?: Reservation["lines"];

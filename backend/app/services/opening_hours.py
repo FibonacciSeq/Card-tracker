@@ -27,12 +27,13 @@ def hold_end(tenant: models.Tenant, start: datetime) -> datetime:
     """When a hold ends, counted from the shop's confirmation.
 
     A hold never ends while the shop is closed: it then lasts until closing time
-    on the next day the shop opens. Shops without hours keep the plain duration.
+    on the next day the shop opens. Shops open 24/7, or without hours, keep the
+    plain duration.
     """
     hold_hours = tenant.settings.hold_hours if tenant.settings else settings.default_hold_hours
     end = start + timedelta(hours=hold_hours)
     week = opening_hours(tenant.settings)
-    if week is None:
+    if week is None or week.always_open:
         return end
 
     zone = shop_zone(tenant.timezone)

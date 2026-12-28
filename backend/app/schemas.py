@@ -91,12 +91,15 @@ ClockTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$", exa
 
 
 class DayHours(BaseModel):
-    """One day's hours on the shop's own clock. A close before the open is after midnight."""
+    """One day's hours on the shop's own clock. A close before the open is after midnight.
+
+    00:00 to 24:00 is the whole day, for a shop that never closes.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     open: ClockTime
-    close: ClockTime
+    close: Annotated[str, Field(pattern=r"^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$", examples=["20:00"])]
 
     @model_validator(mode="after")
     def _has_length(self) -> DayHours:
@@ -106,7 +109,10 @@ class DayHours(BaseModel):
 
 
 class OpeningHours(BaseModel):
-    """A usual week. A day without hours is a closed day."""
+    """A usual week. A day without hours is a closed day.
+
+    A shop open 24/7 has 00:00 to 24:00 on every day; 24:00 is not used otherwise.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -117,6 +123,18 @@ class OpeningHours(BaseModel):
     fri: DayHours | None = None
     sat: DayHours | None = None
     sun: DayHours | None = None
+
+    @model_validator(mode="after")
+    def _always_open_all_week(self) -> OpeningHours:
+        days = [self.mon, self.tue, self.wed, self.thu, self.fri, self.sat, self.sun]
+        whole_days = [day is not None and (day.open, day.close) == ("00:00", "24:00") for day in days]
+        if any(day is not None and day.close == "24:00" for day in days) and not all(whole_days):
+            raise ValueError("Close at 24:00 only when open 00:00 to 24:00 every day")
+        return self
+
+    @property
+    def always_open(self) -> bool:
+        return self.mon is not None and self.mon.close == "24:00"
 
 
 class ShopOut(BaseModel):
@@ -132,7 +150,9 @@ class ShopOut(BaseModel):
     colors: dict = Field(default_factory=dict)
     hero: dict = Field(default_factory=dict)
     contact: dict = Field(default_factory=dict)
-    hours: OpeningHours | None = Field(default=None, description="Null when the shop has not set its hours.")
+    hours: OpeningHours | None = Field(
+        default=None, description="Null until the shop sets its hours. Treat it as open 24/7 until then."
+    )
     payment_instructions: str = ""
     hold_hours: int = DEFAULT_HOLD_HOURS
     allow_backorders: bool = False
@@ -928,7 +948,10 @@ class SettingsUpdateIn(BaseModel):
     hero: dict | None = None
     contact: dict | None = None
     show_address: bool | None = None
-    hours: OpeningHours | None = Field(default=None, description="The whole week. Null removes the hours.")
+    # Left out of a change, but never null: a shop cannot go back to having no hours.
+    hours: OpeningHours = Field(  # type: ignore[assignment]
+        default=None, description="The whole week. Hours can be changed but not removed."
+    )
     payment_instructions: str | None = Field(default=None, max_length=4000)
     hold_hours: int | None = Field(default=None, ge=1, le=MAX_HOLD_HOURS)
     allow_backorders: bool | None = None

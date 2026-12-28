@@ -2073,6 +2073,8 @@ export interface components {
         /**
          * DayHours
          * @description One day's hours on the shop's own clock. A close before the open is after midnight.
+         *
+         *     00:00 to 24:00 is the whole day, for a shop that never closes.
          */
         DayHours: {
             /**
@@ -2082,7 +2084,7 @@ export interface components {
             open: string;
             /**
              * Close
-             * @example 10:00
+             * @example 20:00
              */
             close: string;
         };
@@ -2384,6 +2386,8 @@ export interface components {
         /**
          * OpeningHours
          * @description A usual week. A day without hours is a closed day.
+         *
+         *     A shop open 24/7 has 00:00 to 24:00 on every day; 24:00 is not used otherwise.
          */
         OpeningHours: {
             mon?: components["schemas"]["DayHours"] | null;
@@ -2744,8 +2748,8 @@ export interface components {
             } | null;
             /** Show Address */
             show_address?: boolean | null;
-            /** @description The whole week. Null removes the hours. */
-            hours?: components["schemas"]["OpeningHours"] | null;
+            /** @description The whole week. Hours can be changed but not removed. */
+            hours?: components["schemas"]["OpeningHours"];
             /** Payment Instructions */
             payment_instructions?: string | null;
             /** Hold Hours */
@@ -2826,7 +2830,7 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** @description Null when the shop has not set its hours. */
+            /** @description Null until the shop sets its hours. Treat it as open 24/7 until then. */
             hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions
@@ -2884,7 +2888,7 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** @description Null when the shop has not set its hours. */
+            /** @description Null until the shop sets its hours. Treat it as open 24/7 until then. */
             hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions
@@ -3215,7 +3219,7 @@ export interface components {
             contact?: {
                 [key: string]: unknown;
             };
-            /** @description Null when the shop has not set its hours. */
+            /** @description Null until the shop sets its hours. Treat it as open 24/7 until then. */
             hours?: components["schemas"]["OpeningHours"] | null;
             /**
              * Payment Instructions

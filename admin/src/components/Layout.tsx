@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useOpenWork, useSettings, useStaffUnreadCount } from "../api/queries";
+import { useAuth } from "../auth/context";
 import { todayJobs } from "../lib/today";
 import { useLocale } from "../state/localeContext";
 import { Icon, type IconName } from "./Icon";
@@ -65,9 +66,28 @@ export function Layout() {
       </header>
 
       <main id="main" className="main">
+        <HoursReminder />
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Stays on every page until the owner sets the opening hours, which only they can do. */
+function HoursReminder() {
+  const { t } = useLocale();
+  const { session } = useAuth();
+  const { data: shop } = useSettings();
+  const { pathname, search } = useLocation();
+  const settingThem = pathname === "/settings" && new URLSearchParams(search).get("topic") === "hours";
+  if (!shop || shop.hours || session?.me.role !== "owner" || settingThem) return null;
+  return (
+    <aside className="alert reminder" aria-label={t("Opening hours")} data-testid="hours-reminder">
+      <span>{t("Set your opening hours. Until you do, customers see your shop as open 24/7.")}</span>
+      <Link className="btn btn--primary" to="/settings?topic=hours">
+        {t("Set hours")}
+      </Link>
+    </aside>
   );
 }
 
