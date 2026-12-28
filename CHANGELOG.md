@@ -685,6 +685,13 @@ public HTTPS domain are configured but not yet validated in production.
   stock. It was 0 for cards added before the app stored mana values, which made
   the mana value filter useless.
 
+### Email sending checks the mail server's certificate — 2026-12-28
+
+- The backend encrypted its connection to the mail server but accepted any
+  certificate, so someone intercepting the traffic could have read the SMTP
+  password and the sign-in codes. It now refuses a server whose certificate is
+  not valid for `CARDTRACKER_SMTP_HOST`.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

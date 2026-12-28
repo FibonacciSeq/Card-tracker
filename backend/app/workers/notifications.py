@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -132,7 +133,9 @@ class SmtpSender:
         message.set_content(body)
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
             if settings.smtp_starttls:
-                smtp.starttls()
+                # Without a context smtplib encrypts but accepts any certificate,
+                # which would let an interceptor read the password and codes.
+                smtp.starttls(context=ssl.create_default_context())
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
             smtp.send_message(message)
