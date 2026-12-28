@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useCreateStaff, useTeam, useUpdateStaff } from "../../api/queries";
+import { useCreateStaff, useSettings, useTeam, useUpdateStaff } from "../../api/queries";
 import type { StaffUser, StaffUserUpdate } from "../../api/types";
 import { useAuth } from "../../auth/context";
 import { ErrorNote } from "../../components/Notice";
@@ -132,6 +132,8 @@ function AddPerson({ onClose, onAdded }: { onClose: () => void; onAdded: (person
 
 function Person({ person, isSelf, say }: { person: StaffUser; isSelf: boolean; say: (text: string) => void }) {
   const { t } = useLocale();
+  const { signIn } = useAuth();
+  const { data: shop } = useSettings();
   const update = useUpdateStaff();
   const [resetting, setResetting] = useState(false);
   const [password, setPassword] = useState("");
@@ -139,8 +141,10 @@ function Person({ person, isSelf, say }: { person: StaffUser; isSelf: boolean; s
   const owner = person.role === "owner";
 
   function save(patch: StaffUserUpdate) {
+    const { password: next } = patch;
+    const signInAgain = isSelf && next && shop ? () => signIn(shop.slug, person.email, next) : undefined;
     update.mutate(
-      { id: person.id, patch },
+      { id: person.id, patch, signInAgain },
       {
         onSuccess: () => {
           say(t("{name} is saved.", { name }));
@@ -205,6 +209,11 @@ function Person({ person, isSelf, say }: { person: StaffUser; isSelf: boolean; s
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
+            <small className="hint">
+              {isSelf
+                ? t("Your other devices have to sign in again.")
+                : t("They have to sign in again with it. Tell it to them in person.")}
+            </small>
           </div>
           <button type="submit" className="btn btn--primary" disabled={update.isPending}>
             {t("Save password")}

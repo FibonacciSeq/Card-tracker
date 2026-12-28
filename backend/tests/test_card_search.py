@@ -93,3 +93,46 @@ def test_empty_product_search_still_lists_shops(client: TestClient, tenant, stoc
     response = client.get("/v1/shops", params={"product": ""})
     assert response.status_code == 200
     assert tenant.slug in [shop["slug"] for shop in response.json()]
+
+
+def _shop_search(client: TestClient, tenant, **params) -> list[str]:
+    """Names in list order, read two at a time to cover the page cursors."""
+    names: list[str] = []
+    cursor = None
+    while True:
+        page = {"limit": 2, **params, **({"cursor": cursor} if cursor else {})}
+        response = client.get(f"/v1/shops/{tenant.slug}/stock", params=page)
+        assert response.status_code == 200, response.text
+        names += [item["card"]["name"] for item in response.json()["items"]]
+        cursor = response.json()["next_cursor"]
+        if not cursor:
+            return names
+
+
+def test_shop_search_puts_the_closest_name_first_and_sold_out_cards_last(client: TestClient, tenant, db):
+    stocks = {}
+    for index, name in enumerate(["Adoption", "Coptic", "Opt", "Optimus", "Option", "Uncopt"]):
+        card = _add_card_with_stock(db, tenant, name, f"p-{index}")
+        stocks[name] = db.query(models.Stock).filter_by(card_id=card.id).one()
+        stocks[name].price_minor = 100 + index
+    stocks["Optimus"].quantity = 0
+    stocks["Optimus"].archived_at = models.utcnow()
+    stocks["Coptic"].reserved = 1
+    db.commit()
+
+    best = _shop_search(client, tenant, query="opt")
+    assert best == ["Opt", "Option", "Adoption", "Uncopt", "Optimus", "Coptic"]
+    by_name = _shop_search(client, tenant, query="opt", sort="name")
+    assert by_name == ["Adoption", "Opt", "Option", "Uncopt", "Coptic", "Optimus"]
+    dearest = _shop_search(client, tenant, query="opt", sort="price_desc")
+    assert dearest == ["Uncopt", "Option", "Opt", "Adoption", "Optimus", "Coptic"]
+    # Without a search the shelf stays in name order, and leaves the sold-out card out.
+    assert _shop_search(client, tenant) == ["Adoption", "Coptic", "Opt", "Option", "Uncopt"]
+
+
+def test_search_refuses_a_cursor_from_another_list(client: TestClient, tenant, db):
+    for index, name in enumerate(["Opt", "Option"]):
+        _add_card_with_stock(db, tenant, name, f"p-{index}")
+    url = f"/v1/shops/{tenant.slug}/stock"
+    shelf = client.get(url, params={"limit": 1}).json()["next_cursor"]
+    assert client.get(url, params={"query": "opt", "cursor": shelf}).status_code == 400

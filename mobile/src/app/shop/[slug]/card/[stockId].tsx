@@ -287,7 +287,7 @@ function Details({ item }: { item: StockItem }) {
               ? colors.map((code) => t(COLOR_LABELS[code as StockColor] ?? code)).join(", ")
               : t("Colorless") },
           {
-            label: t("Last updated"),
+            label: t("Last updated by the shop"),
             value: formatDateTime(item.updated_at, { locale, timeFormat: preferences.timeFormat }),
           },
         ]}

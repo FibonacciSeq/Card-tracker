@@ -239,7 +239,6 @@ def create_reservation(
 
             total += stock.price_minor * requested
             stock.reserved += requested
-            stock.updated_at = now
             db.add(
                 _movement(
                     tenant_id=tenant.id,
@@ -461,6 +460,7 @@ def _release(
         reservation.tenant_id,
         {line.stock_id for line in reservation.lines if line.stock_id is not None},
     )
+    released: list[dict] = []
     for line in reservation.lines:
         remaining = line.remaining
         if remaining <= 0:
@@ -479,8 +479,8 @@ def _release(
                 status_code=500,
             )
         stock.reserved -= remaining
-        stock.updated_at = models.utcnow()
         line.cancelled_quantity += remaining
+        released.append({"name": line.name, "quantity": remaining})
         db.add(
             _movement(
                 tenant_id=reservation.tenant_id,
@@ -530,6 +530,8 @@ def _release(
                 "status": reservation.status,
                 "reason": display_reason,
                 "unanswered": unanswered,
+                # The rest was collected, so say which cards were not.
+                "taken_off": released if sold_any else [],
             },
             user_id=reservation.customer_id,
             push=True,
@@ -760,8 +762,6 @@ def complete_reservation(
                         reason="line cancelled",
                     )
                 )
-
-            stock.updated_at = now
 
         # Selling the last copy removes the row from the active inventory and
         # the customer app. Archiving keeps the sale/reservation history intact.

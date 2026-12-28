@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from app import models
+from app.services import scryfall_pricing
 
 
 def _ids(response) -> list[str]:
@@ -89,3 +90,34 @@ def test_confirm_is_tenant_scoped(client, stock, auth, db, other_tenant):
 
     response = client.post(f"/v1/staff/stock/{other_stock.id}/confirm", headers=auth)
     assert response.status_code == 404
+
+
+def test_holds_and_price_updates_do_not_count_as_checking(client, tenant, stock, card, auth, db, reservation_payload):
+    old = datetime.now(UTC) - timedelta(days=30)
+    stock.updated_at = old
+    tenant.currency = stock.currency = "EUR"
+    card.scryfall_prices = {"eur": "3.00"}
+    db.commit()
+
+    def waiting() -> int:
+        return len(client.get("/v1/staff/stock?stale=true", headers=auth).json()["items"])
+
+    rules = {"minimum_price_minor": 0, "markup_percent": 0, "rounding_increment_minor": 100}
+    assert scryfall_pricing.reprice_tenant_stock(db, tenant, rules) == (1, 0)
+    db.commit()
+    assert waiting() == 1
+
+    hold = client.post(f"/v1/shops/{tenant.slug}/reservations", json=reservation_payload).json()
+    assert waiting() == 1
+    client.post(
+        f"/v1/staff/reservations/{hold['id']}/complete",
+        json={"lines": [{"line_id": hold["lines"][0]["line_id"], "complete_quantity": 1, "cancel_quantity": 0}]},
+        headers=auth,
+    )
+    client.post(f"/v1/staff/reservations/{hold['id']}/status", json={"status": "CANCELLED"}, headers=auth)
+    db.expire_all()
+    assert (stock.quantity, stock.reserved) == (2, 0)
+    assert waiting() == 1
+
+    client.post(f"/v1/staff/stock/{stock.id}/confirm", headers=auth)
+    assert waiting() == 0

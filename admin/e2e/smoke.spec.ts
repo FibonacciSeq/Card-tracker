@@ -486,6 +486,8 @@ test("exports the stock list and imports a checked change", async ({ page }) => 
   const report = page.getByTestId("import-report");
   await expect(report).toContainText("Checked, nothing is saved yet");
   await expect(report.getByRole("listitem").filter({ hasText: "Changed" })).toContainText("1");
+  // The check names the card and both counts, so a list that is out of date shows.
+  await expect(page.getByTestId("import-counts")).toContainText(/Lightning Bolt.*\d+ → 7/);
   await page.getByTestId("import-apply").click();
   await expect(report).toContainText("The list is imported");
   // The file is used up, so the same list cannot be imported twice by accident.
@@ -822,4 +824,26 @@ test("every page fits a phone, and an opened item leads back to its list", async
   await page.getByTestId("stock-row").first().locator("button").first().click();
   await expect(page.getByTestId("stock-panel")).toBeVisible();
   await fits("a card");
+});
+
+test("an owner's own new password keeps this device signed in", async ({ page }) => {
+  const next = "another-long-password";
+  await signIn(page);
+  const change = async (password: string) => {
+    await nav(page, "Settings").click();
+    await topic(page, "Team").click();
+    const me = page.getByTestId("team-member").filter({ hasText: "(you)" });
+    await me.getByRole("button", { name: "New password" }).click();
+    await me.locator("input").fill(password);
+    await me.getByRole("button", { name: "Save password" }).click();
+    await expect(page.getByText(/is saved\.$/)).toBeVisible();
+    await nav(page, "Stock").click();
+    await expect(page.getByTestId("stock-list")).toBeVisible();
+    await expect(page.getByTestId("login-password")).toHaveCount(0);
+  };
+  await change(next);
+  await page.reload();
+  await expect(page.getByTestId("stock-list")).toBeVisible();
+  // The other tests sign in with the usual password.
+  await change(E2E.password);
 });

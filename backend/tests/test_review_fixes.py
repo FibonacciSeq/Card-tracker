@@ -29,7 +29,7 @@ def _staff_auth(db, tenant) -> dict[str, str]:
     row = models.User(tenant_id=tenant.id, email="clerk@example.com", role="staff", is_active=True)
     db.add(row)
     db.commit()
-    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, 'staff')}"}
+    return {"Authorization": f"Bearer {create_access_token(row.id, tenant.id, 'staff', None)}"}
 
 
 def _catalog(db, count: int, *, name: str | None = None) -> list[models.Card]:

@@ -1454,17 +1454,17 @@ def test_apply_rows_new_zero_quantity_and_price_only_update(db, tenant, card):
         currency="RSD",
         is_online=True,
     )
-    created, updated, unchanged, errors = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
+    created, updated, unchanged, errors, _ = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
     assert (created, updated, unchanged, errors) == (1, 0, 0, [])
     assert db.query(models.Stock).filter_by(tenant_id=tenant.id).count() == 1
 
     row.quantity = 2
     row.price_minor = 200
-    created, updated, unchanged, errors = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
+    created, updated, unchanged, errors, _ = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
     assert (created, updated, unchanged, errors) == (0, 1, 0, [])
     row.quantity = 2
     row.price_minor = 300
-    created, updated, unchanged, errors = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
+    created, updated, unchanged, errors, _ = stock_csv.apply_rows(db, tenant, None, [row], dry_run=False)
     assert (created, updated, unchanged, errors) == (0, 1, 0, [])
 
 
@@ -1484,7 +1484,7 @@ def test_apply_rows_dry_run_new_card(db, tenant, card):
         currency="RSD",
         is_online=True,
     )
-    created, updated, unchanged, errors = stock_csv.apply_rows(db, tenant, None, [row], dry_run=True)
+    created, updated, unchanged, errors, _ = stock_csv.apply_rows(db, tenant, None, [row], dry_run=True)
     assert (created, updated, unchanged, errors) == (1, 0, 0, [])
 
 

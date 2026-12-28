@@ -755,6 +755,23 @@ public HTTPS domain are configured but not yet validated in production.
 - Migration `0030_keep_price_and_hold_totals` adds `stock.keep_price` and
   corrects the totals of holds saved before.
 
+### Orders, imports, search and sign-ins after a second review — 2026-12-28
+
+- An accepted special order stays open until the shop or the customer closes it.
+  It used to end by itself after 14 days, and the shop was not told.
+- An exported list carries `exported_quantity`. Importing the list again leaves a
+  count alone if cards were sold since and nobody edited that count. If both
+  changed, the row is left out and the report says why. The check before any
+  import names the cards whose count changes, with the old and new count.
+- A search in a shop lists sold-out cards last. **Best match** puts the exact name
+  first, then names that start with the search.
+- Only the shop's own work on a card restarts the week after which it asks for a
+  new count. Holds and the nightly price update no longer do.
+- When part of a hold was collected and the rest ends, the customer's message
+  names the cards that went back.
+- A new password, by reset or from the Team page, ends every staff sign-in made
+  with the old one. Everyone signs in once more after this version is published.
+
 ## Validation history
 
 Latest staff API refactor validation (2026-12-03):

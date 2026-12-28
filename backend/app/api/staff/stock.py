@@ -24,6 +24,7 @@ from app.api.staff.common import (
 )
 from app.config import settings
 from app.constants import (
+    MAX_SHOWN_COUNT_CHANGES,
     STAFF_MAX_OFFSET,
     STAFF_STOCK_MAX_PAGE_SIZE,
     STAFF_STOCK_PAGE_SIZE,
@@ -248,9 +249,22 @@ def import_stock_csv(
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
-    created, updated, unchanged, apply_errors = stock_csv.apply_rows(
+    created, updated, unchanged, apply_errors, count_changes = stock_csv.apply_rows(
         db, tenant, user.id, rows, dry_run=dry_run, follows_market=follows_market
     )
+    shown_changes = [
+        schemas.StockCountChangeOut(
+            name=change.card.name,
+            set_code=change.card.set_code,
+            collector_number=change.card.collector_number,
+            finish=change.row.finish,
+            condition=change.row.condition,
+            language=change.row.language,
+            before=change.before,
+            after=change.after,
+        )
+        for change in count_changes[:MAX_SHOWN_COUNT_CHANGES]
+    ]
     if dry_run:
         db.rollback()
     else:
@@ -277,6 +291,8 @@ def import_stock_csv(
         errors=[
             schemas.StockImportErrorOut(row=error.row, message=error.message, field=error.field) for error in errors
         ],
+        count_changes_total=len(count_changes),
+        count_changes=shown_changes,
         exchange_rates=exchange_rate_rows,
     )
 

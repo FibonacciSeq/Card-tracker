@@ -8,9 +8,9 @@ stock, at which point it becomes an ordinary CONFIRMED reservation.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -29,9 +29,6 @@ from app.security import hash_guest_token, new_guest_token, new_request_ref, nor
 from app.services import notifications
 from app.services import reservations as reservation_service
 from app.timeutils import as_utc
-
-# An accepted quote should not sit forever if the shop never converts it.
-ACCEPTED_EXPIRY_DAYS = 14
 
 
 class CardRequestError(Exception):
@@ -387,6 +384,11 @@ def convert(
 
 
 def expire_due_quotes(db: Session, now: datetime | None = None) -> int:
+    """Close quotes the customer did not answer in time.
+
+    An accepted order never ends by itself: the shop may wait weeks for the
+    card. It stays on the shop's list until the shop or the customer closes it.
+    """
     now = now or models.utcnow()
     db.expire_all()
     tenants = list(db.scalars(select(models.Tenant)).all())
@@ -398,17 +400,9 @@ def expire_due_quotes(db: Session, now: datetime | None = None) -> int:
                 select(models.CardRequest)
                 .where(
                     models.CardRequest.tenant_id == tenant.id,
-                    or_(
-                        and_(
-                            models.CardRequest.status == "QUOTED",
-                            models.CardRequest.quote_expires_at.is_not(None),
-                            models.CardRequest.quote_expires_at <= now,
-                        ),
-                        and_(
-                            models.CardRequest.status == "ACCEPTED",
-                            models.CardRequest.updated_at <= now - timedelta(days=ACCEPTED_EXPIRY_DAYS),
-                        ),
-                    ),
+                    models.CardRequest.status == "QUOTED",
+                    models.CardRequest.quote_expires_at.is_not(None),
+                    models.CardRequest.quote_expires_at <= now,
                 )
                 .with_for_update(skip_locked=True)
             ).all()

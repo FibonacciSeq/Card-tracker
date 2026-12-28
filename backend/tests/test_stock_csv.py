@@ -58,8 +58,9 @@ def test_export_uses_import_template(client, tenant, stock, auth):
         "currency",
         "is_online",
         "available",
+        "exported_quantity",
     ]
-    assert "Lightning Bolt,LEB,161,nonfoil,NM,en,3,1250.00,RSD,true,3" in lines[1]
+    assert "Lightning Bolt,LEB,161,nonfoil,NM,en,3,1250.00,RSD,true,3,3" in lines[1]
 
 
 def test_export_round_trips_as_unchanged(client, tenant, stock, auth):
@@ -548,3 +549,98 @@ def test_bad_values_are_reported_per_field(client, tenant, stock, auth):
     data = _upload(client, auth, body, dry_run=True).json()
     fields = {error["field"] for error in data["errors"]}
     assert {"finish", "condition", "quantity", "price", "is_online"} <= fields
+
+
+def _export(client, auth) -> str:
+    return client.get("/v1/staff/stock/export.csv", headers=auth).text
+
+
+def _sell(client, auth, stock, quantity=1):
+    response = client.post(f"/v1/staff/stock/{stock.id}/sell", json={"quantity": quantity}, headers=auth)
+    assert response.status_code == 200, response.text
+
+
+def _quantity(db, stock) -> int:
+    db.expire_all()
+    return db.get(models.Stock, stock.id).quantity
+
+
+def test_importing_an_exported_list_keeps_later_sales(client, auth, stock, db):
+    exported = _export(client, auth)
+    _sell(client, auth, stock)
+
+    report = _upload(client, auth, exported, dry_run=False).json()
+    assert (report["unchanged"], report["updated"], report["count_changes"]) == (1, 0, [])
+    assert _quantity(db, stock) == 2
+
+    # Another change in the file still applies, without touching the count.
+    dearer = exported.replace("1250.00", "1300.00")
+    report = _upload(client, auth, dearer, dry_run=False).json()
+    assert (report["updated"], report["count_changes_total"]) == (1, 0)
+    assert _quantity(db, stock) == 2
+    assert db.get(models.Stock, stock.id).price_minor == 130000
+
+
+def test_importing_an_exported_list_does_not_bring_back_a_sold_out_card(client, auth, stock, db):
+    exported = _export(client, auth)
+    _sell(client, auth, stock, quantity=3)
+
+    report = _upload(client, auth, exported, dry_run=False).json()
+    assert (report["unchanged"], report["updated"], report["errors"]) == (1, 0, [])
+    assert _quantity(db, stock) == 0
+    assert db.get(models.Stock, stock.id).archived_at is not None
+
+
+def test_count_edited_in_the_list_and_changed_in_the_shop_is_left_out(client, auth, stock, db):
+    edited = _export(client, auth).replace(",en,3,", ",en,5,")
+    _sell(client, auth, stock)
+
+    report = _upload(client, auth, edited, dry_run=False).json()
+    assert report["updated"] == 0
+    (error,) = report["errors"]
+    assert error["field"] == "quantity"
+    assert "Lightning Bolt: the count changed from 3 to 2 after this list was exported" in error["message"]
+    assert _quantity(db, stock) == 2
+
+
+def test_edited_exported_list_can_be_imported_twice(client, auth, stock, db):
+    edited = _export(client, auth).replace(",en,3,", ",en,5,")
+    assert _upload(client, auth, edited, dry_run=False).json()["updated"] == 1
+    again = _upload(client, auth, edited, dry_run=False).json()
+    assert (again["unchanged"], again["errors"]) == (1, [])
+    assert _quantity(db, stock) == 5
+
+
+def test_check_names_the_cards_whose_count_changes(client, auth, stock, db, monkeypatch):
+    other = _second_card(db)
+    db.add(
+        models.Stock(
+            tenant_id=stock.tenant_id,
+            card_id=other.id,
+            quantity=1,
+            price_minor=500,
+            currency="RSD",
+        )
+    )
+    db.commit()
+    body = (
+        HEADER + "Lightning Bolt,LEB,161,nonfoil,NM,en,7,1250.00,RSD,true\n"
+        "Counterspell,LEB,60,nonfoil,NM,en,4,5.00,RSD,true\n"
+    )
+    report = _upload(client, auth, body, dry_run=True).json()
+    assert report["count_changes_total"] == 2
+    assert report["count_changes"][0] == {
+        "name": "Lightning Bolt",
+        "set_code": "LEB",
+        "collector_number": "161",
+        "finish": "nonfoil",
+        "condition": "NM",
+        "language": "en",
+        "before": 3,
+        "after": 7,
+    }
+    assert _quantity(db, stock) == 3
+
+    monkeypatch.setattr("app.api.staff.stock.MAX_SHOWN_COUNT_CHANGES", 1)
+    report = _upload(client, auth, body, dry_run=True).json()
+    assert (report["count_changes_total"], len(report["count_changes"])) == (2, 1)

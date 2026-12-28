@@ -743,7 +743,7 @@ def _make_owner(admin: Session, shop: dict[str, uuid.UUID]) -> tuple[models.User
     )
     admin.add(owner)
     admin.commit()
-    token = create_access_token(owner.id, shop["tenant_id"], "owner")
+    token = create_access_token(owner.id, shop["tenant_id"], "owner", owner.password_hash)
     return owner, {"Authorization": f"Bearer {token}"}
 
 
@@ -769,6 +769,32 @@ def test_list_search_sees_stock(api: TestClient, admin: Session) -> None:
         result = api.post("/v1/want-list/availability", json=body)
         assert result.status_code == 200, result.text
         assert result.json()["items"][0]["total_available"] == 4
+
+
+def test_shop_search_pages_and_an_old_list_keeps_later_sales(api: TestClient, admin: Session) -> None:
+    shop = _make_shop(admin, quantity=3)
+    sold_out = models.Card(provider_card_id=f"p-{uuid.uuid4().hex}", name="Card", set_code="LEB", collector_number="0")
+    admin.add(sold_out)
+    admin.flush()
+    admin.add(models.Stock(tenant_id=shop["tenant_id"], card_id=sold_out.id, quantity=0, price_minor=1, currency="RSD"))
+    admin.commit()
+    for sort in ("relevance", "name", "price_asc", "price_desc", "newest"):
+        params = {"query": "card", "sort": sort, "limit": 1}
+        first = api.get(f"/v1/shops/{_slug(admin, shop)}/stock", params=params).json()
+        params["cursor"] = first["next_cursor"]
+        second = api.get(f"/v1/shops/{_slug(admin, shop)}/stock", params=params).json()
+        assert [row["available"] for row in (*first["items"], *second["items"])] == [3, 0], sort
+        assert second["next_cursor"] is None
+
+    _owner, headers = _make_owner(admin, shop)
+    exported = api.get("/v1/staff/stock/export.csv", headers=headers).content
+    api.post(f"/v1/staff/stock/{shop['stock_id']}/sell", json={"quantity": 1}, headers=headers)
+    files = {"file": ("stock.csv", exported, "text/csv")}
+    report = api.post("/v1/staff/stock/import", files=files, data={"dry_run": "false"}, headers=headers)
+    assert report.status_code == 200, report.text
+    assert (report.json()["updated"], report.json()["errors"]) == (0, [])
+    stock = admin.get(models.Stock, shop["stock_id"], populate_existing=True)
+    assert stock is not None and stock.quantity == 2
 
 
 def test_card_matches_see_stock(api: TestClient, admin: Session) -> None:

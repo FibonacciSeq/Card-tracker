@@ -274,7 +274,8 @@ def test_staff_cannot_read_other_reservation(client, tenant, other_tenant, stock
 
     from app.security import create_access_token
 
-    headers = {"Authorization": f"Bearer {create_access_token(other_owner.id, other_tenant.id, 'owner')}"}
+    token = create_access_token(other_owner.id, other_tenant.id, "owner", other_owner.password_hash)
+    headers = {"Authorization": f"Bearer {token}"}
     response = client.get(f"/v1/staff/reservations/{created['id']}", headers=headers)
     assert response.status_code == 404
 

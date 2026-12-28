@@ -211,6 +211,8 @@ MAX_ROUNDING_INCREMENT_MINOR = 2_147_483_600
 
 MAX_STOCK_IMPORT_BYTES = 5 * 1024 * 1024
 MAX_STOCK_IMPORT_ROWS = 20_000
+# Changed counts listed in an import report; the total is always given.
+MAX_SHOWN_COUNT_CHANGES = 100
 
 # Page sizes. Endpoints serve different clients, so each keeps its own explicit
 # bound rather than sharing one global default.

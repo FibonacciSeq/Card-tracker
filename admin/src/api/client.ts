@@ -48,6 +48,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
   if (options.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
+  const sentWith = accessToken;
   const response = await fetch(`${BASE_URL}${path}`, {
     method: options.method ?? "GET",
     headers,
@@ -60,7 +61,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     signal: options.signal,
   });
 
-  if (response.status === 401 && accessToken) {
+  // A late answer to an older sign-in must not end the current one.
+  if (response.status === 401 && sentWith && sentWith === accessToken) {
     window.dispatchEvent(new Event("cardtracker:unauthorized"));
   }
 

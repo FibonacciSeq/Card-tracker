@@ -528,7 +528,7 @@ def test_dependency_rejects_customer_token_with_tenant_and_missing_user(client, 
     response = client.get("/v1/staff/me")
     assert response.status_code == 401
 
-    cross = create_access_token(owner.id, other_tenant.id, owner.role)
+    cross = create_access_token(owner.id, other_tenant.id, owner.role, owner.password_hash)
     response = client.get("/v1/staff/me", headers={"Authorization": f"Bearer {cross}"})
     assert response.status_code == 401
 

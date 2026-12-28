@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 
 from app import models
 from app.config import settings
 from app.security import create_customer_access_token
-from app.services import notifications
+from app.services import notifications, reservations
 
 
 @pytest.fixture
@@ -139,3 +140,28 @@ def test_order_for_a_typed_name_uses_the_card_the_shop_picks(client, tenant, sto
 
     (push,) = _latest(db, "CARD_REQUEST_CONVERTED", "push")
     assert notifications.push_url(push, tenant).endswith(f"/reservation/{done.json()['reservation_id']}")
+
+
+@pytest.mark.parametrize("ending", ["expired", "cancelled"])
+def test_customer_hears_which_cards_of_a_partly_collected_hold_went_back(
+    client, tenant, stock, reservation_payload, auth, db, customer, ending
+):
+    hold, _ = _reserve(client, tenant, reservation_payload, customer)
+    client.post(f"/v1/staff/reservations/{hold['id']}/status", json={"status": "CONFIRMED"}, headers=auth)
+    _take(client, auth, hold, hold["lines"][0]["line_id"], collected=1)
+    if ending == "expired":
+        assert reservations.expire_due_reservations(db, now=models.utcnow() + timedelta(days=60)) == 1
+    else:
+        client.post(f"/v1/staff/reservations/{hold['id']}/status", json={"status": "CANCELLED"}, headers=auth)
+
+    (push,) = _latest(db, "RESERVATION_COMPLETED", "push")
+    assert "Not included: 1 x Lightning Bolt" in notifications.render(push, tenant)[1]
+
+
+def test_hold_that_ends_untouched_names_no_missing_cards(
+    client, tenant, stock, reservation_payload, auth, db, customer
+):
+    hold, _ = _reserve(client, tenant, reservation_payload, customer)
+    client.post(f"/v1/staff/reservations/{hold['id']}/status", json={"status": "CANCELLED"}, headers=auth)
+    (note,) = _latest(db, "RESERVATION_CANCELLED")
+    assert "took these off" not in notifications.render(note, tenant)[1]

@@ -24,7 +24,7 @@ def _require_public_signup() -> None:
 
 def _token(user: models.User, tenant_id: UUID) -> schemas.TokenOut:
     return schemas.TokenOut(
-        access_token=create_access_token(user.id, tenant_id, user.role),
+        access_token=create_access_token(user.id, tenant_id, user.role, user.password_hash),
         expires_in=settings.access_token_minutes * 60,
     )
 

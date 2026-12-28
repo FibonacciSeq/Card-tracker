@@ -228,6 +228,20 @@ def test_expiry_worker_expires_stale_quotes(client, auth, tenant, card, db):
     assert all(note.user_id == customer.id for note in notes)
 
 
+def test_expiry_worker_expires_a_guests_quote_without_a_notification(client, tenant, card, db):
+    data = _create(client, tenant, card)
+    row = db.get(models.CardRequest, uuid.UUID(data["id"]))
+    assert row is not None
+    row.status = "QUOTED"
+    row.quote_expires_at = datetime.now(UTC) - timedelta(minutes=5)
+    db.commit()
+
+    assert request_service.expire_due_quotes(db) == 1
+    db.expire_all()
+    assert db.get(models.CardRequest, row.id).status == "EXPIRED"
+    assert db.query(models.Notification).filter_by(kind="CARD_REQUEST_EXPIRED").count() == 0
+
+
 def test_quote_rejects_an_expiry_in_the_past(client, auth, tenant, card):
     data = _create(client, tenant, card)
     response = _quote(
@@ -260,20 +274,20 @@ def test_staff_can_decline_an_accepted_request(client, auth, tenant, card, db):
     assert all(note.user_id == customer.id for note in notes)
 
 
-def test_expiry_worker_expires_abandoned_accepted_requests(client, auth, tenant, card, db):
+def test_accepted_request_stays_open_however_long_the_card_takes(client, auth, tenant, card, db):
     data = _create(client, tenant, card)
     _quote(client, auth, data["id"])
     assert _accept(client, tenant, data["id"], data["access_token"]).status_code == 200
 
     row = db.get(models.CardRequest, uuid.UUID(data["id"]))
     assert row is not None
-    row.updated_at = datetime.now(UTC) - timedelta(days=request_service.ACCEPTED_EXPIRY_DAYS + 1)
+    row.updated_at = datetime.now(UTC) - timedelta(days=90)
     db.commit()
 
-    assert request_service.expire_due_quotes(db) == 1
+    assert request_service.expire_due_quotes(db) == 0
     db.expire_all()
     row = db.get(models.CardRequest, uuid.UUID(data["id"]))
-    assert row is not None and row.status == "EXPIRED"
+    assert row is not None and row.status == "ACCEPTED"
 
 
 def test_conversion_creates_a_confirmed_reservation(client, auth, tenant, card, stock, db):
