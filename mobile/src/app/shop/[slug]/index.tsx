@@ -14,6 +14,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useStock, useShop, useFacets, useDebouncedValue } from "../../../api/queries";
+import { formatClock } from "../../../lib/format";
+import { describeStatus, shopStatus, weekRows } from "../../../lib/openingHours";
+import { useNow } from "../../../lib/useNow";
 import { goBackOrHome } from "../../../lib/navigation";
 import type { StockFilters, StockItem, StockSort } from "../../../api/types";
 import { HeaderBack } from "../../../components/HeaderBack";
@@ -318,12 +321,48 @@ function ShopHero({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data
         {contact.address ? <Meta icon="location-outline" text={contact.address} /> : null}
         {contact.email ? <Meta icon="mail-outline" text={contact.email} /> : null}
       </View>
+      <ShopHours shop={shop} />
       {shop.payment_instructions ? (
         <View style={styles.payment}>
           <Ionicons name="card-outline" size={15} color={colors.primary} />
           <Text style={styles.paymentText}>{shop.payment_instructions}</Text>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Whether the shop is open now; the whole week opens below it. */
+function ShopHours({ shop }: { shop: NonNullable<ReturnType<typeof useShop>["data"]> }) {
+  const { colors, styles } = useTheme(createStyles);
+  const { t, locale } = useLocale();
+  const { preferences } = usePreferences();
+  const now = useNow();
+  const [showWeek, setShowWeek] = useState(false);
+  const status = shopStatus(shop, now);
+  if (!status) return null;
+  const clock = (time: string) => formatClock(time, { locale, timeFormat: preferences.timeFormat });
+  return (
+    <View>
+      <Pressable
+        accessibilityHint={t("Shows the opening hours for the week")}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showWeek }}
+        onPress={() => setShowWeek(!showWeek)}
+        style={({ pressed }) => [styles.hoursToggle, pressed && styles.headerPressed]}
+      >
+        <Ionicons name="storefront-outline" size={16} color={colors.primary} />
+        <Text style={styles.hoursStatus}>{describeStatus(status, clock, t)}</Text>
+        <Ionicons name={showWeek ? "chevron-up" : "chevron-down"} size={16} color={colors.primary} />
+      </Pressable>
+      {showWeek
+        ? weekRows(shop, now, clock, t).map((row) => (
+            <View key={row.day} style={styles.hoursRow}>
+              <Text style={[styles.hoursText, row.today && styles.hoursToday]}>{row.day}</Text>
+              <Text style={[styles.hoursText, row.today && styles.hoursToday]}>{row.text}</Text>
+            </View>
+          ))
+        : null}
     </View>
   );
 }
@@ -424,6 +463,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   heroMeta: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   meta: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" },
   metaText: { color: colors.inkMuted, fontSize: type.tiny },
+  hoursToggle: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: spacing.sm, minHeight: 44 },
+  hoursStatus: { color: colors.ink, fontSize: type.body, fontWeight: "600" },
+  hoursRow: { flexDirection: "row", justifyContent: "space-between", maxWidth: 320, paddingVertical: 3 },
+  hoursText: { color: colors.inkMuted, fontSize: type.body },
+  hoursToday: { color: colors.ink, fontWeight: "600" },
   payment: {
     flexDirection: "row",
     alignItems: "flex-start",

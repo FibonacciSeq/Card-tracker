@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { describeRemaining, formatDateTime, formatMoney, interpolateEnglish, percent } from "./format";
+import { describeHold, describeRemaining, formatDateTime, formatMoney, interpolateEnglish, percent } from "./format";
 
 describe("format helpers", () => {
   it("formats money and dates", () => {
@@ -29,6 +29,19 @@ describe("format helpers", () => {
       label: "2h 30m left",
       overdue: false,
     });
+    vi.useRealTimers();
+  });
+
+  it("says how long a request or a hold has left", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-29T10:00:00Z"));
+    expect(describeHold({ confirm_by: "2026-10-31T12:30:00Z" })).toEqual({
+      label: "50h 30m left to confirm",
+      overdue: false,
+    });
+    expect(describeHold({ confirm_by: "2026-10-29T09:30:00Z" })).toEqual({ label: "expired 30m ago", overdue: true });
+    expect(describeHold({ expires_at: "2026-10-29T12:30:00Z" }).label).toBe("2h 30m left");
+    expect(describeHold({ expires_at: null })).toEqual({ label: "—", overdue: false });
     vi.useRealTimers();
   });
 

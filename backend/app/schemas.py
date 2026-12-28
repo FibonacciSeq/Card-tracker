@@ -87,6 +87,38 @@ class Money(BaseModel):
     currency: str
 
 
+ClockTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$", examples=["10:00"])]
+
+
+class DayHours(BaseModel):
+    """One day's hours on the shop's own clock. A close before the open is after midnight."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    open: ClockTime
+    close: ClockTime
+
+    @model_validator(mode="after")
+    def _has_length(self) -> DayHours:
+        if self.open == self.close:
+            raise ValueError("Opening and closing time must differ")
+        return self
+
+
+class OpeningHours(BaseModel):
+    """A usual week. A day without hours is a closed day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mon: DayHours | None = None
+    tue: DayHours | None = None
+    wed: DayHours | None = None
+    thu: DayHours | None = None
+    fri: DayHours | None = None
+    sat: DayHours | None = None
+    sun: DayHours | None = None
+
+
 class ShopOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -100,7 +132,7 @@ class ShopOut(BaseModel):
     colors: dict = Field(default_factory=dict)
     hero: dict = Field(default_factory=dict)
     contact: dict = Field(default_factory=dict)
-    hours: dict = Field(default_factory=dict)
+    hours: OpeningHours | None = Field(default=None, description="Null when the shop has not set its hours.")
     payment_instructions: str = ""
     hold_hours: int = DEFAULT_HOLD_HOURS
     allow_backorders: bool = False
@@ -232,7 +264,12 @@ class ReservationOut(BaseModel):
     id: uuid.UUID
     public_ref: str
     status: str
-    expires_at: UtcDatetime
+    expires_at: UtcDatetime | None = Field(
+        default=None, description="When the hold ends. Null until the shop confirms the request."
+    )
+    confirm_by: UtcDatetime | None = Field(
+        default=None, description="When a waiting request is released. Null once the shop has answered."
+    )
     created_at: UtcDatetime
     total: Money
     shop: dict
@@ -273,7 +310,12 @@ class ReservationSummaryOut(BaseModel):
     public_ref: str
     customer_name: str
     status: str
-    expires_at: UtcDatetime
+    expires_at: UtcDatetime | None = Field(
+        default=None, description="When the hold ends. Null until the shop confirms the request."
+    )
+    confirm_by: UtcDatetime | None = Field(
+        default=None, description="When a waiting request is released. Null once the shop has answered."
+    )
     created_at: UtcDatetime
     total: Money
     line_count: int
@@ -882,7 +924,7 @@ class SettingsUpdateIn(BaseModel):
     hero: dict | None = None
     contact: dict | None = None
     show_address: bool | None = None
-    hours: dict | None = None
+    hours: OpeningHours | None = Field(default=None, description="The whole week. Null removes the hours.")
     payment_instructions: str | None = Field(default=None, max_length=4000)
     hold_hours: int | None = Field(default=None, ge=1, le=MAX_HOLD_HOURS)
     allow_backorders: bool | None = None
@@ -984,3 +1026,19 @@ class WantListCardAvailabilityOut(BaseModel):
 class WantListAvailabilityOut(BaseModel):
     items: list[WantListCardAvailabilityOut]
     summary: dict[str, int]
+
+
+class ShopCardMatchesIn(BaseModel):
+    card_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class ShopCardMatchOut(BaseModel):
+    card_id: uuid.UUID
+    stock_id: uuid.UUID = Field(description="The cheapest copy that can be reserved now.")
+
+
+class ShopCardMatchesOut(BaseModel):
+    """Which of the asked cards one shop has. Quantities are left out on purpose."""
+
+    slug: str
+    cards: list[ShopCardMatchOut]

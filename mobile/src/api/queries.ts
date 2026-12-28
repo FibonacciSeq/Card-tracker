@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
   getCardRequest,
@@ -13,14 +13,21 @@ import {
   getMyRestockAlerts,
   getReservation,
   getShop,
+  getShopCardMatches,
   getShops,
   getStock,
   getStockItem,
 } from "./client";
 import { ACCOUNT_QUERY_ROOT } from "../lib/accountCache";
 import { waitingAlerts } from "../lib/accountMerge";
+import { isOpenHold } from "../lib/holdTime";
+import { MAX_MATCHED_CARDS } from "../lib/homeShops";
 import { normalizeStockFilters } from "../lib/stockFilters";
-import type { StockFilters, StockSort } from "./types";
+import type { SavedReservation, StockFilters, StockSort } from "./types";
+
+/** The hold time starts when the shop confirms, so an open hold is asked for again. */
+const OPEN_HOLD_REFRESH_MS = 60_000;
+const whileOpen = (status?: string) => (status && isOpenHold(status) ? OPEN_HOLD_REFRESH_MS : false);
 
 export const queryKeys = {
   shops: (search: string) => ["shops", search] as const,
@@ -42,10 +49,13 @@ export const accountKeys = {
   all: [ACCOUNT_QUERY_ROOT] as const,
   reservations: [ACCOUNT_QUERY_ROOT, "reservations"] as const,
   reservation: (id: string) => [ACCOUNT_QUERY_ROOT, "reservation", id] as const,
+  guestHolds: (ids: string[]) => [ACCOUNT_QUERY_ROOT, "guest-holds", ids] as const,
   cardRequests: [ACCOUNT_QUERY_ROOT, "card-requests"] as const,
   cardRequest: (id: string) => [ACCOUNT_QUERY_ROOT, "card-request", id] as const,
   restockAlerts: [ACCOUNT_QUERY_ROOT, "restock-alerts"] as const,
   notifications: [ACCOUNT_QUERY_ROOT, "notifications"] as const,
+  // A wishlist belongs to one person, so this stays off the disk like the rest.
+  shopCardMatches: (cardIds: string[]) => [ACCOUNT_QUERY_ROOT, "shop-card-matches", cardIds] as const,
   pushTokens: [ACCOUNT_QUERY_ROOT, "push-tokens"] as const,
 };
 
@@ -53,6 +63,19 @@ export function useShops(search: string) {
   return useQuery({
     queryKey: queryKeys.shops(search),
     queryFn: ({ signal }) => getShops(search, signal),
+    staleTime: 30_000,
+  });
+}
+
+export function useShopCardMatches(wishlistCardIds: string[]) {
+  const cardIds = wishlistCardIds.slice(0, MAX_MATCHED_CARDS);
+  return useQuery({
+    queryKey: accountKeys.shopCardMatches(cardIds),
+    queryFn: ({ signal }) => getShopCardMatches(cardIds, signal),
+    enabled: cardIds.length > 0,
+    // Saving one more card must not empty the screen while it reloads.
+    placeholderData: keepPreviousData,
+    retry: 1,
     staleTime: 30_000,
   });
 }
@@ -120,10 +143,38 @@ export function useGuestReservation(
     queryKey: [...queryKeys.reservation(id), token],
     queryFn: ({ signal }) => getReservation(id, slug, token ?? "", signal),
     enabled: Boolean(id && slug && token),
+    refetchInterval: (query) => whileOpen(query.state.data?.status),
     retry: (count, error) => {
       const status = (error as { status?: number }).status;
       return status !== 403 && count < 1;
     },
+  });
+}
+
+/** Brings the holds saved on a signed-out device up to date with the shops. */
+export function useGuestHoldUpdates(
+  reservations: SavedReservation[],
+  getToken: (id: string) => Promise<string | null>,
+  update: (id: string, patch: Partial<SavedReservation>) => void,
+) {
+  const open = reservations.filter((hold) => isOpenHold(hold.status));
+  return useQuery({
+    queryKey: accountKeys.guestHolds(open.map((hold) => hold.id)),
+    queryFn: async ({ signal }) => {
+      // One hold that cannot be read keeps its saved copy and the others go on.
+      await Promise.allSettled(
+        open.map(async (hold) => {
+          const token = await getToken(hold.id);
+          if (!token) return;
+          const slug = String((hold.shop as { slug?: string }).slug ?? "");
+          const { access_token: _token, ...latest } = await getReservation(hold.id, slug, token, signal);
+          update(hold.id, latest);
+        }),
+      );
+      return null;
+    },
+    enabled: open.length > 0,
+    refetchInterval: OPEN_HOLD_REFRESH_MS,
   });
 }
 
@@ -148,6 +199,8 @@ export function useMyReservations(token: string | null) {
     queryKey: accountKeys.reservations,
     queryFn: () => getMyReservations(token ?? ""),
     enabled: Boolean(token),
+    refetchInterval: (query) =>
+      whileOpen(query.state.data?.items.find((hold) => isOpenHold(hold.status))?.status),
     retry: false,
   });
 }
@@ -157,6 +210,7 @@ export function useMyReservation(id: string, token: string | null) {
     queryKey: accountKeys.reservation(id),
     queryFn: () => getMyReservation(id, token ?? ""),
     enabled: Boolean(id && token),
+    refetchInterval: (query) => whileOpen(query.state.data?.status),
     retry: false,
   });
 }

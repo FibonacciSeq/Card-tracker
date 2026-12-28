@@ -358,7 +358,8 @@ class Reservation(Base):
     status: Mapped[str] = mapped_column(String(20), default="REQUESTED")
     total_minor: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default=DEFAULT_CURRENCY)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Empty until the shop confirms: the hold time starts then.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(10), default="app")
     access_token_hash: Mapped[str | None] = mapped_column(String(64))
     cancel_reason: Mapped[str | None] = mapped_column(Text)

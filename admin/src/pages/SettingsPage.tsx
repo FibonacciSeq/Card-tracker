@@ -3,6 +3,8 @@ import { QRCodeCanvas } from "qrcode.react";
 import { ApiError } from "../api/client";
 import { useCleanupAuditLog, useRefreshScryfallPrices, useSettings, useUpdateSettings } from "../api/queries";
 import type { SettingsUpdate, StaffShop } from "../api/types";
+import { OpeningHoursFields } from "../components/OpeningHoursFields";
+import { hoursValid, toHours, toHoursForm, type HoursForm } from "../lib/openingHours";
 import { useLocale } from "../state/localeContext";
 import { usePreferences } from "../state/preferencesContext";
 import { ACTIVITY_FILTERS,
@@ -37,6 +39,7 @@ type FormState = {
   contactPhone: string;
   contactAddress: string;
   showAddress: boolean;
+  hours: HoursForm;
   scryfallPricingEnabled: boolean;
   scryfallMinimumPrice: string;
   scryfallMarkupPercent: string;
@@ -62,6 +65,7 @@ function toForm(shop: StaffShop): FormState {
     contactPhone: asText(contact.phone),
     contactAddress: asText(contact.address),
     showAddress: shop.show_address,
+    hours: toHoursForm(shop.hours),
     scryfallPricingEnabled: shop.scryfall_pricing_enabled,
     scryfallMinimumPrice: (shop.scryfall_min_price_minor / 100).toFixed(2),
     scryfallMarkupPercent: String(shop.scryfall_markup_percent),
@@ -383,6 +387,7 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
         address: form.contactAddress.trim(),
       },
       show_address: form.showAddress,
+      hours: toHours(form.hours),
       hold_hours: holdHours,
       archive_retention_days: Number.isInteger(retentionDays) ? retentionDays : 0,
       audit_log_retention_days: Number.isInteger(auditRetentionDays) ? auditRetentionDays : 90,
@@ -480,7 +485,10 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
               aria-invalid={!holdValid}
             />
             <small className="hint">
-              {t("Stock is released automatically when a hold is not collected in time. Default is 24 hours.")}
+              {t("Counted from when you confirm a request; until then its cards stay reserved for up to 3 days. Stock is released automatically when a hold is not collected in time. Default is 24 hours.")}{" "}
+              {form.hours.shown
+                ? t("A hold that would end while you are closed lasts until closing time on your next open day.")
+                : null}
             </small>
           </div>
         </fieldset>
@@ -719,8 +727,13 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
               {t("Show this address to customers in the directory and shop profile")}
             </label>
           </div>
-          <p className="hint">{t("Opening hours editing arrives with the storefront profile work.")}</p>
         </fieldset>
+
+        <OpeningHoursFields
+          value={form.hours}
+          timezone={shop.timezone}
+          onChange={(hours) => patch({ hours })}
+        />
 
         {failure ? (
           <p className="alert alert--error" role="alert">
@@ -734,7 +747,14 @@ function SettingsForm({ shop }: { shop: StaffShop }) {
           <button
             type="submit"
             className="btn btn--primary"
-            disabled={update.isPending || !holdValid || !retentionValid || !auditRetentionValid || !pricingValid}
+            disabled={
+              update.isPending ||
+              !holdValid ||
+              !retentionValid ||
+              !auditRetentionValid ||
+              !pricingValid ||
+              !hoursValid(form.hours)
+            }
           >
             {update.isPending ? t("Saving…") : t("Save settings")}
           </button>

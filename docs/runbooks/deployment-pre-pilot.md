@@ -109,6 +109,8 @@ cloudflared tunnel --url http://127.0.0.1:8000
 - Apply migrations before pushing code that needs them: a push to `main` deploys
   the API at once. `0027_keep_stock_movements` and `0028_rate_limits` work with the previous API
   version. Production was moved from `0025` to `0028` on 2026-12-27.
+  `0029_hold_time_starts_on_confirm` works with the previous API version too, but once
+  the new version runs, going back to the previous one needs `alembic downgrade` first.
 - A backup from the hosted database carries vendor-only `pg_attver` column settings.
   To restore into plain PostgreSQL, drop the empty `public` schema, then filter the
   lines matching `SET (pg_attver=` out of the `pg_restore -f -` output.

@@ -357,7 +357,7 @@ def convert(
             {
                 "public_ref": row.public_ref,
                 "reservation_ref": reservation.public_ref,
-                "expires_at": reservation.expires_at.isoformat(),
+                "expires_at": reservation.expires_at.isoformat() if reservation.expires_at else None,
             },
             user_id=row.customer_id,
             push=True,

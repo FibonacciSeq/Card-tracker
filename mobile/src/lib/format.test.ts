@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateTime, formatMoney, formatRemaining, statusTone, titleCase } from "./format";
+import { formatClock, formatDateTime, formatDeadline, formatMoney, formatRemaining, statusTone, titleCase } from "./format";
 
 describe("mobile formatting", () => {
   it("formats missing and valid money", () => {
@@ -22,6 +22,23 @@ describe("mobile formatting", () => {
     const value = "2026-10-29T10:30:00Z";
     expect(formatDateTime(value, { locale: "en-US", timeFormat: "12h" })).toBeTruthy();
     expect(formatDateTime(value, { locale: "en-GB", timeFormat: "24h" })).toBeTruthy();
+  });
+
+  it("names the day of a deadline, or its date when it is further away", () => {
+    const now = new Date(2026, 11, 28, 10, 0).getTime();
+    const at = (day: number, options = {}) =>
+      formatDeadline(new Date(2026, 11, day, 12, 52).toISOString(), now, { locale: "en-GB", ...options });
+    expect(at(29, { timeFormat: "24h" })).toBe("Tuesday, 12:52");
+    expect(at(29, { locale: "en-US", timeFormat: "12h" })).toMatch(/^Tuesday, 12:52\sPM$/);
+    expect(at(40, { timeFormat: "24h" })).toBe("9 Jan, 12:52");
+    expect(formatDeadline("bad")).toBe("bad");
+    expect(formatDeadline(new Date().toISOString())).toContain(", ");
+  });
+
+  it("shows a clock time in the chosen format", () => {
+    expect(formatClock("20:05", { locale: "en-GB", timeFormat: "24h" })).toBe("20:05");
+    expect(formatClock("20:05", { locale: "en-US", timeFormat: "12h" })).toMatch(/^8:05\sPM$/);
+    expect(formatClock("00:00")).toBeTruthy();
   });
 
   it("describes remaining time at every scale", () => {

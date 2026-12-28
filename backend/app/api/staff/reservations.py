@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
@@ -14,7 +13,6 @@ from app.api.staff.common import (
     _staff_tenant,
     _tenant,
 )
-from app.config import settings
 from app.constants import (
     STAFF_MAX_OFFSET,
     STAFF_RESERVATION_MAX_PAGE_SIZE,
@@ -28,6 +26,7 @@ from app.services import (
     notifications,
 )
 from app.services import reservations as reservation_service
+from app.services.opening_hours import hold_end
 
 router = APIRouter()
 
@@ -161,9 +160,7 @@ def update_reservation_status(
         timestamp_field = {"CONFIRMED": "confirmed_at", "READY": "ready_at"}[payload.status]
         setattr(reservation, timestamp_field, reservation.updated_at)
         if payload.status == "CONFIRMED":
-            tenant = _tenant(db, user)
-            hold_hours = tenant.settings.hold_hours if tenant.settings else settings.default_hold_hours
-            reservation.expires_at = reservation.updated_at + timedelta(hours=hold_hours)
+            reservation.expires_at = hold_end(_tenant(db, user), reservation.updated_at)
         if reservation.customer_id is not None:
             notifications.enqueue(
                 db,
@@ -174,7 +171,7 @@ def update_reservation_status(
                     "public_ref": reservation.public_ref,
                     "status": payload.status,
                     "customer_name": reservation.customer_name,
-                    "expires_at": reservation.expires_at.isoformat(),
+                    "expires_at": reservation.expires_at.isoformat() if reservation.expires_at else None,
                 },
                 user_id=reservation.customer_id,
                 push=True,

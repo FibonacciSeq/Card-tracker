@@ -12,7 +12,7 @@ export type ReservationListItem = {
   id: string;
   public_ref: string;
   status: string;
-  expires_at: string;
+  expires_at?: string | null;
   created_at: string;
   total: Money;
   shop: unknown;

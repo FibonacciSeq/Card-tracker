@@ -152,8 +152,10 @@ test("confirms and completes a reservation, releasing the hold", async ({ page, 
   await expect(detail.getByText("e2e@example.com")).toBeVisible();
   await expect(detail.getByText("Pickup on Saturday")).toBeVisible();
 
+  await expect(detail.getByText(/^7[12]h \d+m left to confirm$/)).toBeVisible();
   await detail.getByRole("button", { name: "Confirm request" }).click();
   await expect(detail.getByText("Confirmed")).toBeVisible();
+  await expect(detail.getByText(/^\d+h \d+m left$/)).toBeVisible();
 
   await detail.getByRole("button", { name: "Mark ready for pickup" }).click();
   await expect(detail.getByText("Ready", { exact: true })).toBeVisible();
@@ -218,6 +220,44 @@ test("saves shop settings", async ({ page }) => {
   await page.getByLabel("Accept special orders for cards that are out of stock").check();
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
+});
+
+test("sets opening hours that customers can see", async ({ page, request }) => {
+  const publicHours = async () => (await (await request.get(`${E2E.apiUrl}/v1/shops/${E2E.slug}`)).json()).hours;
+  await signIn(page);
+  await nav(page, "Settings").click();
+  const hours = page.getByTestId("opening-hours");
+  const save = page.getByRole("button", { name: "Save settings" });
+  const shown = hours.getByLabel("Show opening hours to customers");
+
+  await expect(shown).not.toBeChecked();
+  const holdNote = page.getByText("A hold that would end while you are closed");
+  await expect(holdNote).toBeHidden();
+  await shown.check();
+  await expect(holdNote).toBeVisible();
+  // Nothing is filled in for the owner, and half a day cannot be saved.
+  await expect(save).toBeDisabled();
+  await hours.getByLabel("Monday opens at").fill("10:00");
+  await hours.getByLabel("Monday closes at").fill("20:00");
+  await expect(save).toBeDisabled();
+  await hours.getByRole("button", { name: "Use Monday's times for every open day" }).click();
+  await hours.getByLabel("Friday closes at").fill("01:00");
+  await expect(hours.getByText("Closes after midnight.")).toBeVisible();
+  await hours.getByLabel("Saturday", { exact: true }).uncheck();
+  await save.click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+
+  const day = { open: "10:00", close: "20:00" };
+  const week = { mon: day, tue: day, wed: day, thu: day, fri: { open: "10:00", close: "01:00" }, sat: null, sun: null };
+  expect(await publicHours()).toEqual(week);
+  await page.reload();
+  await expect(hours.getByLabel("Friday closes at")).toHaveValue("01:00");
+  await expect(hours.getByLabel("Sunday", { exact: true })).not.toBeChecked();
+
+  await shown.uncheck();
+  await save.click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  expect(await publicHours()).toBeNull();
 });
 
 test("exports the stock template and imports a checked change", async ({ page }) => {

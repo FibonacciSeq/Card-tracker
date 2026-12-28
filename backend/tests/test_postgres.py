@@ -770,6 +770,13 @@ def test_list_search_sees_stock(api: TestClient, admin: Session) -> None:
         assert result.json()["items"][0]["total_available"] == 4
 
 
+def test_card_matches_see_stock(api: TestClient, admin: Session) -> None:
+    shop = _make_shop(admin, quantity=5, reserved=1)
+    result = api.post("/v1/shops/card-matches", json={"card_ids": [str(shop["card_id"])]})
+    assert result.status_code == 200, result.text
+    assert _slug(admin, shop) in {row["slug"] for row in result.json()}
+
+
 def test_a_shared_phone_can_register_for_the_next_customer(api: TestClient, admin: Session) -> None:
     suffix = uuid.uuid4().hex
     first = _make_customer(admin, f"first-{suffix}@example.com")
@@ -877,6 +884,41 @@ def test_converting_a_special_order_twice_makes_one_hold(
     with Session(admin_engine) as check:
         stock = check.get(models.Stock, shop["stock_id"])
         assert stock is not None and stock.reserved == 2
+
+
+def test_two_workers_remind_a_shop_once_and_release_a_request_once(app_engine: Engine, admin: Session) -> None:
+    shop = _make_shop(admin, quantity=2, reserved=0)
+    tenant = admin.get_one(models.Tenant, shop["tenant_id"])
+    admin.add(models.User(id=uuid.uuid4(), tenant_id=tenant.id, email="owner@example.com", role="owner"))
+    admin.commit()
+    request, _token = reservations.create_reservation(admin, tenant, _payload(shop["stock_id"]))
+
+    def count(kind: str) -> int:
+        admin.rollback()
+        rows = select(func.count()).select_from(models.Notification)
+        return (
+            admin.scalar(rows.where(models.Notification.tenant_id == tenant.id, models.Notification.kind == kind)) or 0
+        )
+
+    def twice(job) -> None:
+        def run(_index: int) -> None:
+            with Session(app_engine, expire_on_commit=False) as session:
+                job(session)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(run, range(2)))
+
+    request.created_at = models.utcnow() - timedelta(days=1)
+    admin.commit()
+    twice(reservations.remind_about_waiting_requests)
+    assert count("RESERVATION_REMINDER") == 1
+
+    request.created_at = models.utcnow() - timedelta(days=3)
+    admin.commit()
+    twice(reservations.expire_due_reservations)
+    assert count("RESERVATION_EXPIRED") == 1
+    admin.refresh(request)
+    assert (request.status, admin.get_one(models.Stock, shop["stock_id"]).reserved) == ("EXPIRED", 0)
 
 
 def test_deleting_stock_keeps_its_movements(api: TestClient, admin: Session) -> None:

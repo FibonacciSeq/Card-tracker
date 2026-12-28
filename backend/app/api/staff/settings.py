@@ -98,6 +98,9 @@ def update_settings(
             changes["repriced_stock"] = updated
             changes["stock_without_scryfall_prices"] = skipped
 
+    if "hours" in changes:
+        changes["hours"] = changes["hours"] or {}
+
     for field, value in changes.items():
         if field not in ("scryfall_pricing", "repriced_stock", "stock_without_scryfall_prices"):
             setattr(settings_row, field, value)

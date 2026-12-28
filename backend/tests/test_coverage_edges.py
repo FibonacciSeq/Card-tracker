@@ -487,6 +487,7 @@ def test_expiry_worker_run_once_with_nothing_due(monkeypatch):
 
     monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
@@ -503,6 +504,7 @@ def test_expiry_worker_run_once_and_main(monkeypatch):
 
     monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 2)
+    monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 2)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 3)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
@@ -525,6 +527,7 @@ def test_expiry_worker_logs_purged_archive_rows(monkeypatch):
 
     monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 4)
     monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 0)
@@ -541,6 +544,7 @@ def test_expiry_worker_logs_purged_activity_rows(monkeypatch):
 
     monkeypatch.setattr(expiry_worker, "SessionLocal", lambda: FakeSession())
     monkeypatch.setattr(expiry_worker, "expire_due_reservations", lambda _db: 0)
+    monkeypatch.setattr(expiry_worker, "remind_about_waiting_requests", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "expire_due_quotes", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_archived_stock", lambda _db: 0)
     monkeypatch.setattr(expiry_worker, "purge_expired_audit_events", lambda _db: 5)
@@ -1188,12 +1192,13 @@ def test_expire_due_reservations_survives_a_failure(db, tenant, stock, monkeypat
     from app.services import reservations as service
 
     reservation = _made_reservation(db, tenant, stock)
+    reservation.status = "CONFIRMED"
     reservation.expires_at = datetime.now(UTC) - timedelta(hours=1)
     db.commit()
     monkeypatch.setattr(service, "_release", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     assert service.expire_due_reservations(db) == 0
     db.refresh(reservation)
-    assert reservation.status == "REQUESTED"
+    assert reservation.status == "CONFIRMED"
 
 
 def test_recompute_reserved_detects_and_repairs_mismatches(db, tenant, stock):

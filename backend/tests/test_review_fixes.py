@@ -222,11 +222,12 @@ def test_one_failing_cleanup_step_does_not_skip_the_rest(db, monkeypatch):
 
     monkeypatch.setattr(expiry, "SessionLocal", FakeSession)
     monkeypatch.setattr(expiry, "expire_due_reservations", fail)
+    monkeypatch.setattr(expiry, "remind_about_waiting_requests", step("reminders"))
     monkeypatch.setattr(expiry, "expire_due_quotes", step("quotes"))
     monkeypatch.setattr(expiry, "purge_expired_archived_stock", step("archive"))
     monkeypatch.setattr(expiry, "purge_expired_audit_events", step("log"))
     assert expiry.run_once() == 0
-    assert ran == ["quotes", "archive", "log"]
+    assert ran == ["reminders", "quotes", "archive", "log"]
 
 
 def test_a_hold_handled_meanwhile_is_skipped(db, tenant, stock, monkeypatch):
@@ -237,7 +238,7 @@ def test_a_hold_handled_meanwhile_is_skipped(db, tenant, stock, monkeypatch):
         public_ref="R-1",
         customer_name="Ana",
         email="ana@example.com",
-        status="REQUESTED",
+        status="CONFIRMED",
         total_minor=0,
         currency="RSD",
         expires_at=datetime.now(UTC) - timedelta(hours=1),
@@ -249,7 +250,7 @@ def test_a_hold_handled_meanwhile_is_skipped(db, tenant, stock, monkeypatch):
     assert reservations.expire_due_reservations(db) == 0
     monkeypatch.setattr(db, "scalar", original)
     db.refresh(row)
-    assert row.status == "REQUESTED"
+    assert row.status == "CONFIRMED"
 
 
 # --- Sign-in -----------------------------------------------------------------

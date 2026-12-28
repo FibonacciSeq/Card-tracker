@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app import models
 from app.security import create_customer_access_token
@@ -308,6 +309,21 @@ def test_conversion_creates_a_confirmed_reservation(client, auth, tenant, card, 
 
     audit = client.get("/v1/staff/audit?action=card_request", headers=auth).json()
     assert any(event["action"] == "card_request.convert" for event in audit)
+
+
+def test_converted_hold_follows_the_opening_hours(client, auth, tenant, card, stock, db):
+    zone = ZoneInfo(tenant.timezone)
+    open_day = (datetime.now(zone) + timedelta(days=2)).date()
+    key = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[open_day.weekday()]
+    tenant.settings.hours = {key: {"open": "10:00", "close": "20:00"}}
+    db.commit()
+    data = _create(client, tenant, card)
+    _quote(client, auth, data["id"])
+    _accept(client, tenant, data["id"], data["access_token"])
+    converted = client.post(f"/v1/staff/card-requests/{data['id']}/convert", headers=auth, json={})
+    assert converted.status_code == 200, converted.text
+    expires_at = db.query(models.Reservation).one().expires_at.replace(tzinfo=UTC)
+    assert expires_at == datetime(open_day.year, open_day.month, open_day.day, 20, 0, tzinfo=zone)
 
 
 def test_guest_conversion_notifies_no_customer(client, auth, tenant, card, stock, db, owner):

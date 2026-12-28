@@ -10,9 +10,6 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
   en: {
     Home: "Home",
     Account: "Account",
-    homeTitle: "Find the card you need.",
-    homeSubtitle: "Browse local card shops, put a card on hold, and collect it in store.",
-    scanShopCode: "Scan a shop code",
     specialOrders: "Special orders",
     restockAlerts: "Restock alerts",
     favorites: "Favorites",
@@ -60,8 +57,6 @@ export const translationMap: Record<AppLocale, Record<TranslationKey, string>> =
     "Saved on this device for guest and signed-in use.":
       "Saved on this device for guest and signed-in use.",
     "Opens this favorite shop's storefront": "Opens this favorite shop's storefront",
-    yourHolds: "Your holds",
-    shopsOnCardTracker: "Shops on Card Tracker",
     loginTitle: "Your card list, secured.",
     loginSubtitle:
       "Sign in to browse shops, place holds, and follow your special orders.",

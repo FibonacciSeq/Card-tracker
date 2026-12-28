@@ -185,7 +185,6 @@ npm run api:types
 - Push notifications are not implemented; restock and special-order updates
   are email-based. The mobile app supports optional memory-only customer
   accounts and keeps guest metadata locally for signed-out use.
-- Opening-hours editor: the API stores them, the form does not edit them yet.
 - Reports and per-shop subscription billing.
 - No production client telemetry/error reporting endpoint; the logger is
   development-only and intentionally omits payloads.

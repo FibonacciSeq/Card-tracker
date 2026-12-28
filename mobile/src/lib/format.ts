@@ -37,6 +37,34 @@ export function formatDateTime(value: string, options: DateTimeFormatOptions = {
   }).format(date);
 }
 
+/** A clock time such as "20:00", in the customer's own format. */
+export function formatClock(time: string, options: DateTimeFormatOptions = {}): string {
+  const [hour, minute] = time.split(":").map(Number);
+  return new Intl.DateTimeFormat(options.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: hourCycleFor(options.timeFormat),
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2026, 0, 1, hour, minute)));
+}
+
+/** A deadline as people say it: "Tuesday, 12:52" this week, "Jan 5, 12:52" after that. */
+export function formatDeadline(value: string, now = Date.now(), options: DateTimeFormatOptions = {}): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const thisWeek = Math.abs(date.getTime() - now) < 6 * 24 * 60 * 60_000;
+  const day = new Intl.DateTimeFormat(
+    options.locale,
+    thisWeek ? { weekday: "long" } : { month: "short", day: "numeric" },
+  ).format(date);
+  const time = new Intl.DateTimeFormat(options.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: hourCycleFor(options.timeFormat),
+  }).format(date);
+  return `${day}, ${time}`;
+}
+
 export function formatRemaining(
   value: string,
   now = Date.now(),

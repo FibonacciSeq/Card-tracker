@@ -36,6 +36,17 @@ export const interpolateEnglish: Translator = (key, params) =>
 
 const english: Translator = interpolateEnglish;
 
+/** What the clock on a reservation means: time to answer a request, or time left on a confirmed hold. */
+export function describeHold(
+  hold: { expires_at?: string | null; confirm_by?: string | null },
+  t: Translator = english,
+): { label: string; overdue: boolean } {
+  if (hold.expires_at) return describeRemaining(hold.expires_at, t);
+  if (!hold.confirm_by) return { label: "—", overdue: false };
+  const { label, overdue } = describeRemaining(hold.confirm_by, t);
+  return { label: overdue ? label : t("{time} to confirm", { time: label }), overdue };
+}
+
 /** Human countdown used on reservation holds. Negative values mean overdue. */
 export function describeRemaining(expiresAt: string, t: Translator = english): { label: string; overdue: boolean } {
   const ms = new Date(expiresAt).getTime() - Date.now();

@@ -223,7 +223,7 @@ For production builds set `EXPO_PUBLIC_API_BASE_URL` to the public HTTPS API.
 
 ### Optional account
 
-1. Tap the account bar on the home screen and enter your email.
+1. Open the **Account** tab and enter your email.
 2. Tap **Email me a sign-in code**. With the development settings above, the
    code response is shown in the app; in production it arrives by email.
 3. Enter the six-digit code. The backend creates a global customer account on

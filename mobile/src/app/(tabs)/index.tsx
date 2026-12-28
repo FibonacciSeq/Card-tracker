@@ -1,13 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import {
   RefreshControl,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,54 +17,70 @@ import {
   accountKeys,
   useDebouncedValue,
   useMyCardRequests,
+  useGuestHoldUpdates,
   useMyReservations,
+  useShopCardMatches,
   useShops,
 } from "../../api/queries";
+import type { ShopSearch } from "../../api/types";
 import { EmptyState } from "../../components/EmptyState";
 import { HoldCard } from "../../components/HoldCard";
+import { HeldShopTile, ShopTile, WantedShopTile, type ShopTileSize } from "../../components/HomeShopTiles";
 import { ErrorState, LoadingState } from "../../components/LoadingState";
+import { PrimaryButton } from "../../components/PrimaryButton";
 import { RequestCard } from "../../components/RequestCard";
 import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
 import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../../lib/config";
+import { formatClock } from "../../lib/format";
+import { arrangeHome, shopName } from "../../lib/homeShops";
+import { describeStatus, isDoneForToday, shopStatus } from "../../lib/openingHours";
+import { useNow } from "../../lib/useNow";
 import { useFavorites } from "../../state/favorites";
 import { useLocale } from "../../state/locale";
 import { useAuth } from "../../state/auth";
+import { usePreferences } from "../../state/preferences";
 import { useReservations } from "../../state/reservations";
-import { useRestockAlerts } from "../../state/restockAlerts";
 import { useSpecialOrders } from "../../state/specialOrders";
 import { useTheme } from "../../state/theme";
+import { useWishlist } from "../../state/wishlist";
 import { radii, spacing, type, type Colors } from "../../theme";
+
+/** Rows shown before "Show all". */
+const PREVIEW = 3;
+
+function shopAddress(shop: ShopSearch): string | undefined {
+  const address = (shop.contact as { address?: unknown } | undefined)?.address;
+  return typeof address === "string" && address ? address : undefined;
+}
 
 export default function HomeScreen() {
   const { colors, styles } = useTheme(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const { preferences } = usePreferences();
+  const now = useNow();
   const { q } = useLocalSearchParams<{ q?: string }>();
   const routeSearch = typeof q === "string" ? q : "";
   const [searchEdit, setSearchEdit] = useState<{ value: string; routeSearch: string } | null>(
     null,
   );
+  const [showPast, setShowPast] = useState(false);
+  const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const search = searchEdit?.routeSearch === routeSearch ? searchEdit.value : routeSearch;
   const setSearch = (value: string) => setSearchEdit({ value, routeSearch });
   const debouncedSearch = useDebouncedValue(search);
+  const searching = Boolean(debouncedSearch.trim());
   const shops = useShops(debouncedSearch);
-  const searchResults = shops.data ?? [];
-  const inStockCount = searchResults.filter((shop) => (shop.product_available ?? 0) > 0).length;
-  const soldOutCount = searchResults.length - inStockCount;
-  const emptyTitle = debouncedSearch ? t("No shop carries this card") : t("No shops yet");
-  const emptyBody = debouncedSearch
-    ? t("Try another card name, set, or collector number. Sold-out shops stay in the results.")
-    : t("Start the demo API and seed a shop, then pull to refresh.");
-  const emptyActionLabel = debouncedSearch ? t("Clear search") : t("Try again");
-  const { customer, isAuthenticated, token } = useAuth();
-  const { hydrated, reservations } = useReservations();
-  const { hydrated: alertsHydrated } = useRestockAlerts();
+  const { hydrated: authHydrated, isAuthenticated, token } = useAuth();
+  const { getToken, hydrated, reservations, update } = useReservations();
   const { hydrated: requestsHydrated, requests } = useSpecialOrders();
   const favorites = useFavorites();
+  const wishlist = useWishlist();
+  const matches = useShopCardMatches(wishlist.items.map((card) => card.cardId));
   const accountReservations = useMyReservations(token);
   const accountRequests = useMyCardRequests(token);
 
@@ -78,14 +95,28 @@ export default function HomeScreen() {
   // returned by the account endpoints. Showing them again under a different
   // signed-in identity would leak the previous account's data.
   const guestReservations = isAuthenticated ? [] : reservations;
+  useGuestHoldUpdates(authHydrated ? guestReservations : [], getToken, update);
   const guestRequests = isAuthenticated ? [] : requests;
-  const allReservations = mergeReservations(accountReservationRows, guestReservations);
   const allRequests = mergeCardRequests(accountRequestRows, guestRequests);
-  const accountRefreshing =
-    accountReservations.isRefetching || accountRequests.isRefetching;
-  const listsHydrated = hydrated && requestsHydrated && alertsHydrated;
 
-  const hasNoShops = shops.isSuccess && shops.data.length === 0;
+  const home = arrangeHome({
+    shops: searching ? [] : (shops.data ?? []),
+    reservations: mergeReservations(accountReservationRows, guestReservations),
+    wishlist: wishlist.items,
+    matches: matches.data ?? [],
+    isFavorite: favorites.isFavorite,
+    isDoneForToday: (shop) => isDoneForToday(shopStatus(shop, now)),
+    now,
+  });
+  const accountReady = authHydrated && hydrated && requestsHydrated && !accountReservations.isLoading;
+  // Shops change size by what they have for the customer, so they wait for all
+  // of it instead of jumping around. Anything that fails is simply left out.
+  const shopsReady =
+    accountReady && wishlist.hydrated && favorites.hydrated && !shops.isLoading && !matches.isLoading;
+  // A failed request is not proof that the customer is new.
+  const firstVisit = home.firstVisit && !accountReservations.isError;
+  const hasYours = home.held.length + home.wanted.length + home.close.length > 0;
+  const nothingWantedInStock = wishlist.items.length > 0 && matches.isSuccess && home.wanted.length === 0;
 
   async function refresh() {
     await Promise.all([
@@ -94,149 +125,122 @@ export default function HomeScreen() {
     ]);
   }
 
+  const hoursOf = (shop?: ShopSearch) => {
+    const status = shop && shopStatus(shop, now);
+    const clock = (time: string) => formatClock(time, { locale, timeFormat: preferences.timeFormat });
+    return status ? describeStatus(status, clock, t) : undefined;
+  };
+  const openHold = (id: string) => router.push(`/reservation/${id}`);
+  const openShop = (slug: string) => router.push(shopPath(slug) as never);
+  const tile = (shop: ShopSearch, size: ShopTileSize, detail?: string) => (
+    <ShopTile
+      key={shop.slug}
+      name={shopName(shop)}
+      detail={detail}
+      hours={hoursOf(shop)}
+      size={size}
+      favorite={favorites.isFavorite(shop.slug)}
+      onPress={() => openShop(shop.slug)}
+      onToggleFavorite={size === "medium" ? undefined : () => favorites.toggleShop(shop)}
+    />
+  );
+
   return (
     <View style={styles.screen}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xxl }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + spacing.xxl },
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={shops.isRefetching || accountRefreshing}
+            refreshing={shops.isRefetching || accountReservations.isRefetching || accountRequests.isRefetching}
             onRefresh={() => void refresh()}
             tintColor={colors.primary}
           />
         }
       >
-        <View style={[styles.hero, { paddingTop: insets.top + spacing.xl }]}>
-          <View style={styles.brand}>
-            <View style={styles.brandMark}>
-              <Ionicons name="diamond-outline" size={15} color={colors.primaryFill} />
+        <View>
+          <View style={styles.searchRow}>
+            <View style={styles.flex}>
+              <SearchField
+                inputRef={searchInput}
+                large
+                value={search}
+                onChangeText={setSearch}
+                placeholder={t("Find a card")}
+              />
             </View>
-            <Text style={styles.brandText}>CARD TRACKER</Text>
+            <Pressable
+              accessibilityHint={t("Opens the camera to scan a QR code at a shop")}
+              accessibilityLabel={t("Scan a shop code")}
+              accessibilityRole="button"
+              onPress={() => router.push("/scan")}
+              style={({ pressed }) => [styles.scanButton, pressed && styles.pressed]}
+            >
+              <Ionicons name="qr-code-outline" size={21} color={colors.ink} />
+            </Pressable>
           </View>
-          <Text style={styles.title}>{t("homeTitle")}</Text>
-          <Text style={styles.subtitle}>{t("homeSubtitle")}</Text>
-          <Pressable
-            accessibilityHint={t("Opens your account and password settings")}
-            accessibilityLabel={t("Your account")}
-            accessibilityRole="button"
-            onPress={() => router.push("/account")}
-            style={({ pressed }) => [styles.accountBar, pressed && styles.scanPressed]}
-          >
-            <Ionicons name="person-circle" size={22} color={colors.white} />
-            <View style={styles.accountText}>
-              <Text numberOfLines={1} style={styles.accountTitle}>
-                {customer?.email ?? t("Your account")}
-              </Text>
-              <Text style={styles.accountSubtitle}>
-                {t("Holds, wishlist, alerts, and requests across devices")}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.onFillMuted} />
-          </Pressable>
-          <Pressable
-            accessibilityHint={t("Opens the camera to scan a QR code at a shop")}
-            accessibilityLabel={t("Scan a shop code")}
-            accessibilityRole="button"
-            onPress={() => router.push("/scan")}
-            style={({ pressed }) => [styles.scanButton, pressed && styles.scanPressed]}
-          >
-            <Ionicons name="qr-code-outline" size={18} color={colors.primaryFill} />
-            <Text style={styles.scanLabel}>{t("scanShopCode")}</Text>
-          </Pressable>
           <Pressable
             accessibilityHint={t("Paste or import a list of cards to check shop availability")}
-            accessibilityLabel={t("Search by list")}
             accessibilityRole="button"
             onPress={() => router.push("/want-list" as never)}
-            style={({ pressed }) => [styles.listButton, pressed && styles.scanPressed]}
+            style={({ pressed }) => [styles.listButton, pressed && styles.pressed]}
           >
-            <Ionicons name="list-outline" size={18} color={colors.white} />
-            <Text style={styles.listLabel}>{t("Search by list")}</Text>
+            <Ionicons name="list-outline" size={18} color={colors.primary} />
+            <Text style={styles.linkLabel}>{t("Search by list")}</Text>
           </Pressable>
         </View>
 
-        <View style={styles.content}>
-          <SearchField
-            value={search}
-            onChangeText={setSearch}
-            placeholder={t("Search cards by name, set, or number")}
+        {searching ? (
+          <SearchResults
+            search={debouncedSearch}
+            shops={shops}
+            hint={
+              wishlist.hydrated && wishlist.items.length === 0
+                ? t("Open a shop and tap the heart on the card to add it to your wishlist.")
+                : undefined
+            }
+            onClear={() => setSearch("")}
           />
-          <Text style={styles.searchHint}>
-            {t("Search by product to see which shops carry it. Sold-out shops are still listed.")}
-          </Text>
-
-
-          {listsHydrated && allReservations.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>{t("yourHolds")}</Text>
-                <Text style={styles.sectionCount}>{allReservations.length}</Text>
-              </View>
-              <View style={styles.holdList}>
-                {allReservations.map((reservation) => (
-                  <HoldCard
-                    key={reservation.id}
-                    reservation={reservation}
-                    onPress={() => router.push(`/reservation/${reservation.id}`)}
+        ) : (
+          <>
+            {accountReady && !firstVisit && home.held.length > 0 ? (
+              <View style={styles.tiles}>
+                <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
+                {home.held.map((held) => (
+                  <HeldShopTile
+                    key={held.key}
+                    held={held}
+                    hours={hoursOf(shops.data?.find((shop) => shop.slug === held.slug))}
+                    savedLines={guestReservations.find((row) => row.id === held.holds[0].id)?.lines}
+                    onOpenHold={openHold}
+                    onBrowse={held.slug ? () => openShop(held.slug) : undefined}
                   />
                 ))}
               </View>
-            </View>
-          ) : null}
-
-          {listsHydrated && allRequests.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>{t("Your special orders")}</Text>
-                <Text style={styles.sectionCount}>{allRequests.length}</Text>
-              </View>
-              <View style={styles.holdList}>
-                {allRequests.slice(0, 3).map((request) => (
-                  <RequestCard
-                    key={request.id}
-                    request={request}
-                    onPress={() => router.push(`/requests/${request.id}`)}
-                  />
-                ))}
-              </View>
-              {allRequests.length > 3 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.push("/requests")}
-                  style={({ pressed }) => [styles.seeAll, pressed && styles.scanPressed]}
-                >
-                  <Text style={styles.seeAllLabel}>{t("See all {count} requests", { count: allRequests.length })}</Text>
-                  <Ionicons name="arrow-forward" size={16} color={colors.primary} />
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                {debouncedSearch ? t("Shops with this card") : t("shopsOnCardTracker")}
-              </Text>
-              {shops.isFetching ? (
-                <Text style={styles.sectionCount}>{t("Updating…")}</Text>
-              ) : null}
-            </View>
-
-            {debouncedSearch && shops.isSuccess && searchResults.length > 0 ? (
-              <Text style={styles.resultSummary}>
-                {searchResults.length === 1
-                  ? t("{count} shop carries this card", { count: searchResults.length })
-                  : t("{count} shops carry this card", { count: searchResults.length })}
-                {" · "}
-                {t("{count} in stock", { count: inStockCount })}
-                {soldOutCount > 0 ? ` · ${t("{count} out of stock", { count: soldOutCount })}` : ""}
-              </Text>
             ) : null}
 
-            {shops.isLoading ? <LoadingState label={t("Finding shops…")} /> : null}
+            {shopsReady && firstVisit ? (
+              <View style={styles.welcome}>
+                <Text accessibilityRole="header" style={styles.welcomeTitle}>
+                  {t("Looking for certain cards?")}
+                </Text>
+                <Text style={styles.welcomeBody}>
+                  {t("Add them to your wishlist. Shops that have them will move to the top.")}
+                </Text>
+                <PrimaryButton
+                  label={t("Start a wishlist")}
+                  onPress={() => searchInput.current?.focus()}
+                  style={styles.welcomeButton}
+                />
+              </View>
+            ) : null}
 
-            {shops.isError ? (
+            {!shopsReady ? <LoadingState label={t("Finding shops…")} /> : null}
+
+            {shopsReady && shops.isError && !shops.data ? (
               <ErrorState
                 message={
                   t("We could not reach the shop directory. Check that the API is running and try again.")
@@ -245,73 +249,208 @@ export default function HomeScreen() {
               />
             ) : null}
 
-            {hasNoShops ? (
+            {shopsReady && shops.data?.length === 0 && home.held.length === 0 ? (
               <EmptyState
                 icon="storefront-outline"
-                title={emptyTitle}
-                body={emptyBody}
-                actionLabel={emptyActionLabel}
-                onAction={() => {
-                  if (debouncedSearch) setSearch("");
-                  else void shops.refetch();
-                }}
+                title={t("No shops yet")}
+                body={t("Start the demo API and seed a shop, then pull to refresh.")}
+                actionLabel={t("Try again")}
+                onAction={() => void shops.refetch()}
               />
             ) : null}
 
-            <View style={styles.shopList}>
-              {searchResults.map((shop) => (
-                <ShopCard
-                  key={shop.slug}
-                  shop={shop}
-                  favorite={favorites.isFavorite(shop.slug)}
-                  onToggleFavorite={() => favorites.toggleShop(shop)}
-                  onPress={() =>
-                    router.push(
-                      debouncedSearch
-                        ? {
-                            pathname: "/shop/[slug]",
-                            params: { slug: shop.slug, q: debouncedSearch },
-                          }
-                        : shopPath(shop.slug),
-                    )
-                  }
-                />
-              ))}
-            </View>
-          </View>
+            {shopsReady && home.wanted.length + home.close.length > 0 && !firstVisit ? (
+              <View style={[styles.tiles, home.held.length > 0 && styles.tilesJoined]}>
+                {home.held.length === 0 ? (
+                  <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
+                ) : null}
+                {home.wanted.map(({ shop, cards }) => (
+                  <WantedShopTile
+                    key={shop.slug}
+                    name={shopName(shop)}
+                    hours={hoursOf(shop)}
+                    cards={cards}
+                    onOpenCard={(stockId) =>
+                      router.push({
+                        pathname: "/shop/[slug]/card/[stockId]",
+                        params: { slug: shop.slug, stockId },
+                      })
+                    }
+                    onBrowse={() => openShop(shop.slug)}
+                  />
+                ))}
+                <View style={styles.grid}>
+                  {home.close.map(({ shop, reason }) =>
+                    tile(
+                      shop,
+                      "medium",
+                      reason === "favorite" ? t("In your favorites") : t("You've reserved here"),
+                    ),
+                  )}
+                </View>
+              </View>
+            ) : null}
 
-          <View style={styles.howItWorks}>
-            <Text style={styles.howTitle}>{t("How holds work")}</Text>
-            <View style={styles.steps}>
-              <Step icon="search-outline" number="01" label={t("Find your card")} />
-              <Step icon="bag-handle-outline" number="02" label={t("Request a hold")} />
-              <Step icon="storefront-outline" number="03" label={t("Pick up in store")} />
-            </View>
-          </View>
+            {shopsReady && (home.others.length > 0 || (firstVisit && home.close.length > 0)) ? (
+              <View style={styles.tiles}>
+                <View>
+                  <Text accessibilityRole="header" style={styles.heading}>
+                    {hasYours && !firstVisit ? t("More shops") : t("All shops")}
+                  </Text>
+                  {nothingWantedInStock ? (
+                    <Text style={styles.headingNote}>
+                      {t("None of your wishlist cards are in stock right now.")}
+                    </Text>
+                  ) : favorites.favorites.length === 0 ? (
+                    <Text style={styles.headingNote}>{t("Tap the heart to keep a shop close.")}</Text>
+                  ) : null}
+                </View>
+                <View style={styles.grid}>
+                  {firstVisit
+                    ? home.close.map(({ shop }) => tile(shop, "wide", t("In your favorites")))
+                    : null}
+                  {home.others.map((shop) => tile(shop, hasYours && !firstVisit ? "row" : "half", shopAddress(shop)))}
+                </View>
+              </View>
+            ) : null}
 
-          {__DEV__ ? <Text style={styles.devHint}>{t("API:")} {API_BASE_URL}</Text> : null}
-        </View>
+            {accountReady && allRequests.length > 0 ? (
+              <View style={styles.tiles}>
+                <Text accessibilityRole="header" style={styles.heading}>{t("Your special orders")}</Text>
+                {allRequests.slice(0, PREVIEW).map((request) => (
+                  <RequestCard
+                    key={request.id}
+                    request={request}
+                    onPress={() => router.push(`/requests/${request.id}`)}
+                  />
+                ))}
+                {allRequests.length > PREVIEW ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push("/requests")}
+                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.linkLabel}>
+                      {t("See all {count} requests", { count: allRequests.length })}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            {accountReady && home.pastHolds.length > 0 ? (
+              <View style={styles.tiles}>
+                <Text accessibilityRole="header" style={styles.heading}>{t("Past holds")}</Text>
+                {(showPast ? home.pastHolds : home.pastHolds.slice(0, PREVIEW)).map((reservation) => (
+                  <HoldCard
+                    key={reservation.id}
+                    reservation={reservation}
+                    onPress={() => openHold(reservation.id)}
+                  />
+                ))}
+                {home.pastHolds.length > PREVIEW ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showPast }}
+                    onPress={() => setShowPast(!showPast)}
+                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.linkLabel}>
+                      {showPast
+                        ? t("Show fewer")
+                        : t("Show all {count} past holds", { count: home.pastHolds.length })}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+
+            {shopsReady && firstVisit ? (
+              <View style={styles.howItWorks}>
+                <Text accessibilityRole="header" style={styles.howTitle}>{t("How holds work")}</Text>
+                <View style={styles.steps}>
+                  <Step icon="search-outline" label={t("Find your card")} />
+                  <Step icon="bag-handle-outline" label={t("Request a hold")} />
+                  <Step icon="storefront-outline" label={t("Pick up in store")} />
+                </View>
+              </View>
+            ) : null}
+          </>
+        )}
+
+        {__DEV__ ? <Text style={styles.devHint}>{t("API:")} {API_BASE_URL}</Text> : null}
       </ScrollView>
     </View>
   );
 }
 
-function Step({
-  icon,
-  number,
-  label,
+function SearchResults({
+  search,
+  shops,
+  hint,
+  onClear,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
-  number: string;
-  label: string;
+  search: string;
+  shops: ReturnType<typeof useShops>;
+  hint?: string;
+  onClear: () => void;
 }) {
+  const { styles } = useTheme(createStyles);
+  const { t } = useLocale();
+  const router = useRouter();
+  const favorites = useFavorites();
+  const results = shops.data ?? [];
+  return (
+    <View style={styles.tiles}>
+      <View>
+        <Text accessibilityRole="header" style={styles.heading}>{t("Shops with this card")}</Text>
+        {shops.isSuccess && results.length > 0 ? (
+          <Text style={styles.headingNote}>
+            {t("{count} {count|shop carries|shops carry} this card.", { count: results.length })}
+            {hint ? ` ${hint}` : ""}
+          </Text>
+        ) : null}
+      </View>
+      {shops.isLoading ? <LoadingState label={t("Finding shops…")} /> : null}
+      {shops.isError ? (
+        <ErrorState
+          message={
+            t("We could not reach the shop directory. Check that the API is running and try again.")
+          }
+          onRetry={() => void shops.refetch()}
+        />
+      ) : null}
+      {shops.isSuccess && results.length === 0 ? (
+        <EmptyState
+          icon="storefront-outline"
+          title={t("No shop carries this card")}
+          body={t("Try another card name, set, or collector number. Sold-out shops stay in the results.")}
+          actionLabel={t("Clear search")}
+          onAction={onClear}
+        />
+      ) : null}
+      {results.map((shop) => (
+        <ShopCard
+          key={shop.slug}
+          shop={shop}
+          favorite={favorites.isFavorite(shop.slug)}
+          onToggleFavorite={() => favorites.toggleShop(shop)}
+          onPress={() =>
+            router.push({ pathname: "/shop/[slug]", params: { slug: shop.slug, q: search } })
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
+function Step({ icon, label }: { icon: keyof typeof Ionicons.glyphMap; label: string }) {
   const { colors, styles } = useTheme(createStyles);
   return (
     <View style={styles.step}>
       <View style={styles.stepIcon}>
         <Ionicons name={icon} size={18} color={colors.primary} />
       </View>
-      <Text style={styles.stepNumber}>{number}</Text>
       <Text style={styles.stepLabel}>{label}</Text>
     </View>
   );
@@ -319,151 +458,55 @@ function Step({
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  hero: {
-    backgroundColor: colors.primaryFill,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-  },
-  brand: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  brandMark: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandText: {
-    color: colors.white,
-    fontSize: type.tiny,
-    fontWeight: "900",
-    letterSpacing: 1.5,
-  },
-  title: {
-    color: colors.white,
-    fontSize: type.display,
-    fontWeight: "900",
-    letterSpacing: -0.8,
-    marginTop: spacing.xl,
-    maxWidth: 300,
-  },
-  subtitle: {
-    color: colors.onFillMuted,
-    fontSize: type.body,
-    lineHeight: 22,
-    marginTop: spacing.sm,
-    maxWidth: 330,
-  },
-  accountBar: {
-    marginTop: spacing.lg,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  accountText: { flex: 1, gap: 1 },
-  accountTitle: { color: colors.white, fontSize: type.small, fontWeight: "800" },
-  accountSubtitle: { color: colors.onFillMuted, fontSize: type.tiny },
-  scanButton: {
-    marginTop: spacing.sm,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    backgroundColor: colors.white,
-    borderRadius: 999,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 11,
-  },
-  scanPressed: { opacity: 0.85 },
-  scanLabel: {
-    color: colors.primaryFill,
-    fontSize: type.small,
-    fontWeight: "800",
-  },
-  listButton: {
-    marginTop: spacing.sm,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderRadius: 999,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 11,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.35)",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  listLabel: {
-    color: colors.white,
-    fontSize: type.small,
-    fontWeight: "800",
-  },
+  flex: { flex: 1, minWidth: 0 },
+  pressed: { opacity: 0.82 },
   content: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
     paddingHorizontal: spacing.lg,
-    marginTop: spacing.lg,
     gap: spacing.xl,
   },
-  seeAll: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.xs,
-    minHeight: 40,
-  },
-  seeAllLabel: { color: colors.primary, fontSize: type.small, fontWeight: "800" },
-  section: { gap: spacing.md },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sectionTitle: {
-    color: colors.ink,
-    fontSize: type.heading,
-    fontWeight: "900",
-  },
-  sectionCount: {
-    color: colors.inkMuted,
-    fontSize: type.small,
-    fontWeight: "700",
-  },
-  resultSummary: {
-    color: colors.inkMuted,
-    fontSize: type.small,
-    lineHeight: 18,
-    marginTop: -spacing.xs,
-  },
-  searchHint: {
-    color: colors.inkMuted,
-    fontSize: type.tiny,
-    lineHeight: 16,
-    marginTop: -spacing.sm,
-  },
-  shopList: { gap: spacing.md },
-  holdList: { gap: spacing.sm },
-  howItWorks: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+  searchRow: { flexDirection: "row", gap: 10 },
+  scanButton: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.line,
-    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  howTitle: {
-    color: colors.ink,
-    fontSize: type.body,
-    fontWeight: "900",
-    marginBottom: spacing.md,
+  listButton: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+    marginTop: spacing.xs,
+    marginBottom: -spacing.md,
+    paddingHorizontal: spacing.sm,
   },
+  link: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: spacing.xs },
+  linkLabel: { color: colors.primary, fontSize: type.body, fontWeight: "600" },
+
+  tiles: { gap: 10 },
+  /** Continues the group above instead of starting a new one. */
+  tilesJoined: { marginTop: 10 - spacing.xl },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  heading: { color: colors.ink, fontSize: 20, lineHeight: 26, fontWeight: "600", marginHorizontal: 4 },
+  headingNote: { color: colors.inkMuted, fontSize: type.body, lineHeight: 21, marginHorizontal: 4 },
+
+  welcome: { borderRadius: 24, padding: 20, backgroundColor: colors.primarySoft },
+  welcomeTitle: { color: colors.ink, fontSize: 25, lineHeight: 30, fontWeight: "600" },
+  welcomeBody: { color: colors.ink, fontSize: 16, lineHeight: 23, marginTop: 6, marginBottom: 16 },
+  welcomeButton: { alignSelf: "flex-start" },
+
+  howItWorks: { borderRadius: radii.lg, backgroundColor: colors.surface, padding: spacing.lg },
+  howTitle: { color: colors.ink, fontSize: 16, fontWeight: "600", marginBottom: spacing.md },
   steps: { flexDirection: "row", gap: spacing.sm },
-  step: { flex: 1, gap: 4 },
+  step: { flex: 1, gap: 6 },
   stepIcon: {
     width: 34,
     height: 34,
@@ -472,22 +515,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  stepNumber: {
-    color: colors.accent,
-    fontSize: type.tiny,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  stepLabel: {
-    color: colors.ink,
-    fontSize: type.small,
-    fontWeight: "700",
-    lineHeight: 17,
-  },
-  devHint: {
-    color: colors.inkMuted,
-    fontSize: 10,
-    textAlign: "center",
-    marginTop: spacing.sm,
-  },
+  stepLabel: { color: colors.ink, fontSize: type.small, fontWeight: "600", lineHeight: 17 },
+  devHint: { color: colors.inkMuted, fontSize: 10, textAlign: "center" },
 });
