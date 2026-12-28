@@ -289,3 +289,35 @@ for (const size of [
     }
   });
 }
+
+test("a hold says which cards the shop took off, and counts only the rest", async ({ page }) => {
+  const line = (line_id: string, name: string, quantity: number, cancelled_quantity: number) => ({
+    line_id,
+    name,
+    quantity,
+    cancelled_quantity,
+    completed_quantity: 0,
+    set_code: "LEB",
+    collector_number: "1",
+    finish: "nonfoil",
+    condition: "NM",
+    language: "en",
+    unit_price: { amount_minor: 100000, currency: "RSD" },
+  });
+  const changed = {
+    ...hold,
+    status: "CONFIRMED",
+    lines: [line("a", "Opt", 3, 1), line("b", "Shock", 1, 1)],
+    total: { amount_minor: 200000, currency: "RSD" },
+  };
+  const api = new FakeApi();
+  await api.install(page);
+  await page.route(`**/v1/me/reservations/${hold.id}`, (route) => route.fulfill({ json: changed }));
+  await signedIn(page, api);
+  await page.goto(`/reservation/${hold.id}`);
+  await expect(page.getByText("2 × Opt")).toBeVisible();
+  await expect(page.getByText("1 copy taken off this hold")).toBeVisible();
+  await expect(page.getByText("Taken off this hold", { exact: true })).toBeVisible();
+  // The two copies left, and the total.
+  await expect(page.getByText(/^RSD\s2,000/)).toHaveCount(2);
+});

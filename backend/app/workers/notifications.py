@@ -358,7 +358,7 @@ def deliver_push(
             continue
 
         subject, body = notifications.render(row, tenant)
-        url = notifications.app_card_url(tenant, row.payload or {})
+        url = notifications.push_url(row, tenant)
         successes = 0
         invalid = 0
         errors: list[str] = []

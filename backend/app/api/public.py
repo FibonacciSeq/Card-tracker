@@ -367,15 +367,16 @@ def list_stock(
     db: Session = Depends(get_db),
 ):
     tenant = get_tenant_by_slug(slug, db)
+    on_shelf = and_(models.Stock.archived_at.is_(None), models.Stock.quantity > 0)
 
     stmt = (
         select(models.Stock, models.Card)
         .join(models.Card, models.Card.id == models.Stock.card_id)
         .where(
             models.Stock.tenant_id == tenant.id,
-            models.Stock.archived_at.is_(None),
             models.Stock.is_online.is_(True),
-            models.Stock.quantity > 0,
+            # Someone looking for a card also finds it sold out, to ask for a restock alert.
+            or_(on_shelf, models.Stock.quantity == 0) if query and query.strip() else on_shelf,
         )
     )
 
@@ -475,9 +476,9 @@ def get_stock_item(slug: str, stock_id: uuid.UUID, db: Session = Depends(get_db)
         select(models.Stock).where(
             models.Stock.id == stock_id,
             models.Stock.tenant_id == tenant.id,
-            models.Stock.archived_at.is_(None),
             models.Stock.is_online.is_(True),
-            models.Stock.quantity > 0,
+            # Selling the last copy archives the row. Its page stays, to ask for a restock alert.
+            or_(models.Stock.archived_at.is_(None), models.Stock.quantity == 0),
         )
     )
     if stock is None:

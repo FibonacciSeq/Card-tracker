@@ -569,6 +569,71 @@ test("prices a special order and puts it on hold", async ({ page, request }) => 
   await expect(row).toContainText("Put on hold");
 });
 
+test("puts an order for a typed card name on hold with a card from the stock", async ({ page, request }) => {
+  const staff = await apiHeaders(request);
+  const listed = await request.get(`${E2E.apiUrl}/v1/staff/stock?limit=50`, { headers: staff });
+  const { items } = (await listed.json()) as {
+    items: { available: number; finish: string; condition: string; language: string; card: { name: string } }[];
+  };
+  // A later test sells a Black Lotus, so leave those free.
+  const item = items.find((entry) => entry.available > 0 && entry.card.name !== "Black Lotus")!;
+  const created = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/card-requests`, {
+    data: {
+      customer: { name: "Tara Typed", email: "typed@example.com", phone: "+381600000002" },
+      requested_name: "A card nobody knows",
+      finish: item.finish,
+      condition: item.condition,
+      language: item.language,
+    },
+  });
+  const order = (await created.json()) as { id: string; public_ref: string; access_token: string };
+  const url = `${E2E.apiUrl}/v1`;
+  await request.post(`${url}/staff/card-requests/${order.id}/quote`, {
+    headers: staff,
+    data: { quote_price_minor: 1000 },
+  });
+  const accepted = await request.post(`${url}/card-requests/${order.id}/accept`, {
+    headers: { "X-Shop-Slug": E2E.slug, "X-Card-Request-Token": order.access_token },
+  });
+  expect(accepted.ok(), await accepted.text()).toBeTruthy();
+
+  await signIn(page);
+  await nav(page, "Special orders").click();
+  await page.getByTestId(`order-${order.public_ref}`).click();
+  await expect(page.getByTestId("convert-submit")).toBeDisabled();
+  await expect(page.getByText("Nothing free in your stock matches")).toBeVisible();
+  await page.getByLabel("Tara typed this card’s name").fill(item.card.name);
+  await page.getByTestId("order-stock-result").first().click();
+  await expect(page.getByTestId("order-picked")).toContainText(item.card.name);
+  await page.getByTestId("convert-submit").click();
+  await page.getByRole("button", { name: "Finished", exact: true }).click();
+  await expect(page.getByTestId(`order-${order.public_ref}`)).toContainText("Put on hold");
+});
+
+test("keeps a typed price when prices follow Scryfall", async ({ page, request }) => {
+  const headers = await apiHeaders(request);
+  const follow = (enabled: boolean) =>
+    request.patch(`${E2E.apiUrl}/v1/staff/settings`, { headers, data: { scryfall_pricing_enabled: enabled } });
+  const item = (await publicStock(request)).find((entry) => entry.available > 0)!;
+  const on = await follow(true);
+  expect(on.ok(), await on.text()).toBeTruthy();
+  try {
+    await signIn(page);
+    await (await findInStock(page, item.card.name)).first().click();
+    const panel = page.getByTestId("stock-panel");
+    const keep = panel.getByRole("checkbox", { name: "Keep my price" });
+    await expect(keep).not.toBeChecked();
+    await panel.getByLabel("Price", { exact: true }).fill("4321");
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(toast(page)).toContainText("It stays until you change it");
+    await expect(keep).toBeChecked();
+    await keep.click();
+    await expect(toast(page)).toContainText("follows Scryfall again");
+  } finally {
+    await follow(false);
+  }
+});
+
 test("shows how many customers are waiting for a sold-out variant", async ({ page, request }) => {
   const item = (await publicStock(request)).find((entry) => entry.card.name === "Black Lotus")!;
   const subscribed = await request.post(`${E2E.apiUrl}/v1/shops/${E2E.slug}/restock-alerts`, {

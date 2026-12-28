@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     func,
     text,
 )
@@ -320,6 +321,8 @@ class Stock(Base):
     reserved: Mapped[int] = mapped_column(Integer, default=0)
     price_minor: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default=DEFAULT_CURRENCY)
+    # The shop set this price itself, so following Scryfall does not change it.
+    keep_price: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     is_online: Mapped[bool] = mapped_column(Boolean, default=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

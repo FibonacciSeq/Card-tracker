@@ -211,6 +211,7 @@ def import_stock_csv(
     input_row_count = len(rows) + len(parse_errors)
     scryfall_errors: list[stock_csv.RowError] = []
     pricing = scryfall_pricing.pricing_settings(tenant.settings)
+    follows_market = pricing is not None
     if pricing is not None:
         try:
             rows, scryfall_errors = scryfall_pricing.price_import_rows(db, tenant, rows, pricing)
@@ -247,7 +248,9 @@ def import_stock_csv(
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
-    created, updated, unchanged, apply_errors = stock_csv.apply_rows(db, tenant, user.id, rows, dry_run=dry_run)
+    created, updated, unchanged, apply_errors = stock_csv.apply_rows(
+        db, tenant, user.id, rows, dry_run=dry_run, follows_market=follows_market
+    )
     if dry_run:
         db.rollback()
     else:
@@ -397,6 +400,9 @@ def create_stock(
     tenant = _tenant(db, user)
     language = _normalize_stock_language(payload.language)
     currency = _stock_currency(payload.currency, tenant)
+    keep_price = payload.keep_price
+    if keep_price is None:
+        keep_price = payload.price_minor > 0 and scryfall_pricing.pricing_settings(tenant.settings) is not None
 
     existing = db.scalar(
         select(models.Stock)
@@ -421,6 +427,7 @@ def create_stock(
         existing.quantity = payload.quantity
         existing.price_minor = payload.price_minor
         existing.currency = currency
+        existing.keep_price = keep_price
         existing.is_online = payload.is_online
         existing.updated_at = models.utcnow()
         stock_archive.archive_if_empty(existing)
@@ -468,6 +475,7 @@ def create_stock(
         quantity=payload.quantity,
         price_minor=payload.price_minor,
         currency=currency,
+        keep_price=keep_price,
         is_online=payload.is_online,
     )
     db.add(stock)
@@ -628,6 +636,10 @@ def update_stock(
         stock.quantity = payload.quantity
     if payload.price_minor is not None:
         stock.price_minor = payload.price_minor
+        if payload.keep_price is None and scryfall_pricing.pricing_settings(_tenant(db, user).settings) is not None:
+            stock.keep_price = True
+    if payload.keep_price is not None:
+        stock.keep_price = payload.keep_price
     if payload.is_online is not None:
         stock.is_online = payload.is_online
     stock.updated_at = models.utcnow()

@@ -683,6 +683,7 @@ class StaffStockOut(BaseModel):
     sold_30d: int
     restock_waiting: int = 0
     price: Money
+    keep_price: bool = False
     is_online: bool
     archived_at: UtcDatetime | None = None
     updated_at: UtcDatetime
@@ -718,6 +719,8 @@ class StockCreateIn(BaseModel):
     quantity: int = Field(default=0, ge=0)
     price_minor: int = Field(default=0, ge=0)
     currency: str | None = None
+    # Leaves the price alone when prices follow Scryfall. Unset: on for a price typed in such a shop.
+    keep_price: bool | None = None
     is_online: bool = True
 
 
@@ -727,6 +730,7 @@ class StockUpdateIn(BaseModel):
     # since, so a recount cannot undo a sale made in the meantime.
     expected_quantity: int | None = Field(default=None, ge=0)
     price_minor: int | None = Field(default=None, ge=0)
+    keep_price: bool | None = None
     is_online: bool | None = None
 
 
@@ -849,6 +853,8 @@ class DeclineIn(BaseModel):
 
 class ConvertIn(BaseModel):
     quantity: int | None = Field(default=None, ge=1, le=999)
+    # Which stock row is meant, for an order that has only a typed card name.
+    stock_id: uuid.UUID | None = None
 
 
 class StaffUserOut(BaseModel):

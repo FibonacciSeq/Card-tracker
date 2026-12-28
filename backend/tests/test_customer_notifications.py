@@ -240,4 +240,5 @@ def test_notification_rendering_covers_reservation_updates(tenant):
     )
     subject, body = notifications.render(row, tenant)
     assert subject == "Reservation R-UPDATED updated"
-    assert "Current status: CONFIRMED" in body
+    assert "is collected" in body
+    assert "CONFIRMED" not in body

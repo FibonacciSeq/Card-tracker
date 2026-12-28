@@ -182,7 +182,8 @@ receive the configured percentage markup and round upward to the next whole
 multiple of the owner-configured rounding increment (in whole shop-currency
 units; default 5, so 121 rounds to 125 and 125 rounds to 130). The
 `scryfall-pricing` worker refreshes Scryfall default card prices nightly at
-02:00 UTC and reapplies prices to configured shops.
+02:00 UTC and reapplies prices to configured shops. Stock with `keep_price`,
+which a price typed by the shop turns on, keeps its price in both.
 Rows without a Scryfall price are skipped during import, while existing stock
 keeps its last price when a market price is unavailable. Currency conversion
 uses the latest published daily reference rate when the shop currency has no

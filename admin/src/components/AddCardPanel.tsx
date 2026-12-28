@@ -33,7 +33,8 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
   const [search, setSearch] = useState("");
   const query = useDebounced(search.trim());
   const cards = useCatalogSearch(query);
-  const currency = useSettings().data?.currency ?? "";
+  const { data: shop } = useSettings();
+  const currency = shop?.currency ?? "";
   const create = useCreateStock();
 
   const [card, setCard] = useState<Card | null>(null);
@@ -42,6 +43,7 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
   const [language, setLanguage] = useState("en");
   const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState("");
+  const [keepPrice, setKeepPrice] = useState(true);
   const [online, setOnline] = useState(true);
   const minor = toMinor(price);
 
@@ -49,7 +51,16 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
     event.preventDefault();
     if (!card || !minor) return;
     create.mutate(
-      { card_id: card.id, finish, condition, language, quantity, price_minor: minor, is_online: online },
+      {
+        card_id: card.id,
+        finish,
+        condition,
+        language,
+        quantity,
+        price_minor: minor,
+        keep_price: shop?.scryfall_pricing_enabled ? keepPrice : undefined,
+        is_online: online,
+      },
       {
         onSuccess: () => {
           onAdded(t("Added {count} {count|copy|copies} of {name}.", { count: quantity, name: card.name }));
@@ -132,6 +143,12 @@ export function AddCardPanel({ onClose, onAdded }: { onClose: () => void; onAdde
             </label>
             <MoneyInput id="add-price" currency={currency} value={price} onChange={setPrice} />
           </div>
+          {shop?.scryfall_pricing_enabled ? (
+            <label className="switch switch--end">
+              {t("Keep my price")}
+              <input type="checkbox" checked={keepPrice} onChange={(event) => setKeepPrice(event.target.checked)} />
+            </label>
+          ) : null}
           <label className="switch switch--end">
             {t("Shown in the app")}
             <input type="checkbox" checked={online} onChange={(event) => setOnline(event.target.checked)} />

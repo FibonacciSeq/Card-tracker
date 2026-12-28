@@ -175,7 +175,8 @@ matching stock row.
 - The quote form says the price is indicative and conversion uses the shelf
   price.
 - The convert form says the card must already be in stock for the same variant
-  and that the hold uses the current shelf price.
+  and that the hold uses the current shelf price. When the customer typed the
+  card's name instead of choosing a card, staff choose it from their stock here.
 - The special-orders page repeats that quotes are not price locks.
 
 ### Follow-up before a larger rollout

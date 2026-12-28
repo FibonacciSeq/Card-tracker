@@ -1,5 +1,8 @@
 import { targetFromUrl, targetPath } from "./deeplink";
 
+const ORDER_PATH =
+  /\/(reservation|requests)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
 export type PushPlatform = "ios" | "android";
 
 /** Native FCM/APNs only; web push is deliberately out of scope. */
@@ -16,6 +19,9 @@ export function notificationTargetPath(data: unknown): string | null {
   if (typeof data !== "object" || data === null) return null;
   const url = (data as { url?: unknown }).url;
   if (typeof url !== "string") return null;
+  // Holds and special orders open only from a notification, never from a scanned code.
+  const order = ORDER_PATH.exec(url);
+  if (order) return `/${order[1].toLowerCase()}/${order[2]}`;
   const target = targetFromUrl(url);
   return target ? targetPath(target) : null;
 }

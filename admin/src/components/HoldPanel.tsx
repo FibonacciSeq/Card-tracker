@@ -10,7 +10,7 @@ import {
 import type { CancellationReason, CustomerReliability, ReservationLine, StaffReservation } from "../api/types";
 import { cardDetails } from "../lib/cardText";
 import { formatMoney } from "../lib/format";
-import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, summarize, type Picks } from "../lib/holds";
+import { cancelRisk, collectedLines, copiesLeft, describeReliability, missingLines, shownCopies, summarize, type Picks } from "../lib/holds";
 import { useLocale } from "../state/localeContext";
 import { useDateText } from "../state/useDateText";
 import { ContactButtons } from "./ContactButtons";
@@ -103,7 +103,11 @@ function Hold({ hold, onChanged }: { hold: StaffReservation; onChanged?: () => v
         : hold.cancel_source === "STAFF"
           ? t("Cancelled by the shop.")
           : t("Cancelled."),
-    EXPIRED: t("Not collected in time. The cards are back in stock."),
+    // Only a request that nobody confirmed ends without an end time.
+    EXPIRED:
+      hold.confirmed_at || hold.expires_at
+        ? t("Not collected in time. The cards are back in stock.")
+        : t("Nobody answered this request in time. The cards are back in stock."),
   };
   const reason = CANCEL_REASONS.find((item) => item.value === hold.cancel_reason_code);
 
@@ -152,6 +156,7 @@ function Hold({ hold, onChanged }: { hold: StaffReservation; onChanged?: () => v
           <HoldLine
             key={line.line_id}
             line={line}
+            shown={shownCopies(line, hold.lines)}
             pick={picks[line.line_id]}
             mode={waiting ? "check" : counting ? "count" : "show"}
             disabled={busy}
@@ -309,12 +314,14 @@ function firstMissing(lines: ReservationLine[], picks: Picks): string {
 
 function HoldLine({
   line,
+  shown,
   pick,
   mode,
   disabled,
   onPick,
 }: {
   line: ReservationLine;
+  shown: { copies: number; counts: boolean };
   pick: number | undefined;
   mode: "check" | "count" | "show";
   disabled: boolean;
@@ -322,9 +329,9 @@ function HoldLine({
 }) {
   const { t, locale } = useLocale();
   const left = copiesLeft(line);
-  const shown = left > 0 ? left : line.quantity;
+  const price = formatMoney(line.unit_price.amount_minor * shown.copies, line.unit_price.currency, locale);
   const notes = [
-    shown > 1 ? t("{count} copies", { count: shown }) : "",
+    shown.copies > 1 ? t("{count} copies", { count: shown.copies }) : "",
     line.completed_quantity > 0 ? t("{count} collected", { count: line.completed_quantity }) : "",
     line.cancelled_quantity > 0 ? t("{count} taken off", { count: line.cancelled_quantity }) : "",
   ].filter(Boolean);
@@ -338,7 +345,7 @@ function HoldLine({
           <span className="muted small">{cardDetails(line)}</span>
           {notes.length > 0 ? <span className="line__notes">{notes.join(", ")}</span> : null}
         </div>
-        <strong>{formatMoney(line.unit_price.amount_minor * shown, line.unit_price.currency, locale)}</strong>
+        {shown.counts ? <strong>{price}</strong> : <s className="muted">{price}</s>}
         {left > 0 && mode === "check" ? (
           <div className="row" role="group" aria-label={line.name}>
             {left > 1 && pick !== undefined ? (

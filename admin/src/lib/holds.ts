@@ -9,6 +9,16 @@ export function copiesLeft(line: ReservationLine): number {
   return Math.max(line.quantity - line.completed_quantity - line.cancelled_quantity, 0);
 }
 
+/**
+ * The copies a line stands for: those still open, or else those that stayed on the hold.
+ * `counts` is false for a card taken off while others stayed, as the total leaves it out.
+ */
+export function shownCopies(line: ReservationLine, lines: ReservationLine[]): { copies: number; counts: boolean } {
+  const kept = line.quantity - line.cancelled_quantity;
+  if (kept > 0) return { copies: copiesLeft(line) || kept, counts: true };
+  return { copies: line.quantity, counts: lines.every((other) => other.quantity === other.cancelled_quantity) };
+}
+
 export function summarize(lines: ReservationLine[], picks: Picks) {
   let copies = 0;
   let picked = 0;

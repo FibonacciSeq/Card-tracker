@@ -5,6 +5,7 @@ import {
   useDeleteArchivedStock,
   useRestoreStock,
   useSellStock,
+  useSettings,
   useUpdateStock,
 } from "../api/queries";
 import type { StaffStock } from "../api/types";
@@ -55,6 +56,7 @@ export function StockPanel({
   say: (text: string) => void;
 }) {
   const { t } = useLocale();
+  const followsScryfall = useSettings().data?.scryfall_pricing_enabled === true;
   const update = useUpdateStock();
   const sell = useSellStock();
   const confirm = useConfirmStock();
@@ -96,7 +98,10 @@ export function StockPanel({
           if (minor === null) return;
           update.mutate(
             { id: item.stock_id, patch: { price_minor: minor } },
-            { onSuccess: () => say(t("Price saved.")) },
+            {
+              onSuccess: (row) =>
+                say(row.keep_price && !item.keep_price ? t("Price saved. It stays until you change it.") : t("Price saved.")),
+            },
           );
         }}
       >
@@ -114,6 +119,32 @@ export function StockPanel({
           </button>
         </div>
       </form>
+      {followsScryfall ? (
+        <label className="switch switch--end">
+          <span>
+            {t("Keep my price")}
+            <br />
+            <span className="muted small" style={{ fontWeight: 400 }}>
+              {item.keep_price ? t("Scryfall does not change it") : t("Follows Scryfall every night")}
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={item.keep_price}
+            disabled={busy}
+            onChange={(event) => {
+              const keep = event.target.checked;
+              update.mutate(
+                { id: item.stock_id, patch: { keep_price: keep } },
+                {
+                  onSuccess: () =>
+                    say(keep ? t("This price stays until you change it.") : t("This price follows Scryfall again from the next update.")),
+                },
+              );
+            }}
+          />
+        </label>
+      ) : null}
       <label className="switch switch--end">
         {t("Shown in the app")}
         <input

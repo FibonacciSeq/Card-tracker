@@ -1,10 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { useConvertCardRequest, useDeclineCardRequest, useQuoteCardRequest, useSettings } from "../api/queries";
-import type { StaffCardRequest } from "../api/types";
+import {
+  useConvertCardRequest,
+  useDeclineCardRequest,
+  useQuoteCardRequest,
+  useSettings,
+  useStock,
+} from "../api/queries";
+import type { StaffCardRequest, StaffStock } from "../api/types";
 import { cardDetails } from "../lib/cardText";
 import { formatMoney } from "../lib/format";
 import { toMinor, toPriceText } from "../lib/price";
+import { useDebounced } from "../lib/useDebounced";
 import { useLocale } from "../state/localeContext";
 import { useDateText } from "../state/useDateText";
 import { ContactButtons } from "./ContactButtons";
@@ -279,6 +286,9 @@ function ConvertForm({ order, name, onDone, onDecline }: Step) {
   const { t } = useLocale();
   const convert = useConvertCardRequest();
   const [quantity, setQuantity] = useState(order.quantity);
+  // The customer typed a name instead of choosing a card, so the shop says which one it is.
+  const typedName = !order.card_id;
+  const [picked, setPicked] = useState<StaffStock | null>(null);
 
   return (
     <div className="stack">
@@ -295,6 +305,7 @@ function ConvertForm({ order, name, onDone, onDecline }: Step) {
           {t("See it in stock")}
         </Link>
       </div>
+      {typedName ? <StockPick order={order} name={name} picked={picked} onPick={setPicked} /> : null}
       {order.quantity > 1 ? (
         <div className="setting-row">
           <strong>{t("Copies to hold")}</strong>
@@ -317,14 +328,98 @@ function ConvertForm({ order, name, onDone, onDecline }: Step) {
           <button
             type="button"
             className="btn btn--primary btn--large"
-            disabled={convert.isPending}
-            onClick={() => convert.mutate({ id: order.id, body: { quantity } }, { onSuccess: onDone })}
+            disabled={convert.isPending || (typedName && !picked)}
+            onClick={() =>
+              convert.mutate(
+                { id: order.id, body: { quantity, stock_id: picked?.stock_id } },
+                { onSuccess: onDone },
+              )
+            }
             data-testid="convert-submit"
           >
             {t("Put on hold for {name}", { name })}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Finds the ordered card in the shop's stock, in the finish, condition and language asked for. */
+function StockPick({
+  order,
+  name,
+  picked,
+  onPick,
+}: {
+  order: StaffCardRequest;
+  name: string;
+  picked: StaffStock | null;
+  onPick: (item: StaffStock | null) => void;
+}) {
+  const { t, locale } = useLocale();
+  const [search, setSearch] = useState(order.requested_name);
+  const stock = useStock(useDebounced(search.trim()), false);
+  const matches = (stock.data ?? []).filter(
+    (item) =>
+      item.finish === order.finish &&
+      item.condition === order.condition &&
+      item.language === order.language &&
+      item.available > 0,
+  );
+
+  if (picked) {
+    return (
+      <div className="setting-row" data-testid="order-picked">
+        <div className="row grow">
+          <Thumb name={picked.card.name} src={picked.card.image_small} large={picked.card.image_normal} width={62} />
+          <p>
+            <strong>{picked.card.name}</strong>
+            <br />
+            <span className="muted">
+              {cardDetails({ ...picked.card, ...picked })},{" "}
+              {formatMoney(picked.price.amount_minor, picked.price.currency, locale)}
+            </span>
+          </p>
+        </div>
+        <button type="button" className="btn btn--plain" onClick={() => onPick(null)}>
+          {t("Another card")}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="stack">
+      <div className="field">
+        <label htmlFor="order-card">{t("{name} typed this card’s name. Which card in your stock is it?", { name })}</label>
+        <input id="order-card" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>
+      <ErrorNote error={stock.error} />
+      {stock.isSuccess && matches.length === 0 ? (
+        <p className="muted" role="status">
+          {t("Nothing free in your stock matches ({details}). Add the card first, or search for another name.", {
+            details: cardDetails({ ...order, set_code: "", collector_number: "" }),
+          })}
+        </p>
+      ) : null}
+      {matches.length > 0 ? (
+        <ul className="results">
+          {matches.map((item) => (
+            <li key={item.stock_id}>
+              <button type="button" onClick={() => onPick(item)} data-testid="order-stock-result">
+                <Thumb name={item.card.name} src={item.card.image_small} large={item.card.image_normal} width={36} inButton />
+                <span>
+                  <strong>{item.card.name}</strong>
+                  <small className="muted">
+                    {cardDetails({ ...item.card, ...item })},{" "}
+                    {formatMoney(item.price.amount_minor, item.price.currency, locale)}
+                  </small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
