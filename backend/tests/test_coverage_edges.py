@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import ssl
 import sys
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -186,8 +187,8 @@ def test_console_and_smtp_senders(monkeypatch):
         def __exit__(self, *exc):
             return False
 
-        def starttls(self):
-            sent.append("starttls")
+        def starttls(self, *, context=None):
+            sent.append(context)
 
         def login(self, username, password):
             sent.append((username, password))
@@ -206,7 +207,9 @@ def test_console_and_smtp_senders(monkeypatch):
         body="body",
         headers={"List-Unsubscribe": "<url>"},
     )
-    assert sent[0] == "starttls"
+    # The mail server must prove who it is before it gets the password.
+    assert sent[0].verify_mode == ssl.CERT_REQUIRED
+    assert sent[0].check_hostname is True
     assert sent[1] == ("user", "pass")
     assert sent[2]["List-Unsubscribe"] == "<url>"
 
