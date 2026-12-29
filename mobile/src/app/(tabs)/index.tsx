@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useRef, useState, type ComponentRef } from "react";
 import {
-  Platform,
   RefreshControl,
   Pressable,
   ScrollView,
@@ -24,6 +23,7 @@ import {
   useShops,
 } from "../../api/queries";
 import type { ShopSearch } from "../../api/types";
+import { AndroidAppRow } from "../../components/AndroidAppRow";
 import { Columns } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
 import { HoldCard } from "../../components/HoldCard";
@@ -43,7 +43,6 @@ import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
 import { WishlistPanel } from "../../components/WishlistPanel";
 import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
-import { ANDROID_APP_URL, offersAndroidApp } from "../../lib/androidApp";
 import { API_BASE_URL, shopPath } from "../../lib/config";
 import { arrangeHome, shopName, wishlistPlaces } from "../../lib/homeShops";
 import { isDoneForToday, shopStatus } from "../../lib/openingHours";
@@ -195,15 +194,7 @@ export default function HomeScreen() {
         }
       >
         {/* Stays during a search, so the field does not move while typing. */}
-        {offersAndroidApp(Platform.OS, globalThis.navigator?.userAgent) ? (
-          <LinkRow
-            icon="logo-android"
-            title={t("Get the Android app")}
-            body={t("It notifies you when a shop answers. Download it, then open the file to install.")}
-            opensPage={false}
-            onPress={() => window.location.assign(ANDROID_APP_URL)}
-          />
-        ) : null}
+        <AndroidAppRow />
 
         <View style={wide && styles.inMenu}>
           <View style={styles.searchRow}>

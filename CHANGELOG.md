@@ -772,6 +772,11 @@ public HTTPS domain are configured but not yet validated in production.
 - A new password, by reset or from the Team page, ends every staff sign-in made
   with the old one. Everyone signs in once more after this version is published.
 
+### New version message — 2026-12-29
+
+- The Android app says on its home page when a newer version can be downloaded.
+  Phones do not update an app installed from the website by themselves.
+
 ### Card request form — 2026-12-28
 
 - The set and language lists open below their row and scroll by themselves. They
