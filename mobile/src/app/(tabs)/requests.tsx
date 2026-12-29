@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useMyCardRequests } from "../../api/queries";
 import { Grid } from "../../components/Columns";
 import { EmptyState } from "../../components/EmptyState";
-import { LoadingState } from "../../components/LoadingState";
+import { ErrorState, LoadingState } from "../../components/LoadingState";
 import { Page, PageIntro } from "../../components/Page";
 import { RequestCard } from "../../components/RequestCard";
 import { mergeCardRequests } from "../../lib/accountMerge";
@@ -24,6 +24,16 @@ export default function RequestsScreen() {
 
   if (!hydrated || (token && accountRequests.isLoading)) {
     return <LoadingState label={t("Loading special orders…")} />;
+  }
+
+  // An empty page would say that there are none.
+  if (isAuthenticated && accountRequests.isError && !accountRequests.data) {
+    return (
+      <ErrorState
+        message={t("We could not load your special orders. Check your connection and try again.")}
+        onRetry={() => void accountRequests.refetch()}
+      />
+    );
   }
 
   return (

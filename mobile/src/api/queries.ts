@@ -22,6 +22,7 @@ import { ACCOUNT_QUERY_ROOT } from "../lib/accountCache";
 import { waitingAlerts } from "../lib/accountMerge";
 import { isOpenHold } from "../lib/holdTime";
 import { MAX_MATCHED_CARDS } from "../lib/homeShops";
+import { retryLoad } from "../lib/retry";
 import { normalizeStockFilters } from "../lib/stockFilters";
 import type { SavedReservation, StockFilters, StockSort } from "./types";
 
@@ -205,7 +206,7 @@ export function useMyReservations(token: string | null) {
     enabled: Boolean(token),
     refetchInterval: (query) =>
       whileOpen(query.state.data?.items.find((hold) => isOpenHold(hold.status))?.status),
-    retry: false,
+    retry: retryLoad,
   });
 }
 
@@ -225,7 +226,7 @@ export function useMyCardRequests(token: string | null) {
     queryKey: accountKeys.cardRequests,
     queryFn: () => getMyCardRequests(token ?? ""),
     enabled: Boolean(token),
-    retry: false,
+    retry: retryLoad,
   });
 }
 
@@ -245,7 +246,7 @@ export function useMyRestockAlerts(token: string | null) {
     // An alert is sent once, so one that was sent is no longer waiting.
     select: waitingAlerts,
     enabled: Boolean(token),
-    retry: false,
+    retry: retryLoad,
   });
 }
 

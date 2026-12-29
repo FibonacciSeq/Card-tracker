@@ -240,10 +240,11 @@ export default function AccountScreen() {
   }
 
   if (isAuthenticated && customer) {
+    // A dash while a number is not known: a zero would say that there are none.
     const counts = {
-      reservations: reservations.data?.items.length ?? 0,
-      requests: requests.data?.items.length ?? 0,
-      alerts: alerts.data?.items.length ?? 0,
+      reservations: reservations.data?.items.length ?? "–",
+      requests: requests.data?.items.length ?? "–",
+      alerts: alerts.data?.items.length ?? "–",
     };
     const linkedCount = lastClaimed ? totalClaimed(lastClaimed) : 0;
     return (

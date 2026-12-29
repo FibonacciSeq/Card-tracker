@@ -204,6 +204,89 @@ test("shops show their hours, and those done for today come last", async ({ page
   await expect(page.getByText("Open 24 hours")).toHaveCount(7);
 });
 
+const HOLDS = "/v1/me/reservations";
+
+/** Signed in, with one hold that is ready. The lists in `failing` answer with an outage. */
+async function openAccount(page: Page, failing: Set<string>) {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    localStorage.setItem("cardtracker.customer.access.token", "A0");
+    localStorage.setItem("cardtracker.customer.refresh.token", "R0");
+  });
+  const asked: Record<string, number> = {};
+  await page.route("**/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    asked[path] = (asked[path] ?? 0) + 1;
+    if (failing.has(path)) return route.fulfill({ status: 503, json: {} });
+    if (path === "/v1/shops") return route.fulfill({ json: SHOPS });
+    if (path === "/v1/me") {
+      return route.fulfill({
+        json: {
+          id: "00000000-0000-0000-0000-000000000001",
+          email: "ana@example.com",
+          display_name: "Ana",
+          phone: null,
+          has_password: true,
+          email_verified_at: "2026-01-01T00:00:00Z",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      });
+    }
+    const ready = hold("1", "bolt", "Bolt Shop", "READY");
+    if (path === `${HOLDS}/1`) return route.fulfill({ json: ready });
+    const items = path === HOLDS ? [ready] : [];
+    return route.fulfill({ json: path.startsWith("/v1/me") ? { items, next_cursor: null } : {} });
+  });
+  return asked;
+}
+
+test("holds that could not be loaded are not shown as none", async ({ page }) => {
+  const failing = new Set([HOLDS]);
+  const asked = await openAccount(page, failing);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect.poll(() => asked[HOLDS]).toBe(1);
+  await page.clock.runFor(5_000);
+  await expect(page.getByText("We could not load your holds.")).toBeVisible();
+  expect(asked[HOLDS]).toBe(3);
+  await expect(page.getByText("Looking for certain cards?")).toBeHidden();
+  await page.screenshot({ path: "test-results/holds-missing.png" });
+
+  failing.clear();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Your 3 cards are ready.")).toBeVisible();
+  await expect(page.getByText("We could not load your holds.")).toBeHidden();
+});
+
+test("one failed attempt goes unnoticed", async ({ page }) => {
+  const failing = new Set([HOLDS]);
+  const asked = await openAccount(page, failing);
+  await page.goto("/");
+  await expect.poll(() => asked[HOLDS]).toBe(1);
+  failing.clear();
+  await page.clock.runFor(2_000);
+  await expect(page.getByText("Your 3 cards are ready.")).toBeVisible();
+  await expect(page.getByText("We could not load your holds.")).toBeHidden();
+});
+
+for (const { path, list, message, empty } of [
+  { path: "/requests", list: "/v1/me/card-requests", message: "We could not load your special orders.", empty: "No special orders yet" },
+  { path: "/alerts", list: "/v1/me/restock-alerts", message: "We could not load your restock alerts.", empty: "No restock alerts" },
+]) {
+  test(`${path} does not say it is empty when it could not be loaded`, async ({ page }) => {
+    const failing = new Set([list]);
+    const asked = await openAccount(page, failing);
+    await page.goto(path);
+    await expect.poll(() => asked[list]).toBeGreaterThan(0);
+    await page.clock.runFor(5_000);
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(page.getByText(empty)).toBeHidden();
+    failing.clear();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText(empty)).toBeVisible();
+  });
+}
+
 test.describe("on an Android phone", () => {
   test.use({
     userAgent:
@@ -212,6 +295,10 @@ test.describe("on an Android phone", () => {
 
   test("the website offers the Android app", async ({ page }) => {
     let asked = "";
+    let assets = [{ name: "card-tracker.apk" }, { name: "card-tracker-15.apk" }];
+    await page.route("https://api.github.com/**", (route) =>
+      route.fulfill({ json: { tag_name: "android-15", assets } }),
+    );
     await page.route("https://github.com/**", (route) => {
       asked = route.request().url();
       return route.fulfill({ body: "app" });
@@ -226,6 +313,14 @@ test.describe("on an Android phone", () => {
     await search.fill("bolt");
     await expect(page.getByText("Shops with this card")).toBeVisible();
     expect((await search.boundingBox())!.y).toBe(before.y);
+    await link.click();
+    await expect.poll(() => asked).toMatch(/\/releases\/download\/android-15\/card-tracker-15\.apk$/);
+
+    // A release without the numbered file still has the plain one.
+    assets = [{ name: "card-tracker.apk" }];
+    const answered = page.waitForResponse("https://api.github.com/**");
+    await page.goto("/");
+    await answered;
     await link.click();
     await expect.poll(() => asked).toMatch(/\/releases\/latest\/download\/card-tracker\.apk$/);
   });
