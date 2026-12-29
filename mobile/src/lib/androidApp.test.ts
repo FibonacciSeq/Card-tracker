@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { offersAndroidApp } from "./androidApp";
+import { hasNewerBuild, newestAndroidBuild, offersAndroidApp } from "./androidApp";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1";
@@ -14,5 +14,38 @@ describe("offersAndroidApp", () => {
 
   it("does not offer the app inside the app", () => {
     expect(offersAndroidApp("android", ANDROID)).toBe(false);
+  });
+});
+
+describe("newestAndroidBuild", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (body: unknown, status = 200) =>
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status }));
+
+  it("reads the build number from the newest release", async () => {
+    answer({ tag_name: "android-12" });
+    await expect(newestAndroidBuild()).resolves.toBe(12);
+  });
+
+  it("fails when GitHub does not answer or the release is something else", async () => {
+    answer({}, 403);
+    await expect(newestAndroidBuild()).rejects.toThrow("403");
+    answer({ tag_name: "v1.0" });
+    await expect(newestAndroidBuild()).rejects.toThrow("not an Android app");
+    answer({});
+    await expect(newestAndroidBuild()).rejects.toThrow("not an Android app");
+  });
+});
+
+describe("hasNewerBuild", () => {
+  it("compares build numbers, not text", () => {
+    expect(hasNewerBuild("9", 10)).toBe(true);
+    expect(hasNewerBuild("10", 10)).toBe(false);
+    expect(hasNewerBuild("11", 10)).toBe(false);
+  });
+
+  it("says nothing when either number is unknown", () => {
+    expect(hasNewerBuild(null, 10)).toBe(false);
+    expect(hasNewerBuild("9", undefined)).toBe(false);
   });
 });
