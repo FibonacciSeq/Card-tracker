@@ -127,7 +127,9 @@ jobs:
           retention-days: 30
 
   # The website links to releases/latest/download/card-tracker.apk, so customers
-  # get the new app as soon as this is done.
+  # get the new app as soon as this is done. Apps up to build 14 use that link too,
+  # so the plain name stays. The numbered copy is what newer ones download: its
+  # name differs from the older file that is still on the phone.
   publish:
     name: Offer the customer app for download
     if: inputs.customer_app && inputs.publish
@@ -142,9 +144,11 @@ jobs:
           name: card-tracker-customer-app
       - run: |
           mv apk/release/app-release.apk card-tracker.apk
-          gh release create "android-$GITHUB_RUN_NUMBER" card-tracker.apk --latest \
+          numbered="card-tracker-$GITHUB_RUN_NUMBER.apk"
+          cp card-tracker.apk "$numbered"
+          gh release create "android-$GITHUB_RUN_NUMBER" "$numbered" card-tracker.apk --latest \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Card Tracker for Android, build $GITHUB_RUN_NUMBER" \
-            --notes "Download card-tracker.apk on an Android phone and open it to install."
+            --notes "Download $numbered on an Android phone and open it to install."
         env:
           GH_TOKEN: ${{ github.token }}

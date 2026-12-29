@@ -37,10 +37,12 @@ import {
 import { LinkRow } from "../../components/LinkRow";
 import { ErrorState, LoadingState } from "../../components/LoadingState";
 import { MenuSearch } from "../../components/MenuSearch";
+import { Notice } from "../../components/Notice";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { RequestCard } from "../../components/RequestCard";
 import { SearchField } from "../../components/SearchField";
 import { ShopCard } from "../../components/ShopCard";
+import { TextButton } from "../../components/TextButton";
 import { WishlistPanel } from "../../components/WishlistPanel";
 import { mergeCardRequests, mergeReservations } from "../../lib/accountMerge";
 import { API_BASE_URL, shopPath } from "../../lib/config";
@@ -147,6 +149,8 @@ export default function HomeScreen() {
     accountReady && wishlist.hydrated && favorites.hydrated && !shops.isLoading && !matches.isLoading;
   // A failed request is not proof that the customer is new.
   const firstVisit = home.firstVisit && !accountReservations.isError;
+  const holdsMissing = isAuthenticated && accountReservations.isError && !accountReservations.data;
+  const requestsMissing = isAuthenticated && accountRequests.isError && !accountRequests.data;
   const hasYours = home.held.length + home.wanted.length + home.close.length > 0;
   // Rows as wide as the page would be mostly empty in a wide window.
   const othersSize = hasYours && !firstVisit && !wide ? "row" : "half";
@@ -246,6 +250,22 @@ export default function HomeScreen() {
               />
             ) : (
               <>
+                {accountReady && (holdsMissing || requestsMissing) ? (
+                  <View style={styles.missing}>
+                    <Notice tone="danger">
+                      {holdsMissing
+                        ? t("We could not load your holds. Check your connection and try again.")
+                        : t("We could not load your special orders. Check your connection and try again.")}
+                    </Notice>
+                    <TextButton
+                      align="start"
+                      icon="refresh"
+                      label={t("Try again")}
+                      onPress={() => void queryClient.invalidateQueries({ queryKey: accountKeys.all })}
+                    />
+                  </View>
+                ) : null}
+
                 {accountReady && !firstVisit && home.held.length > 0 ? (
                   <View style={styles.tiles}>
                     <Text accessibilityRole="header" style={styles.heading}>{t("Your shops")}</Text>
@@ -566,6 +586,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   link: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44, paddingHorizontal: spacing.xs },
   linkLabel: { color: colors.primary, fontSize: type.body, fontWeight: "600" },
+
+  missing: { gap: spacing.xs },
 
   tiles: { gap: 10 },
   /** Continues the group above instead of starting a new one. */

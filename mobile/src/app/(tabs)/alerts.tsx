@@ -9,7 +9,7 @@ import { accountKeys, useMyRestockAlerts } from "../../api/queries";
 import { Grid } from "../../components/Columns";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
-import { LoadingState } from "../../components/LoadingState";
+import { ErrorState, LoadingState } from "../../components/LoadingState";
 import { Page, PageIntro } from "../../components/Page";
 import { TextButton } from "../../components/TextButton";
 import { mergeRestockAlerts, type AlertListItem } from "../../lib/accountMerge";
@@ -65,6 +65,16 @@ export default function AlertsScreen() {
 
   if (!hydrated || (token && accountAlerts.isLoading)) {
     return <LoadingState label={t("Loading alerts…")} />;
+  }
+
+  // An empty page would say that there are none.
+  if (isAuthenticated && accountAlerts.isError && !accountAlerts.data) {
+    return (
+      <ErrorState
+        message={t("We could not load your restock alerts. Check your connection and try again.")}
+        onRetry={() => void accountAlerts.refetch()}
+      />
+    );
   }
 
   return (

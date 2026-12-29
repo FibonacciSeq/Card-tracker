@@ -298,6 +298,11 @@ the app compares its build number with the newest release and shows **New versio
 available** on its home page. This needs the release tag `android-<build number>`,
 which the workflow sets.
 
+The release holds the same app twice. The website and the app download
+`card-tracker-<build number>.apk`, so that customers can tell it from an older
+file on their phone. `card-tracker.apk` keeps the fixed link working, which apps
+up to build 14 use. Do not remove it.
+
 The customer app does not install over the test app, because their signatures
 differ. Remove the test app first.
 

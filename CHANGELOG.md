@@ -772,6 +772,13 @@ public HTTPS domain are configured but not yet validated in production.
 - A new password, by reset or from the Team page, ends every staff sign-in made
   with the old one. Everyone signs in once more after this version is published.
 
+### Lists that could not be loaded — 2026-12-29
+
+- Holds, special orders and restock alerts that cannot be loaded are tried again.
+  If that fails too, the app says so and offers **Try again**. It used to look as
+  if there were none.
+- The downloaded Android app has its build number in the file name.
+
 ### New version message — 2026-12-29
 
 - The Android app says on its home page when a newer version can be downloaded.
