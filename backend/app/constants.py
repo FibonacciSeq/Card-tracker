@@ -191,6 +191,10 @@ PUSH_PLATFORMS: tuple[PushPlatform, ...] = ("ios", "android")
 
 DEFAULT_LOCALE = "en"
 DEFAULT_CURRENCY = "EUR"
+# What a shop can choose to work in. Every amount is kept in hundredths.
+ShopCurrency = Literal["EUR", "RSD", "USD", "GBP", "CHF", "JPY", "CAD", "AUD"]
+# Converted prices in these have no decimals: nobody pays 0.37 of a dinar.
+WHOLE_PRICE_CURRENCIES = frozenset({"RSD", "JPY"})
 DEFAULT_TIMEZONE = "Europe/Belgrade"
 DEFAULT_HOLD_HOURS = 24
 DEFAULT_AUDIT_LOG_RETENTION_DAYS = 90

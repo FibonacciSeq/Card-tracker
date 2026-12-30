@@ -21,6 +21,7 @@ from app.services import (
     audit,
     ratelimit,
     scryfall_pricing,
+    shop_currency,
 )
 from app.services import exchange_rates as exchange_rate_service
 
@@ -49,6 +50,22 @@ def update_settings(
         db.add(settings_row)
 
     changes = payload.model_dump(exclude_unset=True)
+    new_currency = changes.pop("currency", None)
+    currency_change = {}
+    if new_currency is not None:
+        previous_currency = tenant.currency
+        try:
+            if shop_currency.change_currency(db, tenant, settings_row, new_currency):
+                currency_change = {"currency": new_currency, "previous_currency": previous_currency}
+        except exchange_rate_service.ExchangeRateError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Today's exchange rate is not available. Nothing was changed. Try again later.",
+            ) from exc
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     repriced_stock = None
     stock_without_scryfall_prices = None
     pricing_fields = {
@@ -58,7 +75,8 @@ def update_settings(
         "scryfall_rounding_increment",
     }
     pricing_changes = pricing_fields.intersection(changes)
-    if pricing_changes:
+    follows_market = scryfall_pricing.pricing_settings(settings_row) is not None
+    if pricing_changes or (currency_change and follows_market):
         current = settings_row.scryfall_pricing if isinstance(settings_row.scryfall_pricing, dict) else {}
         pricing = {
             "enabled": current.get("enabled") is True,
@@ -78,7 +96,7 @@ def update_settings(
         settings_row.scryfall_pricing = pricing
         changes["scryfall_pricing"] = pricing
 
-        if pricing != original_pricing and pricing["enabled"]:
+        if (currency_change or pricing != original_pricing) and pricing["enabled"]:
             normalized = scryfall_pricing.pricing_settings(settings_row)
             if normalized is None:
                 raise HTTPException(
@@ -101,6 +119,7 @@ def update_settings(
     for field, value in changes.items():
         if field not in ("scryfall_pricing", "repriced_stock", "stock_without_scryfall_prices"):
             setattr(settings_row, field, value)
+    changes.update(currency_change)
     if changes:
         audit.record(
             db,
@@ -109,7 +128,11 @@ def update_settings(
             action="settings.update",
             entity_type="shop",
             entity_id=tenant.id,
-            summary=f"Updated shop settings ({', '.join(sorted(changes))})",
+            summary=(
+                f"Changed the shop currency from {previous_currency} to {new_currency}"
+                if currency_change
+                else f"Updated shop settings ({', '.join(sorted(changes))})"
+            ),
             data=changes,
         )
     db.commit()

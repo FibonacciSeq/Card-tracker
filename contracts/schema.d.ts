@@ -2732,6 +2732,11 @@ export interface components {
         };
         /** SettingsUpdateIn */
         SettingsUpdateIn: {
+            /**
+             * Currency
+             * @description Changing it converts stock prices and price rules at the daily rate.
+             */
+            currency?: ("EUR" | "RSD" | "USD" | "GBP" | "CHF" | "JPY" | "CAD" | "AUD") | null;
             /** Brand Name */
             brand_name?: string | null;
             /** Logo Url */

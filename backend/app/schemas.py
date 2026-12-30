@@ -32,6 +32,7 @@ from app.constants import (
     NotificationStatus,
     PushPlatform,
     ReservationStatusUpdate,
+    ShopCurrency,
     StaffRole,
 )
 from app.services.email_validation import EmailValidationError, validate_email_address
@@ -962,6 +963,9 @@ class DashboardOut(BaseModel):
 
 
 class SettingsUpdateIn(BaseModel):
+    currency: ShopCurrency | None = Field(
+        default=None, description="Changing it converts stock prices and price rules at the daily rate."
+    )
     brand_name: str | None = Field(default=None, max_length=200)
     logo_url: str | None = None
     colors: dict | None = None

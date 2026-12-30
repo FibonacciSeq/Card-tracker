@@ -8071,6 +8071,28 @@
       },
       "SettingsUpdateIn": {
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "EUR",
+                  "RSD",
+                  "USD",
+                  "GBP",
+                  "CHF",
+                  "JPY",
+                  "CAD",
+                  "AUD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "Changing it converts stock prices and price rules at the daily rate."
+          },
           "brand_name": {
             "anyOf": [
               {
