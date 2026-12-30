@@ -108,12 +108,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     (slug: string): Money | null => {
       const lines = carts[slug] ?? [];
       if (lines.length === 0) return null;
+      const currency = lines[0].item.price.currency;
+      // The shop changed its currency in between: these prices do not add up.
+      if (lines.some((line) => line.item.price.currency !== currency)) return null;
       return {
         amount_minor: lines.reduce(
           (sum, line) => sum + line.item.price.amount_minor * line.quantity,
           0,
         ),
-        currency: lines[0].item.price.currency,
+        currency,
       };
     },
     [carts],

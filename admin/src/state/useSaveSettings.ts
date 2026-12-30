@@ -15,9 +15,14 @@ export function useSaveSettings() {
     error: update.error,
     saved,
     edited: () => setSaved(null),
-    save: (patch: SettingsUpdate) => {
+    save: (patch: SettingsUpdate, done?: () => void) => {
       setSaved(null);
-      update.mutate(patch, { onSuccess: setSaved });
+      update.mutate(patch, {
+        onSuccess: (shop) => {
+          setSaved(shop);
+          done?.();
+        },
+      });
     },
   };
 }

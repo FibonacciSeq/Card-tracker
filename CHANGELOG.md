@@ -735,6 +735,17 @@ public HTTPS domain are configured but not yet validated in production.
   above its cards, with the counts behind it. The new shop pages had only kept
   the counts, in small print at the bottom.
 
+### Shop currency — 2026-12-30
+
+- The owner chooses the shop's currency under **Settings → Currency**: EUR, RSD,
+  USD, GBP, CHF, JPY, CAD or AUD. New shops still start in euros.
+- A change converts every stock price, archived cards included, and the shop's
+  price rules at the daily rate. Dinars and yen are rounded to whole amounts.
+  Prices that follow Scryfall are worked out again from the market.
+- Holds and special orders keep the currency and price they were agreed in.
+  Today's sales total converts the ones that are collected after a change.
+- Migration `0031_sale_currency` adds `stock_movements.currency`.
+
 ### Holds, orders, prices and messages that went wrong — 2026-12-28
 
 - A special order for a card the customer only typed can become a hold: the shop

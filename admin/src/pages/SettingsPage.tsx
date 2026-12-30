@@ -5,12 +5,14 @@ import { useAuth } from "../auth/context";
 import { Icon } from "../components/Icon";
 import { ErrorNote } from "../components/Notice";
 import { TwoPane } from "../components/TwoPane";
+import { currencyName } from "../lib/currencies";
 import { describeShopStatus } from "../lib/shopStatus";
 import { useLocale } from "../state/localeContext";
 import { useDateText } from "../state/useDateText";
 import { useNow } from "../state/useNow";
 import { ActivityTopic } from "./settings/ActivityTopic";
 import { CodeTopic } from "./settings/CodeTopic";
+import { CurrencyTopic } from "./settings/CurrencyTopic";
 import { DeviceTopic } from "./settings/DeviceTopic";
 import { HoldsTopic } from "./settings/HoldsTopic";
 import { HoursTopic } from "./settings/HoursTopic";
@@ -51,6 +53,12 @@ export function SettingsPage() {
         title: t("Holds and orders"),
         hint: t("Customers have {count} {count|hour|hours}", { count: shop.hold_hours }),
         body: <HoldsTopic shop={shop} />,
+      },
+      {
+        id: "currency",
+        title: t("Currency"),
+        hint: currencyName(shop.currency),
+        body: <CurrencyTopic shop={shop} />,
       },
       {
         id: "prices",

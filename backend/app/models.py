@@ -447,6 +447,8 @@ class StockMovement(Base):
     stock_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("stock.id", ondelete="SET NULL"), index=True)
     # What an in-store sale was sold for. App sales keep it on the hold's line.
     unit_price_minor: Mapped[int | None] = mapped_column(Integer)
+    # Empty means the shop's present currency; changing that fills this in.
+    currency: Mapped[str | None] = mapped_column(String(3))
     reservation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(20))

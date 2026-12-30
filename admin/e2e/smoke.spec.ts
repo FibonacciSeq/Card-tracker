@@ -397,6 +397,36 @@ test("saves shop settings", async ({ page }) => {
   await expect(saved).toHaveText(/\S/);
 });
 
+test("asks before it changes the shop's currency", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings?topic=currency");
+  const form = page.getByTestId("settings-currency");
+  const currency = page.getByLabel("Shop currency");
+  const change = form.getByRole("button", { name: "Change currency" });
+  await expect(currency).toHaveValue("RSD");
+  await expect(change).toBeDisabled();
+
+  await currency.selectOption("USD");
+  await change.click();
+  await page.getByRole("button", { name: "Keep RSD" }).click();
+  await expect(currency).toHaveValue("RSD");
+
+  // Answered here: the real change asks an outside service for today's rate.
+  let sent: unknown;
+  await page.route("**/v1/staff/settings", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    sent = route.request().postDataJSON();
+    const { authorization = "" } = route.request().headers();
+    const shop = await (await page.request.get(route.request().url(), { headers: { authorization } })).json();
+    await route.fulfill({ json: { ...shop, currency: "USD" } });
+  });
+  await currency.selectOption("USD");
+  await change.click();
+  await page.getByTestId("currency-confirm-yes").click();
+  await expect(page.getByTestId("settings-saved")).toContainText("USD");
+  expect(sent).toEqual({ currency: "USD" });
+});
+
 test("prints the shop code", async ({ page }) => {
   await signIn(page);
   await page.goto("/settings?topic=code");
@@ -805,7 +835,7 @@ test("every page fits a phone, and an opened item leads back to its list", async
     await fits(name);
   }
 
-  for (const name of ["shop", "hours", "holds", "prices", "code", "team", "activity", "device"]) {
+  for (const name of ["shop", "hours", "holds", "currency", "prices", "code", "team", "activity", "device"]) {
     await page.goto(`/settings?topic=${name}`);
     await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
     await fits(name);

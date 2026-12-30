@@ -22,7 +22,7 @@ import threading
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -43,7 +43,7 @@ from app.db import (
 )
 from app.main import app
 from app.security import create_access_token, create_customer_access_token, hash_password
-from app.services import accounts, audit, card_requests, push, reservations, scryfall_pricing
+from app.services import accounts, audit, card_requests, exchange_rates, push, reservations, scryfall_pricing
 from app.services.ratelimit import DatabaseLimiter, limiter
 
 ADMIN_URL = os.environ.get("CARDTRACKER_TEST_POSTGRES_ADMIN_URL")
@@ -1039,3 +1039,27 @@ def test_concurrent_attempts_are_all_counted(admin_engine: Engine, app_engine: E
         waits = list(pool.map(lambda _: shared.hit("k", limit=10, window_seconds=60), range(30)))
     assert waits.count(None) == 10
     assert shared.peek("k", limit=10, window_seconds=60) is not None
+
+
+def test_two_currency_changes_at_once_convert_prices_once(
+    api: TestClient, admin: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def rate(source: str, target: str) -> exchange_rates.ExchangeRate:
+        value = {("RSD", "EUR"): "0.0085"}[source, target]
+        return exchange_rates.ExchangeRate(source, target, Decimal(value), date(2026, 12, 30))
+
+    monkeypatch.setattr(exchange_rates, "get_latest_rate", rate)
+    shop = _make_shop(admin, quantity=3)
+    _owner, headers = _make_owner(admin, shop)
+    sale = {"quantity": 1, "reason": "in store"}
+    assert api.post(f"/v1/staff/stock/{shop['stock_id']}/sell", json=sale, headers=headers).status_code == 200
+
+    def change(_: int) -> int:
+        return api.patch("/v1/staff/settings", json={"currency": "EUR"}, headers=headers).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(change, range(2))) == [200, 200]
+    stock = admin.get_one(models.Stock, shop["stock_id"], populate_existing=True)
+    assert (stock.price_minor, stock.currency) == (1063, "EUR")
+    today = api.get("/v1/staff/dashboard", headers=headers).json()
+    assert (today["today_sales_total_minor"], today["currency"]) == (1063, "EUR")
