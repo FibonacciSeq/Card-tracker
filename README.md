@@ -110,4 +110,5 @@ usage, and development notes.
 
 ## License
 
-[MIT](LICENSE)
+All rights reserved; see [LICENSE](LICENSE). The old desktop app in `legacy/` stays
+under the [MIT License](legacy/LICENSE).
