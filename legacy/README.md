@@ -253,4 +253,4 @@ the API is unreachable.
 
 ## License
 
-[MIT](../LICENSE)
+[MIT](LICENSE)
