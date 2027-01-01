@@ -20,7 +20,7 @@ defusedxml==0.7.1
 distlib==0.4.5
 dnspython==2.9.2
 email-validator==2.4.0
-fastapi==0.169.1
+fastapi==0.170.3
 filelock==4.7.0
 google-auth==2.63.7
 h11==0.16.0
