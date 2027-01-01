@@ -105,6 +105,14 @@ test("creates a new shop account with email verification and resets its password
   await page.getByTestId("login-tab-signup").click();
   await page.getByTestId("signup-name").fill("New Shop");
   await expect(page.getByTestId("signup-slug")).toHaveValue("new-shop");
+  await page.getByTestId("signup-name").fill("Čarobnjak Šabac");
+  await expect(page.getByTestId("signup-slug")).toHaveValue("carobnjak-sabac");
+  await page.getByTestId("signup-name").fill("New Shop");
+  // Typed key by key, a hyphen stays.
+  await page.getByTestId("signup-slug").fill("");
+  await page.getByTestId("signup-slug").pressSequentially("my-shop");
+  await expect(page.getByTestId("signup-slug")).toHaveValue("my-shop");
+  await expect(page.getByText("Customers see this email on your shop page.")).toBeVisible();
   await page.getByTestId("signup-slug").fill(slug);
   await page.getByTestId("signup-display-name").fill("New Owner");
   await page.getByTestId("signup-email").fill("owner@example.com");

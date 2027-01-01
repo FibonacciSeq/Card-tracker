@@ -735,6 +735,13 @@ public HTTPS domain are configured but not yet validated in production.
   above its cards, with the counts behind it. The new shop pages had only kept
   the counts, in small print at the bottom.
 
+### Opening a new shop — 2027-01-01
+
+- The suggested shop address keeps Serbian letters as plain ones, in Latin and
+  Cyrillic: "Čarobnjak Šabac" gives `carobnjak-sabac`. They used to be dropped.
+- A hyphen can be typed in the shop address. It was removed at once before.
+- The form says that customers see the sign-up email on the shop page.
+
 ### Shop currency — 2026-12-30
 
 - The owner chooses the shop's currency under **Settings → Currency**: EUR, RSD,
