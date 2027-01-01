@@ -30,6 +30,10 @@ concurrency:
   group: android-${{ github.ref }}-${{ inputs.customer_app || false }}
   cancel-in-progress: true
 
+env:
+  # Public, and holds only the app. This repository can then be private.
+  DOWNLOADS: FibonacciSeq/card-tracker-android
+
 jobs:
   build:
     name: ${{ inputs.customer_app && 'Customer app (signed)' || 'Test app (APK)' }}
@@ -74,6 +78,16 @@ jobs:
           android.injected.signing.key.alias=cardtracker
           android.injected.signing.key.password=$SIGNING_PASSWORD
           PROPERTIES
+
+      - name: Check the key for the download repository
+        if: inputs.customer_app && inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.ANDROID_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ "$(gh api "repos/$DOWNLOADS" --jq .permissions.push)" != "true" ]; then
+            echo "::error::Publishing needs the secret ANDROID_RELEASE_TOKEN with write access to $DOWNLOADS, see mobile/README.md."
+            exit 1
+          fi
 
       - run: npm ci
       # Without this secret the test app still builds, but cannot get push notifications.
@@ -126,7 +140,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The website links to releases/latest/download/card-tracker.apk, so customers
+  # The website links to releases/latest/download/card-tracker.apk in the download
+  # repository, so customers
   # get the new app as soon as this is done. Apps up to build 14 use that link too,
   # so the plain name stays. The numbered copy is what newer ones download: its
   # name differs from the older file that is still on the phone.
@@ -146,9 +161,15 @@ jobs:
           mv apk/release/app-release.apk card-tracker.apk
           numbered="card-tracker-$GITHUB_RUN_NUMBER.apk"
           cp card-tracker.apk "$numbered"
-          gh release create "android-$GITHUB_RUN_NUMBER" "$numbered" card-tracker.apk --latest \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Card Tracker for Android, build $GITHUB_RUN_NUMBER" \
-            --notes "Download $numbered on an Android phone and open it to install."
+          release() {
+            gh release create "android-$GITHUB_RUN_NUMBER" "$numbered" card-tracker.apk --latest \
+              --title "Card Tracker for Android, build $GITHUB_RUN_NUMBER" \
+              --notes "Download $numbered on an Android phone and open it to install." "$@"
+          }
+          GH_TOKEN="$RELEASE_TOKEN" release --repo "$DOWNLOADS"
+          # Apps up to build 17 look for updates here. This stops reaching them once
+          # this repository is private.
+          release --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ secrets.ANDROID_RELEASE_TOKEN }}

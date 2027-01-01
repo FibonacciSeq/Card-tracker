@@ -26,7 +26,7 @@ describe("newestAndroidApp", () => {
     answer({ tag_name: "android-15", assets: [{ name: "card-tracker.apk" }, { name: "card-tracker-15.apk" }] });
     await expect(newestAndroidApp()).resolves.toEqual({
       build: 15,
-      url: "https://github.com/FibonacciSeq/Card-tracker/releases/download/android-15/card-tracker-15.apk",
+      url: "https://github.com/FibonacciSeq/card-tracker-android/releases/download/android-15/card-tracker-15.apk",
     });
   });
 

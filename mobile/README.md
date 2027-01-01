@@ -291,7 +291,10 @@ on a phone, and a bundle (AAB) for Google Play. Every build gets a higher versio
 code. The addresses of the live site are in `.github/workflows/android.yml`.
 
 To offer it to customers, tick **Also offer the customer app** too, or add
-`-f publish=true`. This makes a public GitHub release. The website shows **Get
+`-f publish=true`. This makes a GitHub release in the public repository
+`FibonacciSeq/card-tracker-android`, which holds only the app, so this one can be
+private. It needs the secret `ANDROID_RELEASE_TOKEN`: a fine-grained GitHub token
+for that repository alone, with **Contents: Read and write**. The website shows **Get
 the Android app** on its home page to visitors on Android, with a link to the
 newest release. Phones do not update an app installed this way by themselves, so
 the app compares its build number with the newest release and shows **New version

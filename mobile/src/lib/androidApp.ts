@@ -1,4 +1,5 @@
-const RELEASES = "https://github.com/FibonacciSeq/Card-tracker/releases";
+// A public repository with only the app, so that the code can be private.
+const RELEASES = "https://github.com/FibonacciSeq/card-tracker-android/releases";
 
 /** Always the newest app that the "Android app" workflow offers for download. */
 export const ANDROID_APP_URL = `${RELEASES}/latest/download/card-tracker.apk`;
@@ -8,7 +9,7 @@ export function offersAndroidApp(os: string, userAgent: string | undefined): boo
   return os === "web" && /\bAndroid\b/.test(userAgent ?? "");
 }
 
-const NEWEST_RELEASE = "https://api.github.com/repos/FibonacciSeq/Card-tracker/releases/latest";
+const NEWEST_RELEASE = "https://api.github.com/repos/FibonacciSeq/card-tracker-android/releases/latest";
 
 export type AndroidApp = { build: number; url: string };
 
