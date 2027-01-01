@@ -27,7 +27,7 @@ h11==0.16.0
 h2==4.4.1
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.18.2 ; sys_platform != 'emscripten'
+httpcore2==2.18.4 ; sys_platform != 'emscripten'
 httptools==0.9.0
 httpx==0.29.0
 httpx2==2.18.2
