@@ -1,0 +1,41 @@
+# Caddy gets and renews the HTTPS certificates itself.
+(security) {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+(single_page) {
+	encode zstd gzip
+	try_files {path} /index.html
+	file_server
+}
+
+{$DOMAIN} {
+	redir https://app.{$DOMAIN}{uri}
+}
+
+app.{$DOMAIN} {
+	import security
+	header Permissions-Policy "microphone=(), geolocation=()"
+	header Content-Security-Policy "default-src 'self'; connect-src 'self' blob: https://api.{$DOMAIN}; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	root * /srv/app
+	import single_page
+}
+
+admin.{$DOMAIN} {
+	import security
+	header Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	header Content-Security-Policy "default-src 'self'; connect-src 'self' https://api.{$DOMAIN}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	root * /srv/admin
+	import single_page
+}
+
+api.{$DOMAIN} {
+	import security
+	encode zstd gzip
+	reverse_proxy api:8000
+}

@@ -1,0 +1,9 @@
+*
+!admin
+!mobile
+!contracts
+!deploy/Caddyfile
+**/node_modules
+**/dist
+**/.env
+**/.env.*

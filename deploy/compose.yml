@@ -1,0 +1,121 @@
+# Card tracker on one server. Instructions: docs/runbooks/own-server.md
+name: cardtracker
+
+x-backend: &backend
+  build: ../backend
+  image: cardtracker-backend
+  restart: unless-stopped
+  environment: &backend-env
+    CARDTRACKER_ENVIRONMENT: production
+    CARDTRACKER_DATABASE_URL: "postgresql+psycopg://cardtracker_app:${DB_APP_PASSWORD:?}@db:5432/cardtracker"
+    CARDTRACKER_AUTO_CREATE_TABLES: "false"
+    CARDTRACKER_JWT_SECRET: "${JWT_SECRET:?}"
+    CARDTRACKER_CORS_ORIGINS: "https://app.${DOMAIN:?},https://admin.${DOMAIN}"
+    CARDTRACKER_PUBLIC_API_URL: "https://api.${DOMAIN}"
+    CARDTRACKER_PUBLIC_APP_URL: "https://app.${DOMAIN}"
+    CARDTRACKER_ALLOW_PUBLIC_SIGNUP: "${ALLOW_PUBLIC_SIGNUP:-true}"
+    CARDTRACKER_NOTIFICATION_BACKEND: smtp
+    CARDTRACKER_SMTP_HOST: "${SMTP_HOST:?}"
+    CARDTRACKER_SMTP_PORT: "${SMTP_PORT:-587}"
+    CARDTRACKER_SMTP_USERNAME: "${SMTP_USERNAME:-}"
+    CARDTRACKER_SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+    CARDTRACKER_SMTP_FROM: "${SMTP_FROM:?}"
+    CARDTRACKER_PUSH_BACKEND: "${PUSH_BACKEND:-none}"
+    CARDTRACKER_FCM_CREDENTIALS_JSON: "${FCM_CREDENTIALS_JSON:-}"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cardtracker_owner
+      POSTGRES_PASSWORD: "${DB_OWNER_PASSWORD:?}"
+      POSTGRES_DB: cardtracker
+      DB_APP_PASSWORD: "${DB_APP_PASSWORD:?}"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+      - ./grants.sh:/docker-entrypoint-initdb.d/20-grants.sh:ro
+      - ./move-data.sh:/move-data.sh:ro
+    healthcheck:
+      # Over TCP: the temporary server that runs init-db.sh only has a socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U cardtracker_owner -d cardtracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    environment:
+      <<: *backend-env
+      CARDTRACKER_MIGRATION_DATABASE_URL: "postgresql+psycopg://cardtracker_owner:${DB_OWNER_PASSWORD:?}@db:5432/cardtracker"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend
+    # Only Caddy can reach this port, so its forwarded addresses can be trusted.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  expiry:
+    <<: *backend
+    command: ["python", "-m", "app.workers.expiry"]
+
+  notifications:
+    <<: *backend
+    command: ["python", "-m", "app.workers.notifications"]
+
+  scryfall-pricing:
+    <<: *backend
+    command: ["python", "-m", "app.workers.scryfall_pricing"]
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        DOMAIN: "${DOMAIN:?}"
+    image: cardtracker-web
+    restart: unless-stopped
+    environment:
+      DOMAIN: "${DOMAIN:?}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy:/data
+    depends_on:
+      api:
+        condition: service_healthy
+
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: cardtracker_owner
+      PGPASSWORD: "${DB_OWNER_PASSWORD:?}"
+      PGDATABASE: cardtracker
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    command: ["sh", "/backup.sh"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  caddy:

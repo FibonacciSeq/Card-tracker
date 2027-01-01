@@ -52,6 +52,10 @@ Thumbs.db
 card-tracker-next-steps.md
 .vercel
 .env*
+!.env.example
+
+# --- Database backups on the server ---
+deploy/backups/
 
 # --- Root-level Vercel CLI artifacts ---
 /node_modules/
