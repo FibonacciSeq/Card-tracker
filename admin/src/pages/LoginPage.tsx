@@ -4,21 +4,13 @@ import { ApiError } from "../api/client";
 import { useAuth } from "../auth/context";
 import { Icon } from "../components/Icon";
 import { PasswordInput } from "../components/PasswordInput";
+import { shopAddress, typedShopAddress } from "../lib/shopAddress";
 import { useLocale } from "../state/localeContext";
 
 const LAST_SLUG_KEY = "cardtracker.admin.last-slug";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Mode = "signin" | "signup" | "reset";
-
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-}
 
 export function LoginPage() {
   const { t } = useLocale();
@@ -130,7 +122,8 @@ export function LoginPage() {
       setError(t("Enter your shop name."));
       return;
     }
-    if (shopSlug.length < 2) {
+    const address = shopAddress(shopSlug);
+    if (address.length < 2) {
       setError(t("Enter a valid shop address."));
       return;
     }
@@ -140,10 +133,11 @@ export function LoginPage() {
     try {
       const result = await requestSignupCode({
         tenant_name: shopName,
-        tenant_slug: shopSlug,
+        tenant_slug: address,
         email: cleanedEmail,
         display_name: displayName.trim() || undefined,
       });
+      setShopSlug(address);
       setEmail(cleanedEmail);
       setCodeSent(true);
       setCode("");
@@ -390,7 +384,7 @@ export function LoginPage() {
                   onChange={(event) => {
                     const next = event.target.value;
                     setShopName(next);
-                    if (!shopSlugEdited) setShopSlug(slugify(next));
+                    if (!shopSlugEdited) setShopSlug(shopAddress(next));
                   }}
                   placeholder={t("Bolt Shop")}
                   autoComplete="organization"
@@ -406,7 +400,7 @@ export function LoginPage() {
                   data-testid="signup-slug"
                   value={shopSlug}
                   onChange={(event) => {
-                    setShopSlug(slugify(event.target.value));
+                    setShopSlug(typedShopAddress(event.target.value));
                     setShopSlugEdited(true);
                   }}
                   placeholder={t("bolt-shop")}
@@ -445,8 +439,14 @@ export function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
               autoComplete={mode === "signin" ? "username" : "email"}
               disabled={codeSent}
+              aria-describedby={mode === "signup" && !codeSent ? "email-hint" : undefined}
               required
             />
+            {mode === "signup" && !codeSent ? (
+              <small id="email-hint" className="hint">
+                {t("Customers see this email on your shop page. You can change what they see later in Settings.")}
+              </small>
+            ) : null}
           </div>
 
           {mode === "signin" ? (
